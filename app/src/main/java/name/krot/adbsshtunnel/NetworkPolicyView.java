@@ -19,14 +19,16 @@ import java.util.*;
 /** Edits one transport independently; every saved change revokes existing SSH sessions. */
 public final class NetworkPolicyView extends LinearLayout {
     private final NetworkSettings.Kind kind;
-    private final Runnable changed;
+    private final Runnable changed, identify;
     private final TextView current;
+    /** One button per current network of this kind: allow, revoke or identify it. */
+    private final LinearLayout quick;
     private final LinearLayout lists;
     private TextView error;
     private NetworkPolicy policy;
     private boolean reverting;
-    public NetworkPolicyView(Context context, NetworkSettings.Kind kind, Runnable changed) {
-        super(context); this.kind = kind; this.changed = changed;
+    public NetworkPolicyView(Context context, NetworkSettings.Kind kind, Runnable changed, Runnable identify) {
+        super(context); this.kind = kind; this.changed = changed; this.identify = identify;
         setOrientation(VERTICAL); policy = NetworkSettings.read(context, kind);
         heading(context.getString(R.string.network_now));
         current = new TextView(context);
@@ -34,7 +36,9 @@ public final class NetworkPolicyView extends LinearLayout {
         current.setTextColor(color(R.color.ink));
         current.setBackground(rounded(R.color.code, 14));
         current.setPadding(dp(14), dp(12), dp(14), dp(12));
-        addView(current, spaced(4, 8));
+        addView(current, spaced(4, 4));
+        quick = new LinearLayout(context); quick.setOrientation(VERTICAL);
+        addView(quick, spaced(0, 4));
         heading(context.getString(R.string.choose_mode));
         MaterialButtonToggleGroup modes = new MaterialButtonToggleGroup(context);
         modes.setOrientation(VERTICAL);
@@ -112,21 +116,6 @@ public final class NetworkPolicyView extends LinearLayout {
         right.leftMargin = dp(4);
         buttons.addView(deny, right);
         addView(buttons, spaced(8, 0));
-        MaterialButton pick = new MaterialButton(context);
-        pick.setText(R.string.allow_current); pick.setAllCaps(false); pick.setTextSize(16);
-        pick.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        pick.setBackgroundTintList(ColorStateList.valueOf(color(R.color.row)));
-        pick.setTextColor(color(R.color.ink));
-        pick.setCornerRadius(dp(16)); pick.setMinHeight(dp(56));
-        pick.setPadding(dp(20), dp(12), dp(20), dp(12));
-        pick.setOnClickListener(v -> {
-            List<NetworkMonitor.Entry> entries = visibleEntries;
-            List<String> identities = new ArrayList<>();
-            for (NetworkMonitor.Entry entry : entries) if (entry.kind == kind && entry.identity != null && !identities.contains(entry.identity)) identities.add(entry.identity);
-            if (identities.size() == 1) { id.setText(identities.get(0)); add(id, true); }
-            else showError(context.getString(R.string.no_single_network));
-        });
-        addView(pick, spaced(4, 4));
         lists = new LinearLayout(context); lists.setOrientation(VERTICAL); addView(lists); renderLists();
     }
     private List<NetworkMonitor.Entry> visibleEntries = Collections.emptyList();
@@ -144,6 +133,48 @@ public final class NetworkPolicyView extends LinearLayout {
             value.append("\n");
         }
         current.setText(value.length() == 0 ? getContext().getString(R.string.no_network) : value.toString().trim());
+        renderQuick();
+    }
+    private void renderQuick() {
+        quick.removeAllViews();
+        if (policy.mode == NetworkPolicy.Mode.DISABLED) return;
+        Set<String> shown = new HashSet<>();
+        String hidden = null;
+        for (NetworkMonitor.Entry entry : visibleEntries) {
+            if (entry.kind != kind) continue;
+            NetworkAccess.Action action = NetworkAccess.action(policy, entry.identity);
+            if (action == NetworkAccess.Action.IDENTIFY) { hidden = UiText.networkName(getContext(), entry); continue; }
+            if (!shown.add(entry.identity)) continue;
+            boolean allow = action == NetworkAccess.Action.ALLOW;
+            String identity = entry.identity;
+            quickButton(getContext().getString(allow ? R.string.access_allow_named : R.string.access_revoke_named,
+                UiText.networkName(getContext(), entry)), allow ? R.color.tone_ready : R.color.tone_attention, allow)
+                .setOnClickListener(v -> {
+                    // Act on the saved rules, not on a list that may be older than them.
+                    NetworkPolicy saved = NetworkSettings.read(getContext(), kind);
+                    if (NetworkAccess.action(saved, identity) != action) { policy = saved; renderLists(); renderQuick(); return; }
+                    NetworkAccess.Rules rules = allow ? NetworkAccess.allow(saved, identity) : NetworkAccess.revoke(saved, identity);
+                    save(saved.mode, rules.allow, rules.deny);
+                });
+        }
+        if (hidden != null) quickButton(getContext().getString(R.string.access_identify_named, hidden),
+            R.color.tone_attention, true).setOnClickListener(v -> identify.run());
+    }
+    private MaterialButton quickButton(String label, int tone, boolean filled) {
+        MaterialButton button = filled ? new MaterialButton(getContext())
+            : new MaterialButton(getContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(label); button.setAllCaps(false); button.setTextSize(16);
+        button.setCornerRadius(dp(16)); button.setMinHeight(dp(56));
+        if (filled) {
+            button.setBackgroundTintList(ColorStateList.valueOf(color(tone)));
+            button.setTextColor(color(R.color.screen));
+        } else {
+            button.setTextColor(color(tone));
+            button.setStrokeColor(ColorStateList.valueOf(color(tone)));
+            button.setStrokeWidth(dp(1));
+        }
+        quick.addView(button, spaced(4, 0));
+        return button;
     }
     private void add(TextInputEditText input, boolean allowed) {
         String id = input.getText() == null ? "" : input.getText().toString();
@@ -156,6 +187,7 @@ public final class NetworkPolicyView extends LinearLayout {
             NetworkSettings.save(getContext(), kind, mode, allow, deny);
             policy = NetworkSettings.read(getContext(), kind);
             if (lists != null) renderLists();
+            renderQuick();
             if (error != null) error.setVisibility(GONE);
             changed.run(); return true;
         } catch (IOException e) { showError(UiText.status(getContext(), e.getMessage())); return false; }

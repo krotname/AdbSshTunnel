@@ -3,12 +3,16 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `2.3.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `2.4.0`. See the release profile and device acceptance before deployment.
 
 The main screen fits without scrolling: one large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
 green — working, red — needs attention; tap the status text for details). Four
 tiles open bottom sheets: **Connect**, **Networks & keys**, **ADB mode** and **More**.
+Between them, the **Network access** card lists the current Wi-Fi and mobile network
+with its state and one action: **Allow**, **Revoke**, **Identify** (the name is hidden
+by Android) or **Set up** (access to that transport is off). The card does not change
+when the tunnel is switched.
 Both ADB modes, independent network policies, key management, diagnostics, language
 selection and the Quick Settings tile remain available. Upgrades preserve settings
 and keys. Missing `su` is explained explicitly; Wireless Debugging works without root.
@@ -17,7 +21,7 @@ and keys. Missing `su` is explained explicitly; Wireless Debugging works without
 
 Enable Android Wireless Debugging on Wi-Fi and pair your computer using
 `adb pair PHONE:PAIR_PORT`. The application discovers the local connect port.
-Import your computer’s OpenSSH public key, allow the current network, and enable
+Import your computer’s OpenSSH public key, tap **Allow** on the current network, and enable
 the tunnel. Android location permission and its location toggle are needed to
 read the exact Wi-Fi SSID. For Wi-Fi access after reboot, grant background
 location permission in the app's Android settings. The app does not request GPS
@@ -65,6 +69,13 @@ and blocklists. Matching is exact, including SSID case and spaces. A blocklist
 entry always wins. Choose listed networks only, known networks except blocked,
 or disable that transport. New installations and upgrades start with empty
 allowlists, so access remains closed until a network is explicitly allowed.
+
+**Allow** removes the current network from the blocklist and, with listed networks
+only, adds it to the allowlist; **Revoke** does the reverse. The mode and other
+entries are kept. **Identify** asks for the missing permission; if Android no longer
+shows the request, it opens the app settings, and if location is off, the location
+settings. A tunnel started without access to the Wi-Fi name is restarted once from
+the open app when the name becomes readable.
 
 Unknown network identities, unavailable permissions, suspended or blocked
 networks cannot open SSH. Mobile identity refers to the connected operator,

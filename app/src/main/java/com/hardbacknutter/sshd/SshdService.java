@@ -18,6 +18,8 @@ public final class SshdService extends Service {
     static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;
     public static volatile String state = "Stopped";
+    /** True while the service runs as a location service and can therefore read the Wi-Fi name in the background. */
+    public static volatile boolean readsWifi;
     private java.lang.Process serverProcess;
     private volatile int generation;
     private int discoveryGeneration;
@@ -59,7 +61,7 @@ public final class SshdService extends Service {
         return new Notification.Builder(this, "tunnel").setContentTitle("ADB SSH Tunnel")
             .setContentText(name.krot.adbsshtunnel.UiText.status(this, state))
             .setStyle(new Notification.BigTextStyle().bigText(name.krot.adbsshtunnel.UiText.status(this, state)))
-            .setSmallIcon(name.krot.adbsshtunnel.R.drawable.ic_tunnel)
+            .setSmallIcon(name.krot.adbsshtunnel.R.drawable.ic_notification)
             .setContentIntent(open).setOngoing(true).build();
     }
     private void publish(String text) {
@@ -92,11 +94,12 @@ public final class SshdService extends Service {
         if (discovery != null) { discovery.close(); discovery = null; }
         if (networkMonitor != null) networkMonitor.close();
         desiredPort = 0; networks = Collections.emptyList(); networkSignature = "";
+        readsWifi = false;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             && ((intent != null && intent.getBooleanExtra("from_activity", false))
                 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)) {
             try { startForeground(19191, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                | (Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0)); }
+                | (Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0)); readsWifi = true; }
             catch (SecurityException e) { publish("Open the app to identify Wi-Fi"); }
         }
         networkMonitor = new NetworkMonitor(this, entries -> {
@@ -262,6 +265,7 @@ public final class SshdService extends Service {
         // Other app-owned processes can be active root-helper requests.
     }
     @Override public void onDestroy() {
+        readsWifi = false;
         ++discoveryGeneration;
         if (wirelessHold != null) wirelessHold.close(); wirelessHold = null;
         cancelRootCheck();

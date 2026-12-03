@@ -81,6 +81,19 @@ public final class MainActivity extends AppCompatActivity {
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
     private List<NetworkMonitor.Entry> networks = Collections.emptyList();
+    /** Main-screen rows "current network → one action"; views are reused so TalkBack hears the new state. */
+    private LinearLayout accessRows;
+    private final List<AccessRowView> accessViews = new ArrayList<>();
+    private String accessLayout, accessShown;
+    private List<NetworkMonitor.Entry> accessNetworks = Collections.emptyList();
+    /** A network refresh briefly reports no networks; the rows wait this long before showing that. */
+    private static final long NETWORK_GRACE_MS = 800;
+    private final Runnable accessRecheck = () -> showNetworks(networks);
+    /** A refused permission dialog that returns faster than this was never shown: Android remembers "Don't allow". */
+    private static final long SILENT_DENIAL_MS = 900;
+    private long identityAskedAt;
+    /** Identity access the tunnel was last restarted for; one restart per change, never a loop. */
+    private static String revivedFor;
     private boolean compact, checkingAddress;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { refresh(); }
@@ -364,6 +377,7 @@ public final class MainActivity extends AppCompatActivity {
             content.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
         }
         powerButton(hero);
+        accessCard(tiles);
         tileGrid(tiles);
         setContentView(shell);
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
@@ -578,10 +592,25 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         Pane pane = problemPane(problem);
-        MaterialButton main = primary(pane.body, Look.ROSE, s(fixLabel(problem.fix)), () -> {
-            pane.close();
-            fix(problem.fix);
-        });
+        boolean direct = false;
+        // A closed or unnamed current network is fixed right here, one tap per network.
+        if (problem == UiText.Problem.NETWORK_BLOCKED || problem == UiText.Problem.WIFI_IDENTITY)
+            for (NetworkMonitor.Entry entry : networks) {
+                NetworkAccess.Action action = NetworkAccess.action(NetworkSettings.read(this, entry.kind), entry.identity);
+                if (action != NetworkAccess.Action.ALLOW && action != NetworkAccess.Action.IDENTIFY) continue;
+                boolean allow = action == NetworkAccess.Action.ALLOW;
+                NetworkSettings.Kind kind = entry.kind;
+                String identity = entry.identity;
+                primary(pane.body, allow ? Look.GREEN : Look.ROSE, getString(allow ? R.string.access_allow_named
+                    : R.string.access_identify_named, UiText.networkName(this, entry)), () -> {
+                    pane.close();
+                    accessAction(kind, identity, action);
+                });
+                direct = true;
+            }
+        Runnable open = () -> { pane.close(); fix(problem.fix); };
+        MaterialButton main = direct ? secondary(pane.body, Look.ROSE, s(fixLabel(problem.fix)), open)
+            : primary(pane.body, Look.ROSE, s(fixLabel(problem.fix)), open);
         if (problem.fix == UiText.Fix.RETRY) main.setIconResource(R.drawable.ic_refresh);
         if (problem.retry && problem.fix != UiText.Fix.RETRY)
             secondary(pane.body, Look.ROSE, s(R.string.try_again), () -> { pane.close(); retry(); })
@@ -665,6 +694,204 @@ public final class MainActivity extends AppCompatActivity {
         TextView name = label(inner, s(title), compact ? 15 : 17, true, R.color.ink, 1);
         ((LinearLayout.LayoutParams) name.getLayoutParams()).topMargin = dp(compact ? 6 : 10);
         return label(inner, "", 13, false, R.color.muted, 1);
+    }
+
+    /** "Network access": each current network with the one action it needs; independent of the tunnel state. */
+    private void accessCard(LinearLayout tiles) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
+        card.setCardBackgroundColor(color(R.color.row));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(5), dp(5), dp(5), dp(5));
+        tiles.addView(card, params);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(compact ? 12 : 16);
+        inner.setPadding(pad, dp(compact ? 8 : 12), pad, dp(compact ? 2 : 6));
+        card.addView(inner);
+        ViewCompat.setAccessibilityHeading(label(inner, s(R.string.access_title), 13, true, R.color.muted, 1), true);
+        accessRows = new LinearLayout(this);
+        accessRows.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(accessRows, new LinearLayout.LayoutParams(-1, -2));
+    }
+    /** What one row shows; equal keys mean nothing on screen would change. */
+    private static final class AccessRow {
+        final NetworkSettings.Kind kind;
+        final String identity, name, state;
+        /** Null for the placeholder of a transport that is not connected. */
+        final NetworkAccess.Action action;
+        final boolean open;
+        AccessRow(NetworkSettings.Kind kind, String identity, String name, String state,
+                  NetworkAccess.Action action, boolean open) {
+            this.kind = kind; this.identity = identity; this.name = name; this.state = state;
+            this.action = action; this.open = open;
+        }
+        String key() { return kind + "\u0000" + identity + "\u0000" + name + "\u0000" + state + "\u0000" + action + "\u0000" + open; }
+    }
+    private static final class AccessRowView {
+        ImageView icon;
+        TextView name, state;
+        MaterialButton button;
+    }
+    /** Wi-Fi first, then mobile; a transport without a network keeps one quiet row so the card does not jump. */
+    private List<AccessRow> accessModel() {
+        List<AccessRow> rows = new ArrayList<>();
+        for (NetworkSettings.Kind kind : NetworkSettings.Kind.values()) {
+            NetworkPolicy policy = NetworkSettings.read(this, kind);
+            boolean connected = false;
+            for (NetworkMonitor.Entry entry : accessNetworks) {
+                if (entry.kind != kind) continue;
+                connected = true;
+                rows.add(new AccessRow(kind, entry.identity, UiText.networkName(this, entry),
+                    UiText.accessState(this, policy, entry), NetworkAccess.action(policy, entry.identity),
+                    policy.decide(entry.identity).allowed));
+            }
+            if (!connected) rows.add(new AccessRow(kind, null,
+                s(kind == NetworkSettings.Kind.WIFI ? R.string.access_wifi : R.string.access_mobile),
+                s(R.string.access_not_connected), null, false));
+        }
+        return rows;
+    }
+    private void renderAccess() {
+        if (accessRows == null) return;
+        List<AccessRow> rows = accessModel();
+        StringBuilder layout = new StringBuilder(), shown = new StringBuilder();
+        for (AccessRow row : rows) {
+            layout.append(row.kind).append(row.action == null ? '-' : '+');
+            shown.append(row.key()).append('\n');
+        }
+        if (shown.toString().equals(accessShown)) return;
+        accessShown = shown.toString();
+        if (!layout.toString().equals(accessLayout)) {
+            accessLayout = layout.toString();
+            accessRows.removeAllViews(); accessViews.clear();
+            for (AccessRow row : rows) accessViews.add(accessRowView(row.action != null));
+        }
+        for (int i = 0; i < rows.size(); i++) bindAccess(accessViews.get(i), rows.get(i));
+    }
+    private AccessRowView accessRowView(boolean withButton) {
+        AccessRowView view = new AccessRowView();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(compact ? 56 : 64));
+        accessRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        view.icon = iconBubble(R.drawable.ic_wifi, R.color.muted, R.color.screen, dp(compact ? 36 : 40));
+        row.addView(view.icon);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1);
+        wordsParams.setMarginStart(dp(12)); wordsParams.setMarginEnd(dp(8));
+        row.addView(words, wordsParams);
+        view.name = label(words, "", compact ? 15 : 16, true, R.color.ink, 1);
+        view.state = label(words, "", 13, false, R.color.muted, 2);
+        view.state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (!withButton) return view;
+        view.button = new MaterialButton(this);
+        view.button.setAllCaps(false); view.button.setTextSize(15);
+        view.button.setCornerRadius(dp(16)); view.button.setMinHeight(dp(48));
+        view.button.setElevation(0);
+        row.addView(view.button, new LinearLayout.LayoutParams(-2, -2));
+        return view;
+    }
+    private void bindAccess(AccessRowView view, AccessRow row) {
+        boolean hidden = row.action == NetworkAccess.Action.IDENTIFY;
+        int strong = row.open ? R.color.tile_green : hidden ? R.color.tone_attention : R.color.muted;
+        int soft = row.open ? R.color.tile_green_bg : hidden ? R.color.problem_bg : R.color.screen;
+        view.icon.setImageResource(row.kind == NetworkSettings.Kind.WIFI ? R.drawable.ic_wifi : R.drawable.ic_cellular);
+        view.icon.setImageTintList(ColorStateList.valueOf(color(strong)));
+        ((GradientDrawable) view.icon.getBackground()).setColor(color(soft));
+        view.name.setText(row.name);
+        view.state.setText(row.state);
+        view.state.setTextColor(color(row.open ? R.color.tone_ready : hidden ? R.color.tone_attention : R.color.muted));
+        if (view.button == null || row.action == null) return;
+        int label, spoken, tone;
+        boolean filled;
+        switch (row.action) {
+            case ALLOW: label = R.string.access_allow; spoken = R.string.access_allow_named; tone = R.color.tone_ready; filled = true; break;
+            case REVOKE: label = R.string.access_revoke; spoken = R.string.access_revoke_named; tone = R.color.tone_attention; filled = false; break;
+            case IDENTIFY: label = R.string.access_identify; spoken = R.string.access_identify_named; tone = R.color.tone_attention; filled = true; break;
+            default: label = R.string.access_setup; spoken = R.string.access_setup_named; tone = R.color.ink; filled = false;
+        }
+        MaterialButton button = view.button;
+        button.setText(label);
+        button.setContentDescription(getString(spoken, row.name));
+        button.setBackgroundTintList(ColorStateList.valueOf(filled ? color(tone) : Color.TRANSPARENT));
+        button.setTextColor(color(filled ? R.color.screen : tone));
+        button.setStrokeColor(ColorStateList.valueOf(color(tone)));
+        button.setStrokeWidth(filled ? 0 : dp(1));
+        button.setRippleColor(ColorStateList.valueOf(fade(color(filled ? R.color.screen : tone), 0x33)));
+        NetworkSettings.Kind kind = row.kind;
+        String identity = row.identity;
+        NetworkAccess.Action action = row.action;
+        button.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            accessAction(kind, identity, action);
+        });
+    }
+    /** One tap: opens or closes exactly this network in its saved rules; the mode and other entries stay. */
+    private void accessAction(NetworkSettings.Kind kind, String identity, NetworkAccess.Action action) {
+        if (action == NetworkAccess.Action.IDENTIFY) { identify(kind); return; }
+        if (action == NetworkAccess.Action.SETTINGS) { editNetwork(kind); return; }
+        NetworkPolicy policy = NetworkSettings.read(this, kind);
+        // The row may be older than the saved rules; act only while the same tap still means the same thing.
+        if (NetworkAccess.action(policy, identity) != action) { renderAccess(); return; }
+        NetworkAccess.Rules rules = action == NetworkAccess.Action.ALLOW
+            ? NetworkAccess.allow(policy, identity) : NetworkAccess.revoke(policy, identity);
+        try { NetworkSettings.save(this, kind, policy.mode, rules.allow, rules.deny); }
+        catch (IOException e) { error(e.getMessage()); return; }
+        rulesChanged();
+    }
+    /** Asks Android for what reveals this kind of network; null asks for both kinds. */
+    private void identify(NetworkSettings.Kind kind) {
+        List<String> missing = new ArrayList<>();
+        // Android 12+ ignores a request for precise location unless approximate location is asked with it.
+        if (kind != NetworkSettings.Kind.MOBILE && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
+            missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (kind != NetworkSettings.Kind.WIFI && !UiText.granted(this, Manifest.permission.READ_PHONE_STATE))
+            missing.add(Manifest.permission.READ_PHONE_STATE);
+        if (missing.isEmpty()) {
+            if (kind != NetworkSettings.Kind.MOBILE && !UiText.locationOn(this))
+                openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
+            else { watchNetworks(); refresh(); }
+            return;
+        }
+        identityAskedAt = SystemClock.uptimeMillis();
+        requestPermissions(missing.toArray(new String[0]), 2);
+    }
+    /** Permissions and system location that decide whether the current networks can be named. */
+    private String identityAccess() {
+        return UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) + "|" + UiText.locationOn(this)
+            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE);
+    }
+    private void openSettings(Intent intent, int hint) {
+        try {
+            startActivity(intent);
+            Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
+        } catch (ActivityNotFoundException e) { permissions(); }
+    }
+    /** A tunnel started without location access cannot read the Wi-Fi name; one restart from the open app can. */
+    private void reviveIdentity() {
+        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi
+            || !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) || !UiText.locationOn(this)) return;
+        boolean named = false, blind = false;
+        for (NetworkMonitor.Entry entry : networks)
+            if (entry.kind == NetworkSettings.Kind.WIFI && NetworkAccess.known(entry.identity)) named = true;
+        // Only a service that itself cannot name the Wi-Fi is restarted; a working one keeps its sessions.
+        for (NetworkMonitor.Entry entry : SshdService.networks)
+            if (entry.kind == NetworkSettings.Kind.WIFI && !NetworkAccess.known(entry.identity)) blind = true;
+        String access = identityAccess();
+        if (!named || !blind || access.equals(revivedFor)) return;
+        revivedFor = access;
+        SshdService.select(this, true);
+    }
+    /** Shows a network list after the grace for a momentary empty report; non-empty lists show at once. */
+    private void showNetworks(List<NetworkMonitor.Entry> entries) {
+        accessNetworks = entries;
+        if (editor != null) editor.showNetworks(entries);
+        renderAccess();
     }
 
     /** One of the four main bottom sheets; it is restored after rotation. */
@@ -1028,7 +1255,7 @@ public final class MainActivity extends AppCompatActivity {
     private void editNetwork(NetworkSettings.Kind kind) {
         Pane pane = new Pane(R.drawable.ic_network, Look.GREEN,
             s(kind == NetworkSettings.Kind.WIFI ? R.string.wifi_networks : R.string.mobile_operators));
-        NetworkPolicyView view = new NetworkPolicyView(this, kind, this::rulesChanged);
+        NetworkPolicyView view = new NetworkPolicyView(this, kind, this::rulesChanged, () -> identify(kind));
         editor = view; view.showNetworks(networks);
         pane.body.addView(view, new LinearLayout.LayoutParams(-1, -2));
         secondary(pane.body, Look.GREEN, s(R.string.close), pane::close);
@@ -1039,9 +1266,7 @@ public final class MainActivity extends AppCompatActivity {
         Pane pane = new Pane(R.drawable.ic_lock, Look.GREEN, s(R.string.permissions));
         para(pane.body, s(R.string.network_help));
         para(pane.body, s(R.string.permissions_help));
-        primary(pane.body, Look.GREEN, s(R.string.grant_identity), () -> requestPermissions(new String[]{
-            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE}, 2));
+        primary(pane.body, Look.GREEN, s(R.string.grant_identity), () -> { pane.close(); identify(null); });
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, dp(8));
         pane.body.addView(new Space(this), gap);
         action(pane.body, R.string.background_identity, () -> startActivity(new Intent(
@@ -1053,7 +1278,7 @@ public final class MainActivity extends AppCompatActivity {
     private void addTile() {
         if (Build.VERSION.SDK_INT >= 33) getSystemService(StatusBarManager.class).requestAddTileService(
             new ComponentName(this, TunnelTile.class), s(R.string.app_name),
-            Icon.createWithResource(this, R.drawable.ic_tunnel), getMainExecutor(), result -> {
+            Icon.createWithResource(this, R.drawable.ic_notification), getMainExecutor(), result -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED
                     || result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) done(s(R.string.tile_added));
@@ -1132,7 +1357,12 @@ public final class MainActivity extends AppCompatActivity {
         if (networkMonitor != null) networkMonitor.close();
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
-            if (editor != null) editor.showNetworks(entries);
+            ui.removeCallbacks(accessRecheck);
+            // A refresh reports "no networks" for a moment before the real list; do not blink the rows.
+            if (entries.isEmpty() && !accessNetworks.isEmpty()) {
+                if (visible) ui.postDelayed(accessRecheck, NETWORK_GRACE_MS);
+            } else showNetworks(entries);
+            reviveIdentity();
             refresh();
         });
         networkMonitor.start();
@@ -1173,6 +1403,7 @@ public final class MainActivity extends AppCompatActivity {
             rootStatus.setText(!error.isEmpty() ? UiText.rootError(this, error) : s(RootSettings.configured(this)
                 ? R.string.root_configured : R.string.root_unconfigured));
         }
+        renderAccess();
     }
     /** True while an enabled tunnel's problem is too fresh to show; refresh runs again when the grace ends. */
     private boolean settling(boolean enabled, UiText.Problem problem) {
@@ -1200,13 +1431,30 @@ public final class MainActivity extends AppCompatActivity {
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == 2) { watchNetworks(); rulesChanged(); }
+        if (request != 2) return;
+        boolean quick = SystemClock.uptimeMillis() - identityAskedAt < SILENT_DENIAL_MS, refused = false, fine = false;
+        for (int i = 0; i < permissions.length && i < results.length; i++) {
+            if (Manifest.permission.ACCESS_FINE_LOCATION.equals(permissions[i])) fine = true;
+            // Approximate location alone never names a Wi-Fi network; only the others decide.
+            if (Manifest.permission.ACCESS_COARSE_LOCATION.equals(permissions[i])) continue;
+            if (results[i] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permissions[i]))
+                refused = true;
+        }
+        // "Don't ask again" makes Android answer instantly without a dialog: only the app settings can grant it now.
+        if (refused && quick) openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + getPackageName())), R.string.identify_in_settings);
+        else if (fine && UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) && !UiText.locationOn(this))
+            openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
+        // rulesChanged() already restarts an enabled tunnel from the open app; no second restart for the same access.
+        revivedFor = identityAccess();
+        watchNetworks(); rulesChanged();
     }
     @Override protected void onStop() {
         if (networkMonitor != null) networkMonitor.close();
         networkMonitor = null; unregisterReceiver(receiver);
         visible = false;
         ui.removeCallbacks(attentionRecheck);
+        ui.removeCallbacks(accessRecheck);
         attentionSince = 0;
         if (tint != null) { tint.cancel(); tint = null; }
         if (glow != null) glow.stop();

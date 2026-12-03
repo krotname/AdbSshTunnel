@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.0
+
+- Network access card on the main screen: allow or cancel the current network in one tap, fixing an allowed network shown as not allowed.
+- "Identify" action for a hidden Wi-Fi name, guiding to the app settings after precise location is permanently denied; the service restarts without access to the Wi-Fi name.
+- New icons: transparent glyph for the notification and quick-settings tile, adaptive launcher icon with a monochrome layer.
+
+## 2.4.0
+
+- Share button on the main screen: sends this phone's connection parameters, SSH/ADB commands and the server public key through the Android share sheet. Private keys and passwords are never shared.
+- Android 10 support without root via RSA-authenticated USB activation after reboot, and ARM32 (armeabi-v7a) builds alongside ARM64 and x86_64.
+
 ## 2.3.0
 
 - Animated power button: a rotating glow while the tunnel connects, a soft breathing glow when it is ready and a smooth fade when it turns off. Colours change smoothly; the glow stays still when system animations are off.

@@ -18,7 +18,7 @@
 | Контракт | Исходники | Проверка |
 |---|---|---|
 | [Android-туннель](specs/android-tunnel/spec.md) | `app/src/main/`, `tools/tunnel-*.h` | Java/native регрессии, `docs/USAGE.md` |
-| [Сети Android](specs/android-network-policy/spec.md) | NetworkPolicy/NetworkMonitor/NetworkSettings | NetworkPolicyTest, NetworkDiagnosticsTest, `docs/network-policy-acceptance.md` |
+| [Сети Android](specs/android-network-policy/spec.md) | NetworkPolicy/NetworkMonitor/NetworkSettings/NetworkAccess | NetworkPolicyTest, NetworkDiagnosticsTest, NetworkAccessTest, `docs/network-policy-acceptance.md` |
 | [Ключи](specs/key-security/spec.md) | KeyPolicy/HostKeyPublic, Linux core | KeyPolicyTest, TestHostKeyPublic, Linux protocol tests |
 | [Linux-туннель](specs/linux-tunnel/spec.md) | `linux/adb_ssh_tunnel/`, `linux/packaging/` | `linux/tests/`, `linux/README.md` |
 | [Разработка](specs/development-workflow/spec.md) | CI, `tools/`, npm lockfile | `tools/test-openspec.py`, строгая валидация, Android CI |

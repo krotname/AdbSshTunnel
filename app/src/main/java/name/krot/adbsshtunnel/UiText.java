@@ -1,10 +1,49 @@
 package name.krot.adbsshtunnel;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.text.TextUtils;
+import androidx.core.content.ContextCompat;
 
 /** Presentation of backend states; never changes tunnel or network decisions. */
 public final class UiText {
     private UiText() { }
+    public static boolean granted(Context context, String permission) {
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED;
+    }
+    public static boolean locationOn(Context context) {
+        LocationManager manager = context.getSystemService(LocationManager.class);
+        return manager != null && manager.isLocationEnabled();
+    }
+    /** Why Android hides the name of the current network of this kind, worded as what restores it. */
+    public static String hiddenReason(Context context, NetworkSettings.Kind kind) {
+        if (kind == NetworkSettings.Kind.WIFI) {
+            if (!granted(context, Manifest.permission.ACCESS_FINE_LOCATION))
+                return context.getString(R.string.hidden_wifi_permission);
+            return context.getString(locationOn(context) ? R.string.hidden_wifi : R.string.hidden_wifi_location);
+        }
+        return context.getString(granted(context, Manifest.permission.READ_PHONE_STATE)
+            ? R.string.hidden_mobile : R.string.hidden_mobile_permission);
+    }
+    /** One line under a current network: open with its addresses, the rule that closes it, or why it is unnamed. */
+    public static String accessState(Context context, NetworkPolicy policy, NetworkMonitor.Entry entry) {
+        if (policy.mode != NetworkPolicy.Mode.DISABLED && !NetworkAccess.known(entry.identity))
+            return hiddenReason(context, entry.kind);
+        NetworkPolicy.Decision decision = policy.decide(entry.identity);
+        if (!decision.allowed) return reason(context, decision.reason);
+        return entry.addresses.isEmpty() ? context.getString(R.string.access_open_no_address)
+            : context.getString(R.string.access_open, TextUtils.join(", ", entry.addresses));
+    }
+    /** Name of a current network as people know it: the SSID, or the operator name with its code. */
+    public static String networkName(Context context, NetworkMonitor.Entry entry) {
+        if (entry.kind == NetworkSettings.Kind.WIFI)
+            return NetworkAccess.known(entry.identity) ? entry.identity : context.getString(R.string.access_wifi);
+        String label = entry.label.startsWith("Mobile · ") ? entry.label.substring("Mobile · ".length()) : "";
+        if (label.isEmpty()) return NetworkAccess.known(entry.identity) ? entry.identity : context.getString(R.string.access_mobile);
+        return NetworkAccess.known(entry.identity) ? label + " (" + entry.identity + ")" : label;
+    }
     /** Simple traffic-light state for the main screen; derived only from existing backend states. */
     public enum Tone { OFF, WORKING, READY, ATTENTION }
     public static Tone tone(boolean enabled, String state) {

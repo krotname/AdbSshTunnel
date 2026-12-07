@@ -29,7 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RC_VERSION "1.2.0"
+#define RC_VERSION "1.3.0"
 #define POLICY_MAX 8192u
 #define SSID_MAX 32u
 #define IFACE_MAX 15u
@@ -50,6 +50,13 @@ struct policy {
 struct interfaces { char name[ALLOW_MAX][IFACE_MAX + 1]; size_t count; };
 struct ports { unsigned short value[PORT_MAX]; size_t count; bool listener; };
 struct text { char *data; size_t len, cap; bool ok; };
+
+/* Explicit USB-off stops its hold; USB-on never grants indefinite trust.
+ * TCP and network policy are copied unchanged. */
+static struct policy usb_request_policy(struct policy p, bool enabled) {
+    if (!enabled) p.usb_enabled = false;
+    return p;
+}
 
 static bool maintenance_reuses_policy(const struct policy *expected,
                                      const struct policy *stored, bool current_watch) {
@@ -1426,7 +1433,7 @@ static void report_status(int dir, const struct policy *p, bool loaded, bool gua
            running ? pid : 0, running ? version : "none", RC_VERSION);
     char usb[64], timeout[64];
     bool ready = binder_ready();
-    printf("usb_enabled=%d\nusb_adb=%s\nadb_key_timeout=%s\n",
+    printf("supports_usb_toggle=1\nusb_enabled=%d\nusb_adb=%s\nadb_key_timeout=%s\n",
            loaded ? (p->usb_enabled ? 1 : 0) : -1,
            ready && global_get("adb_enabled", usb, sizeof(usb)) ? usb : "unknown",
            ready && global_get("adb_allowed_connection_time", timeout, sizeof(timeout)) ? timeout : "unknown");
@@ -1440,7 +1447,8 @@ int main(int argc, char **argv) {
     bool guard = !strcmp(op, "guard"), check = !strcmp(op, "check"), enable = !strcmp(op, "enable");
     bool disable = !strcmp(op, "disable"), status = !strcmp(op, "status"), boot = !strcmp(op, "boot");
     bool watch = !strcmp(op, "watch");
-    if (!install && !apply && !guard && !check && !enable && !disable && !status && !boot && !watch && !maintain) return RC_POLICY;
+    bool usb_on = !strcmp(op, "usb_on"), usb_off = !strcmp(op, "usb_off");
+    if (!install && !apply && !guard && !check && !enable && !disable && !status && !boot && !watch && !maintain && !usb_on && !usb_off) return RC_POLICY;
     if (getuid() != 0 || geteuid() != 0) { log_failure("root required"); return RC_ROOT; }
     if (!ensure_stdio()) return RC_STORAGE;
     umask(0077);
@@ -1482,6 +1490,7 @@ int main(int argc, char **argv) {
     if (!install && !apply && !maintain && !load_policy(dir, &p)) result = guard_failed();
     if (!result && enable) p.enabled = true;
     if (!result && disable) p.enabled = false;
+    if (!result && (usb_on || usb_off)) p = usb_request_policy(p, usb_on);
     if (!result && install && !install_files(dir)) result = RC_STORAGE;
     /* Close direct access synchronously before any Binder query, including a
      * late install over a previously unguarded listener. Each restore itself
@@ -1489,11 +1498,17 @@ int main(int argc, char **argv) {
     if (!result && !reuse && !guard_policy(&p, false, true)) result = guard_failed();
     bool binder = !boot && binder_ready();
     if (!result && (reuse || binder) && !guard_policy(&p, binder, true)) result = guard_failed();
-    if (!result && (install || apply || enable || disable) && !save_policy(dir, &p)) {
+    if (!result && (install || apply || enable || disable || usb_off) && !save_policy(dir, &p)) {
         (void)shutdown_tcp(); result = RC_STORAGE;
     }
     if (!result && !guard) {
         bool usb_ok = reconcile_usb(dir, &p);
+        if (usb_ok && (usb_on || usb_off)) {
+            usb_ok = binder && global_set("adb_enabled", usb_on ? "1" : "0");
+            /* Let Android handle gadget reconfiguration before TCP readback. */
+            struct timespec settle = {0, 300000000};
+            if (usb_ok) (void)nanosleep(&settle, NULL);
+        }
         result = reconcile(&p, NULL);
         if (!result && !usb_ok) result = RC_ADB;
     }

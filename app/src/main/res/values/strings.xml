@@ -1,7 +1,7 @@
 <resources>
     <string name="cdp_title">Chrome CDP</string>
     <string name="cdp_summary">DevTools over USB or SSH / Wi-Fi</string>
-    <string name="cdp_intro">Inspect Chrome tabs from your computer using the Chrome DevTools Protocol. Open Chrome on this phone and leave a regular tab open. Install Android SDK Platform-Tools on the computer. CDP does not require root; Android still requires its own ADB authorization.</string>
+    <string name="cdp_intro">Inspect Chrome tabs from your computer using the Chrome DevTools Protocol. Open Chrome on this phone with a regular tab and keep Chrome visible while using CDP; Android may freeze a background browser. Install Android SDK Platform-Tools on the computer. CDP does not require root; Android still requires its own ADB authorization.</string>
     <string name="cdp_transport">CDP connection</string>
     <string name="cdp_usb">USB</string>
     <string name="cdp_wifi">SSH / Wi-Fi</string>

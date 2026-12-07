@@ -87,7 +87,7 @@ def ready(port: int) -> dict:
             return discovery(port)
         except (OSError, http.client.HTTPException) as error:
             if time.monotonic() >= deadline:
-                raise RuntimeError("Chrome CDP is not ready. Open stable Chrome with a regular tab and verify ADB authorization") from error
+                raise RuntimeError("Chrome CDP is not ready. Open stable Chrome with a regular tab, keep it visible on the phone and verify ADB authorization") from error
             time.sleep(0.2)
 
 

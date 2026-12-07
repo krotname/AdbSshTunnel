@@ -1,7 +1,7 @@
 <resources>
     <string name="cdp_title">Chrome CDP</string>
     <string name="cdp_summary">DevTools по USB или SSH / Wi-Fi</string>
-    <string name="cdp_intro">Управляйте вкладками Chrome с компьютера через Chrome DevTools Protocol. Откройте Chrome на этом телефоне и оставьте обычную вкладку открытой. На компьютере нужны Android SDK Platform-Tools. Для CDP root не требуется; авторизация Android ADB остаётся обязательной.</string>
+    <string name="cdp_intro">Управляйте вкладками Chrome с компьютера через Chrome DevTools Protocol. Откройте Chrome на этом телефоне с обычной вкладкой и оставьте браузер на экране на время CDP: Android может заморозить его в фоне. На компьютере нужны Android SDK Platform-Tools. Для CDP root не требуется; авторизация Android ADB остаётся обязательной.</string>
     <string name="cdp_transport">Подключение CDP</string>
     <string name="cdp_usb">USB</string>
     <string name="cdp_wifi">SSH / Wi-Fi</string>

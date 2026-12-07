@@ -325,7 +325,9 @@ public final class MainActivity extends AppCompatActivity {
             cdpUsb = state.getBoolean("cdp_usb");
         }
         Configuration config = getResources().getConfiguration();
-        compact = config.screenHeightDp < 650;
+        // Five home actions plus the network card need denser spacing on phone windows.
+        // Large fonts still retain the scroll fallback rather than hiding actions.
+        compact = config.screenHeightDp < 960 || config.fontScale > 1.2f;
         boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 600;
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout shell = new FrameLayout(this);

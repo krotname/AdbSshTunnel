@@ -16,6 +16,7 @@ Android SHALL показывать на главной фактическое ad
 - **WHEN** app-local Settings API сообщает 0 при фактически включённом USB на root-стенде
 - **THEN** root backend использует readback защищённого controller, а не этот app-local ответ
 - **AND** асинхронный устаревший запрос не перезаписывает результат нового переключения
+- **AND** system-grant backend учитывает защищённый USB_STATE с активной ADB function и ждёт подтверждения Android, а не фиксированную паузу
 
 #### Scenario: Root отсутствует или отказал
 - **WHEN** backend не имеет root/system grant либо controller не выполнил операцию

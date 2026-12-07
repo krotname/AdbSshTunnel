@@ -1581,8 +1581,9 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
-        ContextCompat.registerReceiver(this, receiver, new IntentFilter("name.krot.adbsshtunnel.STATE"),
-            ContextCompat.RECEIVER_NOT_EXPORTED);
+        IntentFilter stateFilter = new IntentFilter("name.krot.adbsshtunnel.STATE");
+        stateFilter.addAction("android.hardware.usb.action.USB_STATE");
+        ContextCompat.registerReceiver(this, receiver, stateFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
         try {
             getContentResolver().registerContentObserver(Settings.Global.getUriFor("adb_enabled"), false, usbObserver);
             usbObserverRegistered = true;

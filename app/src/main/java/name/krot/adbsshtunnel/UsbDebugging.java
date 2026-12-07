@@ -22,11 +22,18 @@ public final class UsbDebugging {
         return systemState(c);
     }
     private static Integer systemState(Context c) {
+        // A protected system USB broadcast confirms an active ADB function even
+        // when an app-visible developer-setting projection is masked.
+        try {
+            Intent usb = c.registerReceiver(null, new android.content.IntentFilter("android.hardware.usb.action.USB_STATE"));
+            if (usb != null && usb.getBooleanExtra("adb", false)) return 1;
+        } catch (RuntimeException ignored) { /* Fall back to the settings provider. */ }
         // Prefer the provider value over a process-local Settings cache/projection.
         try (android.database.Cursor cursor = c.getContentResolver().query(
                 Settings.Global.getUriFor("adb_enabled"), new String[]{"value"}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
-                String value = cursor.getString(0);
+                int column = cursor.getColumnIndex("value");
+                String value = column < 0 ? null : cursor.getString(column);
                 if ("0".equals(value)) return 0;
                 if ("1".equals(value)) return 1;
             }
@@ -74,8 +81,13 @@ public final class UsbDebugging {
                         break;
                     default: throw new IOException("USB debugging requires root or a system settings grant");
                 }
-                Thread.sleep(350);
-                Integer observed = backend(app) == UsbControlPolicy.Backend.ROOT ? readRootState() : systemState(app);
+                long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+                Integer observed;
+                do {
+                    Thread.sleep(100);
+                    observed = backend(app) == UsbControlPolicy.Backend.ROOT ? readRootState() : systemState(app);
+                    if (observed != null && observed == (enabled ? 1 : 0)) break;
+                } while (android.os.SystemClock.elapsedRealtime() < deadline);
                 if (backend(app) == UsbControlPolicy.Backend.ROOT) rootState = observed;
                 if (observed == null || observed != (enabled ? 1 : 0))
                     throw new IOException("USB debugging readback does not match the requested state");

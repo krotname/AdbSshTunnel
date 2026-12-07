@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.0
+
+- Chrome CDP button on the main screen, with matching styling, USB and SSH/Wi-Fi instructions, Chrome launch and instruction sharing in English and Russian.
+- Desktop CDP client: explicit ADB target, collision-safe forwarding, bounded Chrome readiness check, discovery readback and scoped cleanup.
+- CDP reuses authenticated ADB; no root requirement and no new exposed phone port.
+
 ## 2.5.0
 
 - Network access card on the main screen: allow or cancel the current network in one tap, fixing an allowed network shown as not allowed.

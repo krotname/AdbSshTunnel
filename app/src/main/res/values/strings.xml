@@ -1,4 +1,18 @@
 <resources>
+    <string name="cdp_title">Chrome CDP</string>
+    <string name="cdp_summary">DevTools over USB or SSH / Wi-Fi</string>
+    <string name="cdp_intro">Inspect Chrome tabs from your computer using the Chrome DevTools Protocol. Open Chrome on this phone and leave a regular tab open. Install Android SDK Platform-Tools on the computer. CDP does not require root; Android still requires its own ADB authorization.</string>
+    <string name="cdp_transport">CDP connection</string>
+    <string name="cdp_usb">USB</string>
+    <string name="cdp_wifi">SSH / Wi-Fi</string>
+    <string name="cdp_usb_help">Enable USB debugging, connect the cable and accept the trusted computer RSA prompt. Replace USB_SERIAL with this phone serial from adb devices -l. Run these commands on the computer. The SSH tunnel is not needed for USB.</string>
+    <string name="cdp_wifi_help">Enable this SSH tunnel, allow the current network and computer SSH key. First connect ADB in the selected root or Wireless Debugging mode, including Android RSA/pairing authorization. Replace PHONE_ADDRESS, USER and YOUR_KEY; pin the server public key in known_hosts (see Connection). Run SSH in terminal 1 and keep it open. Run the ADB commands in terminal 2. CDP uses ADB inside SSH, not a direct SSH forward to port 9222.</string>
+    <string name="cdp_inspect">On the computer open chrome://inspect/#devices, enable Discover network targets and configure 127.0.0.1:9222. The JSON endpoints above are CDP discovery endpoints; use their webSocketDebuggerUrl with a CDP client. These instructions do not indicate a live connection. If Chrome is absent or closed, or ADB is unauthorized, fix that first. If port 9222 is occupied, choose another free port in all commands; do not replace an existing forward.</string>
+    <string name="cdp_cleanup">When finished (on the computer)</string>
+    <string name="cdp_open_chrome">Open Chrome on this phone</string>
+    <string name="cdp_share">Share CDP instructions</string>
+    <string name="cdp_security">CDP controls browser tabs and has no separate password. Keep the computer ADB server and port 9222 on loopback only; do not use adb -a or publish them to LAN, VPN or Internet. Remove only your own forward, then close your SSH process. SSH keys and Android authorization remain required.</string>
+    <string name="cdp_chrome_missing">Chrome is not installed or cannot be opened. Install or enable stable Google Chrome on this phone, open a regular tab and retry.</string>
     <string name="share_connection">Share connection</string>
     <string name="share_connection_title">ADB SSH Tunnel — phone connection</string>
     <string name="share_tunnel_on">Tunnel is enabled. Availability depends on the current network and ADB status.</string>

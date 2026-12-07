@@ -43,6 +43,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run spec:validate
           python3 tools/test-openspec.py
+          python3 tools/test-chrome-cdp.py
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             python3 tools/check-openspec.py --snapshot
           else

@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.5.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.6.0** · **GPL-3.0**
 
 ![AI agent on your computer → Android over Wi-Fi or USB → authorized ADB tasks](docs/images/overview.svg)
 
@@ -92,6 +92,13 @@ pairing and any later confirmation prompts still need the owner's involvement.
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
 rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).
+
+## Chrome CDP
+
+Open **Chrome CDP** on the main screen for USB or SSH/Wi-Fi instructions, or use the
+[desktop CDP client](tools/chrome-cdp.py). Inspect and automate stable Chrome tabs
+through authenticated ADB, without root or a new network port on the phone.
+[Setup, discovery and cleanup →](docs/CHROME_CDP.md)
 
 ## Connect without root
 

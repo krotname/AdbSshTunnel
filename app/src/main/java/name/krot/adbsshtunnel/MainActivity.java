@@ -102,7 +102,10 @@ public final class MainActivity extends AppCompatActivity {
     private static String revivedFor;
     private boolean compact, checkingAddress;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { refresh(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if ("android.hardware.usb.action.USB_STATE".equals(i.getAction())) UsbDebugging.refreshState(getApplicationContext());
+            refresh();
+        }
     };
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

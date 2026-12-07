@@ -1,4 +1,17 @@
 <resources>
+    <string name="usb_reading">Проверка USB…</string>
+    <string name="usb_title">USB-отладка</string>
+    <string name="usb_on">Включена</string>
+    <string name="usb_off">Выключена</string>
+    <string name="usb_unknown">Состояние недоступно</string>
+    <string name="usb_busy">Переключение USB…</string>
+    <string name="usb_turn_on">Включить</string>
+    <string name="usb_turn_off">Выключить</string>
+    <string name="usb_open_settings">Настройки</string>
+    <string name="usb_turn_on_desc">Включить USB-отладку</string>
+    <string name="usb_turn_off_desc">Выключить USB-отладку</string>
+    <string name="usb_settings_desc">Открыть настройки USB-отладки Android</string>
+    <string name="usb_failed">Не удалось изменить USB-отладку. На карточке показано фактическое состояние Android. Проверьте root или системное разрешение либо откройте «Для разработчиков». Выключение USB также останавливает его root-удержание; зарядка и сетевые настройки SSH не меняются.</string>
     <string name="cdp_title">Chrome CDP</string>
     <string name="cdp_summary">DevTools по USB или SSH / Wi-Fi</string>
     <string name="cdp_intro">Управляйте вкладками Chrome с компьютера через Chrome DevTools Protocol. Откройте Chrome на этом телефоне с обычной вкладкой и оставьте браузер на экране на время CDP: Android может заморозить его в фоне. На компьютере нужны Android SDK Platform-Tools. Для CDP root не требуется; авторизация Android ADB остаётся обязательной.</string>

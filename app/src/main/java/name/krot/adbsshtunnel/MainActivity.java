@@ -73,8 +73,13 @@ public final class MainActivity extends AppCompatActivity {
     private long attentionSince;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable attentionRecheck = this::refresh;
+    private final android.database.ContentObserver usbObserver = new android.database.ContentObserver(ui) {
+        @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
+    };
     private TextView headline, status, hint;
-    private MaterialButton problemChip;
+    private MaterialButton problemChip, usbButton;
+    private TextView usbStatus;
+    private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
     private TextView wifiSummary, mobileSummary, rootStatus, wirelessHoldStatus, networkNow;
     private SwitchMaterial persistentAdb, persistentUsb;
@@ -97,7 +102,10 @@ public final class MainActivity extends AppCompatActivity {
     private static String revivedFor;
     private boolean compact, checkingAddress;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { refresh(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if ("android.hardware.usb.action.USB_STATE".equals(i.getAction())) UsbDebugging.refreshState(getApplicationContext());
+            refresh();
+        }
     };
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -385,6 +393,7 @@ public final class MainActivity extends AppCompatActivity {
         powerButton(hero);
         accessCard(tiles);
         tileGrid(tiles);
+        usbCard(tiles);
         cdpCard(tiles);
         setContentView(shell);
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
@@ -698,7 +707,16 @@ public final class MainActivity extends AppCompatActivity {
         int pad = dp(compact ? 12 : 16);
         inner.setPadding(pad, pad, pad, pad);
         card.addView(inner);
-        inner.addView(iconBubble(icon, background, tint, dp(compact ? 36 : 44)));
+        if (compact) {
+            inner.setOrientation(LinearLayout.HORIZONTAL); inner.setGravity(Gravity.CENTER_VERTICAL);
+            inner.addView(iconBubble(icon, background, tint, dp(32)));
+            LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8);
+            inner.addView(labels, lp);
+            label(labels, s(title), 14, true, R.color.ink, 1);
+            return label(labels, "", 12, false, R.color.muted, 1);
+        }
+        inner.addView(iconBubble(icon, background, tint, dp(44)));
         TextView name = label(inner, s(title), compact ? 15 : 17, true, R.color.ink, 1);
         ((LinearLayout.LayoutParams) name.getLayoutParams()).topMargin = dp(compact ? 6 : 10);
         return label(inner, "", 13, false, R.color.muted, 1);
@@ -975,6 +993,55 @@ public final class MainActivity extends AppCompatActivity {
         label(body, s(R.string.host_key), 15, true, R.color.ink, 2);
         codeBox(body, hostKey());
         action(body, R.string.address_check, this::checkAddress);
+    }
+    private void usbCard(LinearLayout tiles) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
+        card.setCardBackgroundColor(color(R.color.row));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(8), dp(16), dp(8)); card.addView(row);
+        row.addView(iconBubble(R.drawable.ic_usb, R.color.tile_violet_bg, R.color.tile_violet, dp(36)));
+        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
+        row.addView(labels, lp);
+        label(labels, s(R.string.usb_title), 16, true, R.color.ink, 2);
+        usbStatus = label(labels, "", 13, false, R.color.muted, 2);
+        usbButton = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        usbButton.setAllCaps(false); usbButton.setTextSize(14); usbButton.setMinHeight(dp(48));
+        usbButton.setMinWidth(dp(88)); usbButton.setCornerRadius(dp(24));
+        usbButton.setOnClickListener(v -> toggleUsb()); row.addView(usbButton, new LinearLayout.LayoutParams(-2, -2));
+    }
+    private void showUsbStatus() {
+        if (usbStatus == null) return;
+        Integer state = UsbDebugging.state(this);
+        boolean direct = state != null && UsbDebugging.backend(this) != UsbControlPolicy.Backend.MANUAL;
+        usbStatus.setText(UsbDebugging.busy() ? R.string.usb_busy : state == null && UsbDebugging.checking() ? R.string.usb_reading : state == null ? R.string.usb_unknown
+            : state == 1 ? R.string.usb_on : R.string.usb_off);
+        usbStatus.setTextColor(color(state != null && state == 1 ? R.color.tone_ready : R.color.muted));
+        usbButton.setText(direct ? state == 1 ? R.string.usb_turn_off : R.string.usb_turn_on : R.string.usb_open_settings);
+        usbButton.setEnabled(!UsbDebugging.busy() && !(state == null && UsbDebugging.checking()));
+        usbButton.setContentDescription(getString(direct ? state == 1 ? R.string.usb_turn_off_desc : R.string.usb_turn_on_desc : R.string.usb_settings_desc));
+    }
+    private void toggleUsb() {
+        Integer state = UsbDebugging.state(this);
+        if (state == null || UsbDebugging.backend(this) == UsbControlPolicy.Backend.MANUAL) { developerOptions(); return; }
+        java.lang.ref.WeakReference<MainActivity> owner = new java.lang.ref.WeakReference<>(this);
+        if (UsbDebugging.request(getApplicationContext(), state == 0, failure -> {
+            MainActivity activity = owner.get();
+            if (activity != null) activity.ui.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                activity.refresh();
+                if (failure != null && activity.visible) activity.usbFailure(failure);
+            });
+        })) refresh();
+    }
+    private void usbFailure(String raw) {
+        Pane pane = new Pane(R.drawable.ic_usb, Look.VIOLET, s(R.string.usb_title));
+        para(pane.body, s(R.string.usb_failed)); details(pane.body, raw);
+        secondary(pane.body, Look.VIOLET, s(R.string.usb_open_settings), () -> { pane.close(); developerOptions(); });
+        primary(pane.body, Look.VIOLET, s(android.R.string.ok), pane::close); pane.show();
     }
     private void cdpCard(LinearLayout tiles) {
         MaterialCardView card = new MaterialCardView(this);
@@ -1459,6 +1526,7 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor.start();
     }
     private void refresh() {
+        showUsbStatus();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
         UiText.Problem problem = currentProblem(enabled, state);
@@ -1516,8 +1584,14 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
-        ContextCompat.registerReceiver(this, receiver, new IntentFilter("name.krot.adbsshtunnel.STATE"),
-            ContextCompat.RECEIVER_NOT_EXPORTED);
+        IntentFilter stateFilter = new IntentFilter("name.krot.adbsshtunnel.STATE");
+        stateFilter.addAction("android.hardware.usb.action.USB_STATE");
+        ContextCompat.registerReceiver(this, receiver, stateFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        try {
+            getContentResolver().registerContentObserver(Settings.Global.getUriFor("adb_enabled"), false, usbObserver);
+            usbObserverRegistered = true;
+        } catch (SecurityException ignored) { /* Resume and own completion still refresh state. */ }
+        UsbDebugging.refreshState(getApplicationContext());
         watchNetworks(); refresh();
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -1543,6 +1617,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStop() {
         if (networkMonitor != null) networkMonitor.close();
         networkMonitor = null; unregisterReceiver(receiver);
+        if (usbObserverRegistered) { getContentResolver().unregisterContentObserver(usbObserver); usbObserverRegistered = false; }
         visible = false;
         ui.removeCallbacks(attentionRecheck);
         ui.removeCallbacks(accessRecheck);

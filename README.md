@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.6.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.7.0** · **GPL-3.0**
 
 ![AI agent on your computer → Android over Wi-Fi or USB → authorized ADB tasks](docs/images/overview.svg)
 
@@ -92,6 +92,13 @@ pairing and any later confirmation prompts still need the owner's involvement.
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
 rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).
+
+## USB debugging on/off
+
+A separate home control shows the actual Android USB debugging state. Root
+management or an already granted Full system permission can switch it; otherwise
+it opens Developer options. Turning it off stops its USB hold, not charging or
+the SSH network policy. It never removes approved Android keys.
 
 ## Chrome CDP
 

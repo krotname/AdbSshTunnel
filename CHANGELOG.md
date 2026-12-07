@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0
+
+- USB debugging on/off control on the home screen, showing actual Android state. Root and an already granted Full system permission can toggle it; otherwise opens Developer options.
+- Turning USB off stops its root hold without changing the network/TCP policy, charging, Android keys or RSA security. Enabling USB does not silently add indefinite key trust.
+- Compact horizontal action tiles keep USB and Chrome CDP visible together.
+
 ## 2.6.0
 
 - Chrome CDP button on the main screen, with matching styling, USB and SSH/Wi-Fi instructions, Chrome launch and instruction sharing in English and Russian.

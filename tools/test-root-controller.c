@@ -332,6 +332,15 @@ static void usb_tests(void) {
         snprintf(encoded, sizeof(encoded), "%s%s", policy_text, bad[i]);
         CHECK(!parse_policy(encoded, strlen(encoded), &p));
     }
+    /* Off changes only the USB hold; on never silently enables it. */
+    struct policy before = p; before.enabled = true; before.usb_enabled = true;
+    struct policy off = usb_request_policy(before, false);
+    CHECK(!off.usb_enabled && off.enabled == before.enabled);
+    CHECK(off.wifi_len == before.wifi_len && !memcmp(off.wifi, before.wifi, before.wifi_len));
+    CHECK(off.hotspot_len == before.hotspot_len && !strcmp(off.wg, before.wg));
+    struct policy on = usb_request_policy(off, true);
+    CHECK(!on.usb_enabled && on.enabled);
+    on = usb_request_policy(before, true); CHECK(on.usb_enabled);
     CHECK(timeout_value("null") && timeout_value("0") && timeout_value("604800000"));
     CHECK(timeout_value("9223372036854775807"));
     CHECK(!timeout_value("9223372036854775808") && !timeout_value("-1"));

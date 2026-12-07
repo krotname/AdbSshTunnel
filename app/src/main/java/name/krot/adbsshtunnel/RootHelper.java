@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 /** Installs the APK's controller; fixed root operations never start SSH as root. */
 public final class RootHelper {
     private static final String CONTROLLER = "/data/adb/adb-ssh-tunnel/root-controller";
-    private enum Operation { INSTALL, APPLY, MAINTAIN, CHECK, ENABLE, DISABLE, STATUS }
+    private enum Operation { INSTALL, APPLY, MAINTAIN, CHECK, ENABLE, DISABLE, STATUS, USB_ON, USB_OFF }
     private RootHelper() { }
     public static synchronized String configure(Context context, RootPolicy policy) throws IOException, InterruptedException {
         File binary = extract(context);
@@ -33,6 +33,14 @@ public final class RootHelper {
         String state = status();
         notifySsh(context);
         return state;
+    }
+    public static synchronized String setUsbDebugging(Context context, boolean enabled) throws IOException, InterruptedException {
+        RootPolicy policy = RootSettings.read(context);
+        if (!status().contains("supports_usb_toggle=1")) configure(context, policy);
+        if (!enabled && policy.usbEnabled) apply(context, policy.withUsbEnabled(false));
+        String result = run(CONTROLLER, enabled ? Operation.USB_ON : Operation.USB_OFF, null);
+        notifySsh(context);
+        return result;
     }
     public static String status() throws IOException, InterruptedException { return run(CONTROLLER, Operation.STATUS, null); }
     public static synchronized void maintain(Context context) throws IOException, InterruptedException {

@@ -44,7 +44,8 @@ import java.util.*;
 
 public final class MainActivity extends AppCompatActivity {
     private static final String SHEET_CONNECT = "connect", SHEET_ACCESS = "access",
-        SHEET_ADB = "adb", SHEET_MORE = "more";
+        SHEET_ADB = "adb", SHEET_MORE = "more", SHEET_CDP = "cdp";
+    private boolean cdpUsb;
     /** Colour family of a sheet or pane: strong accent, soft background, filled button. */
     private enum Look {
         BLUE(R.color.tile_blue, R.color.tile_blue_bg, R.color.tile_blue),
@@ -319,9 +320,14 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null) openSheet = state.getString("open_sheet");
+        if (state != null) {
+            openSheet = state.getString("open_sheet");
+            cdpUsb = state.getBoolean("cdp_usb");
+        }
         Configuration config = getResources().getConfiguration();
-        compact = config.screenHeightDp < 650;
+        // Five home actions plus the network card need denser spacing on phone windows.
+        // Large fonts still retain the scroll fallback rather than hiding actions.
+        compact = config.screenHeightDp < 960 || config.fontScale > 1.2f;
         boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 600;
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout shell = new FrameLayout(this);
@@ -379,6 +385,7 @@ public final class MainActivity extends AppCompatActivity {
         powerButton(hero);
         accessCard(tiles);
         tileGrid(tiles);
+        cdpCard(tiles);
         setContentView(shell);
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(
@@ -394,6 +401,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("open_sheet", openSheet);
+        state.putBoolean("cdp_usb", cdpUsb);
         super.onSaveInstanceState(state);
     }
     @Override protected void onDestroy() {
@@ -917,6 +925,7 @@ public final class MainActivity extends AppCompatActivity {
             case SHEET_ACCESS: accessSettings(); break;
             case SHEET_ADB: adbSettings(); break;
             case SHEET_MORE: advancedSettings(); break;
+            case SHEET_CDP: cdpSheet(); break;
             default: openSheet = null; return;
         }
         refresh();
@@ -966,6 +975,88 @@ public final class MainActivity extends AppCompatActivity {
         label(body, s(R.string.host_key), 15, true, R.color.ink, 2);
         codeBox(body, hostKey());
         action(body, R.string.address_check, this::checkAddress);
+    }
+    private void cdpCard(LinearLayout tiles) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
+        card.setCardBackgroundColor(color(R.color.tile_blue_bg));
+        card.setClickable(true); card.setFocusable(true);
+        card.setOnClickListener(v -> showSheet(SHEET_CDP));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12)); card.addView(row);
+        row.addView(iconBubble(R.drawable.ic_browser, R.color.tile_blue_bg, R.color.tile_blue, dp(40)));
+        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);
+        labelParams.leftMargin = dp(12); row.addView(labels, labelParams);
+        label(labels, s(R.string.cdp_title), 16, true, R.color.ink, 2);
+        label(labels, s(R.string.cdp_summary), 13, false, R.color.muted, 2);
+    }
+    private void cdpSheet() {
+        LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title);
+        para(body, s(R.string.cdp_intro));
+        MaterialButtonToggleGroup mode = new MaterialButtonToggleGroup(this);
+        mode.setSingleSelection(true); mode.setSelectionRequired(true);
+        mode.setContentDescription(s(R.string.cdp_transport));
+        MaterialButton usb = modeChoice(mode, R.string.cdp_usb);
+        MaterialButton wifi = modeChoice(mode, R.string.cdp_wifi);
+        usb.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        wifi.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        mode.check(cdpUsb ? usb.getId() : wifi.getId());
+        body.addView(mode, new LinearLayout.LayoutParams(-1, -2));
+        TextView help = para(body, "");
+        TextView ssh = codeBox(body, CdpCommands.ssh());
+        TextView commands = codeBox(body, "");
+        para(body, s(R.string.cdp_inspect));
+        label(body, s(R.string.cdp_cleanup), 15, true, R.color.ink, 2);
+        TextView cleanup = codeBox(body, "");
+        Runnable display = () -> {
+            help.setText(cdpUsb ? R.string.cdp_usb_help : R.string.cdp_wifi_help);
+            ssh.setVisibility(cdpUsb ? View.GONE : View.VISIBLE);
+            commands.setText(CdpCommands.setup(cdpUsb));
+            cleanup.setText(CdpCommands.cleanup(cdpUsb));
+        };
+        mode.addOnButtonCheckedListener((group, id, checked) -> {
+            if (checked) { cdpUsb = id == usb.getId(); display.run(); }
+        });
+        display.run();
+        primary(body, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
+        secondary(body, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
+        para(body, s(R.string.cdp_security));
+    }
+    private void openChrome() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.android.chrome");
+        if (launch != null) {
+            try { startActivity(launch); return; }
+            catch (android.content.ActivityNotFoundException | SecurityException ignored) { }
+        }
+        info(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_title), s(R.string.cdp_chrome_missing));
+    }
+    private void shareCdp() {
+        StringBuilder config = new StringBuilder(s(R.string.cdp_title)).append("\n\n")
+            .append(s(R.string.cdp_intro)).append("\n\n")
+            .append(s(cdpUsb ? R.string.cdp_usb_help : R.string.cdp_wifi_help)).append("\n\n");
+        if (!cdpUsb) {
+            config.append(s(name.krot.adbsshtunnel.Settings.enabled(this)
+                ? R.string.share_tunnel_on : R.string.share_tunnel_off)).append("\n\n")
+                .append(CdpCommands.ssh()).append("\n\n");
+            java.util.Set<String> addresses = new java.util.LinkedHashSet<>();
+            for (NetworkMonitor.Entry entry : networks)
+                if (entry.decision.allowed) addresses.addAll(entry.addresses);
+            if (addresses.isEmpty()) config.append(s(R.string.share_no_address)).append("\n");
+            for (String address : addresses)
+                config.append(getString(R.string.share_endpoint, address)).append("\n");
+            config.append("\n").append(s(R.string.host_key)).append("\n").append(hostKey()).append("\n\n")
+                .append(s(R.string.share_host_help)).append("\n\n");
+        }
+        config.append(CdpCommands.setup(cdpUsb)).append("\n\n").append(s(R.string.cdp_inspect))
+            .append("\n\n").append(s(R.string.cdp_cleanup)).append("\n")
+            .append(CdpCommands.cleanup(cdpUsb)).append("\n\n").append(s(R.string.cdp_security));
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, s(R.string.cdp_title))
+            .putExtra(Intent.EXTRA_TEXT, config.toString());
+        startActivity(Intent.createChooser(send, s(R.string.cdp_share)));
     }
     private void accessSettings() {
         LinearLayout access = sheetBody(SHEET_ACCESS, R.drawable.ic_network, Look.GREEN, R.string.access_settings);

@@ -7,8 +7,8 @@ android {
         applicationId 'name.krot.adbsshtunnel'
         minSdk 29
         targetSdk 36
-        versionCode 16
-        versionName '2.5.0'
+        versionCode 17
+        versionName '2.6.0'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
         // Identical native inputs let AGP share one job-local build per ABI.
         externalNativeBuild { cmake {

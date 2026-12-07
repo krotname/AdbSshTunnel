@@ -1,4 +1,18 @@
 <resources>
+    <string name="cdp_title">Chrome CDP</string>
+    <string name="cdp_summary">DevTools по USB или SSH / Wi-Fi</string>
+    <string name="cdp_intro">Управляйте вкладками Chrome с компьютера через Chrome DevTools Protocol. Откройте Chrome на этом телефоне с обычной вкладкой и оставьте браузер на экране на время CDP: Android может заморозить его в фоне. На компьютере нужны Android SDK Platform-Tools. Для CDP root не требуется; авторизация Android ADB остаётся обязательной.</string>
+    <string name="cdp_transport">Подключение CDP</string>
+    <string name="cdp_usb">USB</string>
+    <string name="cdp_wifi">SSH / Wi-Fi</string>
+    <string name="cdp_usb_help">Включите отладку по USB, подключите кабель и подтвердите RSA-ключ доверенного компьютера. Замените USB_SERIAL на серийный номер этого телефона из adb devices -l. Выполняйте команды на компьютере. Для USB туннель SSH не нужен.</string>
+    <string name="cdp_wifi_help">Включите этот SSH-туннель, разрешите текущую сеть и SSH-ключ компьютера. Подключите ADB в выбранном режиме root или беспроводной отладки, включая RSA-авторизацию или pairing Android. Замените PHONE_ADDRESS, USER и YOUR_KEY; закрепите открытый ключ сервера в known_hosts (раздел «Подключение»). SSH запустите в терминале 1 и оставьте работать. Команды ADB выполните в терминале 2. CDP идёт через ADB внутри SSH, а не прямой SSH-forward на порт 9222.</string>
+    <string name="cdp_inspect">На компьютере откройте chrome://inspect/#devices, включите Discover network targets и добавьте 127.0.0.1:9222. Указанные JSON-адреса служат для обнаружения CDP; webSocketDebuggerUrl используется CDP-клиентом. Инструкция не означает, что соединение уже установлено. При отсутствии Chrome, закрытом браузере или отказе авторизации ADB сначала устраните причину. Если порт 9222 занят, выберите другой свободный порт во всех командах; не заменяйте чужой forward.</string>
+    <string name="cdp_cleanup">После работы (на компьютере)</string>
+    <string name="cdp_open_chrome">Открыть Chrome на телефоне</string>
+    <string name="cdp_share">Поделиться инструкцией CDP</string>
+    <string name="cdp_security">CDP управляет вкладками браузера и не имеет отдельного пароля. ADB-сервер компьютера и порт 9222 должны быть доступны только через loopback: не используйте adb -a и не открывайте их в LAN, VPN или Интернет. Удаляйте только свой forward, затем завершите свой процесс SSH. SSH-ключи и авторизация Android остаются обязательными.</string>
+    <string name="cdp_chrome_missing">Chrome не установлен или его нельзя открыть. Установите или включите стабильный Google Chrome на этом телефоне, откройте обычную вкладку и повторите.</string>
     <string name="share_connection">Поделиться подключением</string>
     <string name="share_connection_title">ADB SSH Tunnel — подключение к телефону</string>
     <string name="share_tunnel_on">Туннель включён. Доступность зависит от текущей сети и состояния ADB.</string>

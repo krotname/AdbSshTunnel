@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1
+
+- Home screen fits without scrolling on Fold cover and inner displays, using the same compact design as Pixel.
+- Wide two-column home also applies to unfolded landscape windows.
+
 ## 2.7.0
 
 - USB debugging on/off control on the home screen, showing actual Android state. Root and an already granted Full system permission can toggle it; otherwise opens Developer options.

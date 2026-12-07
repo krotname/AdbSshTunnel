@@ -1,4 +1,5 @@
 <resources>
+    <string name="usb_reading">Проверка USB…</string>
     <string name="usb_title">USB-отладка</string>
     <string name="usb_on">Включена</string>
     <string name="usb_off">Выключена</string>

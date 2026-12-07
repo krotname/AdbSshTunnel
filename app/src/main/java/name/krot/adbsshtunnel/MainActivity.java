@@ -74,7 +74,7 @@ public final class MainActivity extends AppCompatActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable attentionRecheck = this::refresh;
     private final android.database.ContentObserver usbObserver = new android.database.ContentObserver(ui) {
-        @Override public void onChange(boolean selfChange) { if (visible) refresh(); }
+        @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
     };
     private TextView headline, status, hint;
     private MaterialButton problemChip, usbButton;
@@ -1014,11 +1014,11 @@ public final class MainActivity extends AppCompatActivity {
         if (usbStatus == null) return;
         Integer state = UsbDebugging.state(this);
         boolean direct = state != null && UsbDebugging.backend(this) != UsbControlPolicy.Backend.MANUAL;
-        usbStatus.setText(UsbDebugging.busy() ? R.string.usb_busy : state == null ? R.string.usb_unknown
+        usbStatus.setText(UsbDebugging.busy() ? R.string.usb_busy : state == null && UsbDebugging.checking() ? R.string.usb_reading : state == null ? R.string.usb_unknown
             : state == 1 ? R.string.usb_on : R.string.usb_off);
         usbStatus.setTextColor(color(state != null && state == 1 ? R.color.tone_ready : R.color.muted));
         usbButton.setText(direct ? state == 1 ? R.string.usb_turn_off : R.string.usb_turn_on : R.string.usb_open_settings);
-        usbButton.setEnabled(!UsbDebugging.busy());
+        usbButton.setEnabled(!UsbDebugging.busy() && !(state == null && UsbDebugging.checking()));
         usbButton.setContentDescription(getString(direct ? state == 1 ? R.string.usb_turn_off_desc : R.string.usb_turn_on_desc : R.string.usb_settings_desc));
     }
     private void toggleUsb() {
@@ -1587,6 +1587,7 @@ public final class MainActivity extends AppCompatActivity {
             getContentResolver().registerContentObserver(Settings.Global.getUriFor("adb_enabled"), false, usbObserver);
             usbObserverRegistered = true;
         } catch (SecurityException ignored) { /* Resume and own completion still refresh state. */ }
+        UsbDebugging.refreshState(getApplicationContext());
         watchNetworks(); refresh();
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {

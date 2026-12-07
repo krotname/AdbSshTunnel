@@ -1,4 +1,5 @@
 <resources>
+    <string name="usb_reading">Checking USB…</string>
     <string name="usb_title">USB debugging</string>
     <string name="usb_on">Enabled</string>
     <string name="usb_off">Disabled</string>

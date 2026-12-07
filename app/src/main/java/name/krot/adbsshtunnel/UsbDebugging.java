@@ -11,9 +11,26 @@ import java.util.function.Consumer;
 /** USB debugging only: never controls charging, data role or Android RSA keys. */
 public final class UsbDebugging {
     private static final AtomicBoolean busy = new AtomicBoolean();
+    private static final AtomicBoolean reading = new AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    private static volatile Integer rootState;
     private UsbDebugging() { }
     public static boolean busy() { return busy.get(); }
+    public static boolean checking() { return reading.get(); }
     public static Integer state(Context c) {
+        if (backend(c) == UsbControlPolicy.Backend.ROOT) return rootState;
+        return systemState(c);
+    }
+    private static Integer systemState(Context c) {
+        // Prefer the provider value over a process-local Settings cache/projection.
+        try (android.database.Cursor cursor = c.getContentResolver().query(
+                Settings.Global.getUriFor("adb_enabled"), new String[]{"value"}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String value = cursor.getString(0);
+                if ("0".equals(value)) return 0;
+                if ("1".equals(value)) return 1;
+            }
+        } catch (RuntimeException ignored) { /* Use the supported Settings API fallback. */ }
         try {
             int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
             return value == 0 || value == 1 ? value : null;
@@ -24,8 +41,27 @@ public final class UsbDebugging {
             android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED;
         return UsbControlPolicy.backend(RootSettings.configured(c), grant);
     }
+    private static Integer readRootState() throws IOException, InterruptedException {
+        Integer observed = UsbControlPolicy.rootState(RootHelper.status());
+        if (observed == null) throw new IOException("Controller did not return a verified USB state");
+        return observed;
+    }
+    public static void refreshState(Context context) {
+        if (backend(context) != UsbControlPolicy.Backend.ROOT || busy.get() || !reading.compareAndSet(false, true)) return;
+        Context app = context.getApplicationContext();
+        long token = generation.get();
+        new Thread(() -> {
+            Integer observed = null;
+            try { observed = readRootState(); }
+            catch (Exception e) { if (e instanceof InterruptedException) Thread.currentThread().interrupt(); }
+            if (generation.get() == token && !busy.get()) rootState = observed;
+            reading.set(false);
+            app.sendBroadcast(new Intent("name.krot.adbsshtunnel.STATE").setPackage(app.getPackageName()));
+        }, "usb-state").start();
+    }
     public static boolean request(Context context, boolean enabled, Consumer<String> completed) {
         if (!busy.compareAndSet(false, true)) return false;
+        generation.incrementAndGet();
         Context app = context.getApplicationContext();
         new Thread(() -> {
             String failure = null;
@@ -39,13 +75,16 @@ public final class UsbDebugging {
                     default: throw new IOException("USB debugging requires root or a system settings grant");
                 }
                 Thread.sleep(350);
-                Integer observed = state(app);
+                Integer observed = backend(app) == UsbControlPolicy.Backend.ROOT ? readRootState() : systemState(app);
+                if (backend(app) == UsbControlPolicy.Backend.ROOT) rootState = observed;
                 if (observed == null || observed != (enabled ? 1 : 0))
                     throw new IOException("USB debugging readback does not match the requested state");
             } catch (Exception e) {
+                if (backend(app) == UsbControlPolicy.Backend.ROOT) rootState = null;
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             } finally {
+                generation.incrementAndGet();
                 busy.set(false);
                 app.sendBroadcast(new Intent("name.krot.adbsshtunnel.STATE").setPackage(app.getPackageName()));
             }

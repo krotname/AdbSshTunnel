@@ -333,10 +333,12 @@ public final class MainActivity extends AppCompatActivity {
             cdpUsb = state.getBoolean("cdp_usb");
         }
         Configuration config = getResources().getConfiguration();
-        // Five home actions plus the network card need denser spacing on phone windows.
+        // Six home actions plus the network card share one compact design on phones,
+        // so Pixel and Fold (cover and inner) look identical and fit without scrolling.
+        // Only large tablets keep the roomy vertical tiles.
         // Large fonts still retain the scroll fallback rather than hiding actions.
-        compact = config.screenHeightDp < 960 || config.fontScale > 1.2f;
-        boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 600;
+        compact = config.smallestScreenWidthDp < 600 || config.screenHeightDp < 1024 || config.fontScale > 1.2f;
+        boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 800;
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout shell = new FrameLayout(this);
         shell.setBackgroundColor(color(R.color.screen));

@@ -6,7 +6,7 @@
     "spec:test": "python tools/test-openspec.py"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "2.0.0"
+    "@fission-ai/openspec": "2.3.0"
   },
   "engines": {
     "node": ">=22.12.0"

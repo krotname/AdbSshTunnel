@@ -1244,8 +1244,10 @@ static bool watcher_status(int dir, long *pid, char *version, size_t cap) {
     *pid = 0; if (cap) version[0] = 0;
     int lock = open_lock(dir, "watch.lock", false);
     if (lock < 0) return false;
-    if (!flock(lock, LOCK_EX | LOCK_NB)) { close(lock); return false; }
-    bool locked = errno == EWOULDBLOCK; close(lock);
+    /* Only a failed attempt with EWOULDBLOCK proves another holder. A successful
+     * lock leaves errno unspecified, so it is never read afterwards. */
+    bool locked = flock(lock, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+    close(lock);
     if (!locked || cap < 32) return false;
     int fd = openat(dir, "watcher.state", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return false;

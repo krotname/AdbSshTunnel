@@ -267,7 +267,7 @@ public final class SshdService extends Service {
     @Override public void onDestroy() {
         readsWifi = false;
         ++discoveryGeneration;
-        if (wirelessHold != null) wirelessHold.close(); wirelessHold = null;
+        if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
         cancelRootCheck();
         stopNative(); if (discovery != null) discovery.close(); discovery = null;
         if (networkMonitor != null) networkMonitor.close(); networkMonitor = null; networks = Collections.emptyList();

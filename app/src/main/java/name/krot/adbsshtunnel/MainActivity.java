@@ -353,7 +353,7 @@ public final class MainActivity extends AppCompatActivity {
         };
         content.setOrientation(LinearLayout.VERTICAL);
         int side = dp(compact ? 16 : 20);
-        content.setPadding(side, dp(compact ? 8 : 16), side, dp(compact ? 12 : 20));
+        content.setPadding(side, dp(compact ? 6 : 16), side, dp(compact ? 8 : 20));
         // Fills the window exactly; scrolls only as a fallback when large fonts on a very short window
         // cannot fit the minimum power button and tiles.
         NestedScrollView fit = new NestedScrollView(this);
@@ -430,7 +430,7 @@ public final class MainActivity extends AppCompatActivity {
     /** One big round on/off button that fills the free space without scrolling. */
     private void powerButton(LinearLayout hero) {
         FrameLayout stage = new FrameLayout(this);
-        int minimum = dp(88);
+        int minimum = dp(72);
         stage.setMinimumHeight(minimum);
         hero.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         int cap = dp(compact ? 196 : 232);
@@ -477,7 +477,7 @@ public final class MainActivity extends AppCompatActivity {
         });
         headline = label(hero, "", compact ? 22 : 26, true, R.color.ink, 1);
         headline.setGravity(Gravity.CENTER);
-        ((LinearLayout.LayoutParams) headline.getLayoutParams()).topMargin = dp(compact ? 4 : 16);
+        ((LinearLayout.LayoutParams) headline.getLayoutParams()).topMargin = dp(compact ? 2 : 16);
         FrameLayout messages = new FrameLayout(this);
         hero.addView(messages, new LinearLayout.LayoutParams(-1, -2));
         status = new TextView(this);
@@ -509,7 +509,7 @@ public final class MainActivity extends AppCompatActivity {
         hint = label(hero, "", 13, false, R.color.muted, 2);
         hint.setLines(2);
         hint.setGravity(Gravity.CENTER);
-        ((LinearLayout.LayoutParams) hint.getLayoutParams()).bottomMargin = dp(compact ? 4 : 16);
+        ((LinearLayout.LayoutParams) hint.getLayoutParams()).bottomMargin = dp(compact ? 2 : 16);
     }
     /** Short press-in and spring back; skipped when system animations are off. */
     private void bounce(View view) {
@@ -705,16 +705,16 @@ public final class MainActivity extends AppCompatActivity {
         card.setClickable(true); card.setFocusable(true);
         card.setOnClickListener(v -> open.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5));
+        params.setMargins(dp(4), dp(4), dp(4), dp(4));
         row.addView(card, params);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(compact ? 12 : 16);
+        int pad = dp(compact ? 10 : 16);
         inner.setPadding(pad, pad, pad, pad);
         card.addView(inner);
         if (compact) {
             inner.setOrientation(LinearLayout.HORIZONTAL); inner.setGravity(Gravity.CENTER_VERTICAL);
-            inner.addView(iconBubble(icon, background, tint, dp(32)));
+            inner.addView(iconBubble(icon, background, tint, dp(28)));
             LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8);
             inner.addView(labels, lp);
@@ -733,12 +733,12 @@ public final class MainActivity extends AppCompatActivity {
         card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
         card.setCardBackgroundColor(color(R.color.row));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5));
+        params.setMargins(dp(4), dp(4), dp(4), dp(4));
         tiles.addView(card, params);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(compact ? 12 : 16);
-        inner.setPadding(pad, dp(compact ? 8 : 12), pad, dp(compact ? 2 : 6));
+        inner.setPadding(pad, dp(compact ? 6 : 12), pad, dp(compact ? 2 : 6));
         card.addView(inner);
         ViewCompat.setAccessibilityHeading(label(inner, s(R.string.access_title), 13, true, R.color.muted, 1), true);
         accessRows = new LinearLayout(this);
@@ -805,9 +805,9 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(compact ? 56 : 64));
+        row.setMinimumHeight(dp(compact ? 48 : 64));
         accessRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        view.icon = iconBubble(R.drawable.ic_wifi, R.color.muted, R.color.screen, dp(compact ? 36 : 40));
+        view.icon = iconBubble(R.drawable.ic_wifi, R.color.muted, R.color.screen, dp(compact ? 32 : 40));
         row.addView(view.icon);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -1007,9 +1007,9 @@ public final class MainActivity extends AppCompatActivity {
         card.setContentDescription(s(R.string.bt_pair_desc));
         card.setOnClickListener(v -> openBluetoothPairing());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        params.setMargins(dp(4), dp(4), dp(4), dp(4)); tiles.addView(card, params);
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(8), dp(16), dp(8)); card.addView(row);
+        row.setPadding(dp(16), dp(6), dp(16), dp(6)); card.addView(row);
         row.addView(iconBubble(R.drawable.ic_bluetooth, R.color.tile_blue_bg, R.color.tile_blue, dp(36)));
         LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
@@ -1073,9 +1073,9 @@ public final class MainActivity extends AppCompatActivity {
         card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
         card.setCardBackgroundColor(color(R.color.row));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        params.setMargins(dp(4), dp(4), dp(4), dp(4)); tiles.addView(card, params);
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(8), dp(16), dp(8)); card.addView(row);
+        row.setPadding(dp(16), dp(6), dp(16), dp(6)); card.addView(row);
         row.addView(iconBubble(R.drawable.ic_usb, R.color.tile_violet_bg, R.color.tile_violet, dp(36)));
         LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
@@ -1124,9 +1124,9 @@ public final class MainActivity extends AppCompatActivity {
         card.setClickable(true); card.setFocusable(true);
         card.setOnClickListener(v -> showSheet(SHEET_CDP));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        params.setMargins(dp(4), dp(4), dp(4), dp(4)); tiles.addView(card, params);
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(12), dp(16), dp(12)); card.addView(row);
+        row.setPadding(dp(16), dp(8), dp(16), dp(8)); card.addView(row);
         row.addView(iconBubble(R.drawable.ic_browser, R.color.tile_blue_bg, R.color.tile_blue, dp(40)));
         LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);

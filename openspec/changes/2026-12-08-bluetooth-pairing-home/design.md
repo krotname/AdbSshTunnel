@@ -1,6 +1,6 @@
 # Решение
 
-На главной появится карточка Bluetooth после accessCard: иконка, заголовок, статус и одна кнопка. USB-карточка перемещается до tileGrid. Power-кнопка остаётся гибкой (минимум 104 dp, cap 196/232) и поглощает одну дополнительную карточку без прокрутки.
+На главной появится карточка Bluetooth после accessCard: иконка, заголовок, статус и одна кнопка. USB-карточка перемещается до tileGrid. Power-кнопка остаётся гибкой (минимум 72 dp, cap 196/232), строки доступа, плитки и карточки уплотнены, что поглощает одну дополнительную карточку без прокрутки на Pixel, cover и inner.
 
 Новая чистая политика BluetoothPolicy (без Android) решает Action/Status по трём входам: наличие адаптера, разрешение, состояние адаптера. Новый BluetoothPairing читает адаптер через BluetoothManager, разрешение BLUETOOTH_CONNECT на API 31+ и число сопряжённых через getBondedDevices. Включение — системный ACTION_REQUEST_ENABLE, сопряжение и отключение — штатные ACTION_BLUETOOTH_SETTINGS (прямой adapter.disable ненадёжен на современных Android). Broadcast ACTION_STATE_CHANGED и ACTION_BOND_STATE_CHANGED обновляют UI. Манифест получает BLUETOOTH/BLUETOOTH_ADMIN до 30 и BLUETOOTH_CONNECT с 31. Строки RU/EN, иконка ic_bluetooth, контент-описания.
 

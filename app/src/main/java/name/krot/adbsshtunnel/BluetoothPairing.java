@@ -33,7 +33,7 @@ public final class BluetoothPairing {
         BluetoothAdapter adapter = adapter(context);
         if (adapter == null || !hasPermission(context)) return -1;
         try { return adapter.getState(); }
-        catch (SecurityException | RuntimeException e) { return -1; }
+        catch (RuntimeException e) { return -1; }
     }
     /** Bonded devices count, or -1 when unknown. Never throws. */
     @android.annotation.SuppressLint("MissingPermission")
@@ -43,7 +43,7 @@ public final class BluetoothPairing {
         try {
             Set<android.bluetooth.BluetoothDevice> bonded = adapter.getBondedDevices();
             return bonded == null ? -1 : bonded.size();
-        } catch (SecurityException | RuntimeException e) { return -1; }
+        } catch (RuntimeException e) { return -1; }
     }
     public static BluetoothPolicy.Action action(Context context) {
         return BluetoothPolicy.action(adapter(context) != null, hasPermission(context), stateInt(context));
@@ -56,7 +56,7 @@ public final class BluetoothPairing {
         try {
             activity.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
             return true;
-        } catch (ActivityNotFoundException | RuntimeException e) { return false; }
+        } catch (RuntimeException e) { return false; }
     }
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("MissingPermission")
@@ -64,7 +64,7 @@ public final class BluetoothPairing {
         BluetoothAdapter adapter = adapter(context);
         if (adapter == null || !hasPermission(context)) return false;
         try { return adapter.disable(); }
-        catch (SecurityException | RuntimeException e) { return false; }
+        catch (RuntimeException e) { return false; }
     }
     /** Opens system Bluetooth settings for pairing; never changes the tunnel. */
     public static boolean openPairing(Context context) {
@@ -77,7 +77,7 @@ public final class BluetoothPairing {
                 context.startActivity(new Intent(Settings.ACTION_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return true;
-            } catch (ActivityNotFoundException | RuntimeException ignored) { return false; }
+            } catch (RuntimeException ignored) { return false; }
         } catch (RuntimeException e) { return false; }
     }
 }

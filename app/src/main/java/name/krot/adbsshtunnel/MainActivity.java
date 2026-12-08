@@ -79,8 +79,7 @@ public final class MainActivity extends AppCompatActivity {
         @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
     };
     private TextView headline, status, hint;
-    private MaterialButton problemChip, usbButton, btButton;
-    private TextView usbStatus, btStatus;
+    private MaterialButton problemChip;
     private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
     private TextView wifiSummary, mobileSummary, rootStatus, wirelessHoldStatus, networkNow;
@@ -89,9 +88,9 @@ public final class MainActivity extends AppCompatActivity {
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
     private List<NetworkMonitor.Entry> networks = Collections.emptyList();
-    /** Main-screen rows "current network → one action"; views are reused so TalkBack hears the new state. */
-    private LinearLayout accessRows;
-    private final List<AccessRowView> accessViews = new ArrayList<>();
+    /** Main-screen connection rows (Wi-Fi, mobile, Bluetooth, USB); views are reused so TalkBack hears the new state. */
+    private LinearLayout connRows;
+    private final List<ConnRowView> connViews = new ArrayList<>();
     private String accessLayout, accessShown;
     private List<NetworkMonitor.Entry> accessNetworks = Collections.emptyList();
     /** A network refresh briefly reports no networks; the rows wait this long before showing that. */
@@ -395,9 +394,7 @@ public final class MainActivity extends AppCompatActivity {
             content.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
         }
         powerButton(hero);
-        accessCard(tiles);
-        bluetoothCard(tiles);
-        usbCard(tiles);
+        connectionsCard(tiles);
         tileGrid(tiles);
         cdpCard(tiles);
         setContentView(shell);
@@ -727,8 +724,8 @@ public final class MainActivity extends AppCompatActivity {
         return label(inner, "", 13, false, R.color.muted, 1);
     }
 
-    /** "Network access": each current network with the one action it needs; independent of the tunnel state. */
-    private void accessCard(LinearLayout tiles) {
+    /** Connections: Wi-Fi, mobile, Bluetooth and USB in one card with the same row anatomy. */
+    private void connectionsCard(LinearLayout tiles) {
         MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
         card.setCardBackgroundColor(color(R.color.row));
@@ -740,73 +737,175 @@ public final class MainActivity extends AppCompatActivity {
         int pad = dp(compact ? 12 : 16);
         inner.setPadding(pad, dp(compact ? 6 : 12), pad, dp(compact ? 2 : 6));
         card.addView(inner);
-        ViewCompat.setAccessibilityHeading(label(inner, s(R.string.access_title), 13, true, R.color.muted, 1), true);
-        accessRows = new LinearLayout(this);
-        accessRows.setOrientation(LinearLayout.VERTICAL);
-        inner.addView(accessRows, new LinearLayout.LayoutParams(-1, -2));
+        ViewCompat.setAccessibilityHeading(label(inner, s(R.string.connections_title), 13, true, R.color.muted, 1), true);
+        connRows = new LinearLayout(this);
+        connRows.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(connRows, new LinearLayout.LayoutParams(-1, -2));
     }
-    /** What one row shows; equal keys mean nothing on screen would change. */
-    private static final class AccessRow {
-        final NetworkSettings.Kind kind;
-        final String identity, name, state;
-        /** Null for the placeholder of a transport that is not connected. */
-        final NetworkAccess.Action action;
-        final boolean open;
-        AccessRow(NetworkSettings.Kind kind, String identity, String name, String state,
-                  NetworkAccess.Action action, boolean open) {
-            this.kind = kind; this.identity = identity; this.name = name; this.state = state;
-            this.action = action; this.open = open;
+    /** One connection with the same anatomy as the others: icon, name, state and the single action it needs. */
+    private static final class ConnRow {
+        final int icon, tint, bg;
+        final String name, state;
+        final int stateTint;
+        /** Button label; 0 means this row has no button. */
+        final int button;
+        final String desc;
+        final int tone;
+        final boolean filled, enabled;
+        final Runnable tap;
+        ConnRow(int icon, int tint, int bg, String name, String state, int stateTint,
+                int button, String desc, int tone, boolean filled, boolean enabled, Runnable tap) {
+            this.icon = icon; this.tint = tint; this.bg = bg; this.name = name; this.state = state;
+            this.stateTint = stateTint; this.button = button; this.desc = desc; this.tone = tone;
+            this.filled = filled; this.enabled = enabled; this.tap = tap;
         }
-        String key() { return kind + "\u0000" + identity + "\u0000" + name + "\u0000" + state + "\u0000" + action + "\u0000" + open; }
+        /** Equal signatures mean nothing on screen would change. */
+        String signature() {
+            return icon + "\u0000" + tint + "\u0000" + bg + "\u0000" + name + "\u0000" + state
+                + "\u0000" + stateTint + "\u0000" + button + "\u0000" + desc + "\u0000" + tone
+                + "\u0000" + filled + "\u0000" + enabled;
+        }
     }
-    private static final class AccessRowView {
+    private static final class ConnRowView {
         ImageView icon;
         TextView name, state;
         MaterialButton button;
     }
-    /** Wi-Fi first, then mobile; a transport without a network keeps one quiet row so the card does not jump. */
-    private List<AccessRow> accessModel() {
-        List<AccessRow> rows = new ArrayList<>();
+    /** Wi-Fi, mobile, Bluetooth, USB in this order; a transport without a network keeps one quiet row so the card does not jump. */
+    private List<ConnRow> connectionModel() {
+        List<ConnRow> rows = new ArrayList<>();
         for (NetworkSettings.Kind kind : NetworkSettings.Kind.values()) {
             NetworkPolicy policy = NetworkSettings.read(this, kind);
+            int icon = kind == NetworkSettings.Kind.WIFI ? R.drawable.ic_wifi : R.drawable.ic_cellular;
+            int tint = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green : R.color.tile_blue;
+            int bg = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green_bg : R.color.tile_blue_bg;
             boolean connected = false;
             for (NetworkMonitor.Entry entry : accessNetworks) {
                 if (entry.kind != kind) continue;
                 connected = true;
-                rows.add(new AccessRow(kind, entry.identity, UiText.networkName(this, entry),
-                    UiText.accessState(this, policy, entry), NetworkAccess.action(policy, entry.identity),
-                    policy.decide(entry.identity).allowed));
+                NetworkAccess.Action action = NetworkAccess.action(policy, entry.identity);
+                String identity = entry.identity;
+                String name = UiText.networkName(this, entry);
+                boolean open = policy.decide(entry.identity).allowed;
+                int label, tone;
+                boolean filled;
+                switch (action) {
+                    case ALLOW:
+                        label = R.string.access_allow; tone = R.color.tone_ready; filled = true; break;
+                    case REVOKE:
+                        label = R.string.access_revoke; tone = R.color.tone_attention; filled = false; break;
+                    case IDENTIFY:
+                        label = R.string.access_identify; tone = R.color.tone_attention; filled = true; break;
+                    default:
+                        label = R.string.access_setup; tone = R.color.ink; filled = false;
+                }
+                rows.add(new ConnRow(icon, tint, bg, name, UiText.accessState(this, policy, entry),
+                    open ? R.color.tone_ready : action == NetworkAccess.Action.IDENTIFY
+                        ? R.color.tone_attention : R.color.muted,
+                    label, accessSpoken(action, name), tone, filled, true,
+                    () -> accessAction(kind, identity, action)));
             }
-            if (!connected) rows.add(new AccessRow(kind, null,
+            if (!connected) rows.add(new ConnRow(icon, tint, bg,
                 s(kind == NetworkSettings.Kind.WIFI ? R.string.access_wifi : R.string.access_mobile),
-                s(R.string.access_not_connected), null, false));
+                s(R.string.access_not_connected), R.color.muted, 0, "", R.color.ink, false, false, null));
         }
+        rows.add(bluetoothRow());
+        rows.add(usbRow());
         return rows;
     }
-    private void renderAccess() {
-        if (accessRows == null) return;
-        List<AccessRow> rows = accessModel();
+    /** The spoken button action, so TalkBack hears which connection the tap changes. */
+    private String accessSpoken(NetworkAccess.Action action, String name) {
+        int spoken;
+        switch (action) {
+            case ALLOW: spoken = R.string.access_allow_named; break;
+            case REVOKE: spoken = R.string.access_revoke_named; break;
+            case IDENTIFY: spoken = R.string.access_identify_named; break;
+            default: spoken = R.string.access_setup_named;
+        }
+        return getString(spoken, name);
+    }
+    /** Bluetooth row: same anatomy as a network row, with its own single action. */
+    private ConnRow bluetoothRow() {
+        BluetoothPolicy.Action action = BluetoothPairing.action(this);
+        BluetoothPolicy.Status status = BluetoothPairing.status(this);
+        int paired = status == BluetoothPolicy.Status.ON ? BluetoothPairing.pairedCount(this) : -1;
+        String state = status == BluetoothPolicy.Status.ON && paired >= 0
+            ? getString(R.string.bt_on_paired, paired)
+            : s(status == BluetoothPolicy.Status.ON ? R.string.bt_on
+            : status == BluetoothPolicy.Status.OFF ? R.string.bt_off
+            : status == BluetoothPolicy.Status.NO_PERMISSION ? R.string.bt_permission
+            : status == BluetoothPolicy.Status.TURNING ? R.string.bt_busy : R.string.bt_unsupported);
+        int stateTint = status == BluetoothPolicy.Status.ON ? R.color.tone_ready : R.color.muted;
+        int label, tone;
+        boolean filled;
+        String desc = s(R.string.bt_settings_desc);
+        if (status == BluetoothPolicy.Status.ON) {
+            label = R.string.bt_pair; tone = R.color.tone_ready; filled = false;
+            desc = s(R.string.bt_pair_desc);
+        } else if (action == BluetoothPolicy.Action.ENABLE) {
+            label = R.string.bt_turn_on; tone = R.color.tone_ready; filled = true;
+            desc = s(R.string.bt_turn_on_desc);
+        } else if (action == BluetoothPolicy.Action.ALLOW) {
+            label = R.string.bt_allow; tone = R.color.tone_attention; filled = true;
+            desc = s(R.string.bt_allow_desc);
+        } else if (action == BluetoothPolicy.Action.WAIT) {
+            label = R.string.bt_busy; tone = R.color.ink; filled = false;
+        } else {
+            label = R.string.bt_open_settings; tone = R.color.ink; filled = false;
+        }
+        return new ConnRow(R.drawable.ic_bluetooth, R.color.tile_blue, R.color.tile_blue_bg,
+            s(R.string.bt_title), state, stateTint, label, desc, tone, filled,
+            action != BluetoothPolicy.Action.WAIT, this::toggleBluetooth);
+    }
+    /** USB debugging row: same anatomy; destructive disable is outlined like a network revoke. */
+    private ConnRow usbRow() {
+        Integer state = UsbDebugging.state(this);
+        boolean busy = UsbDebugging.busy(), checking = UsbDebugging.checking();
+        boolean direct = state != null && UsbDebugging.backend(this) != UsbControlPolicy.Backend.MANUAL;
+        String text = busy ? s(R.string.usb_busy) : state == null && checking ? s(R.string.usb_reading)
+            : state == null ? s(R.string.usb_unknown) : state == 1 ? s(R.string.usb_on) : s(R.string.usb_off);
+        int stateTint = state != null && state == 1 ? R.color.tone_ready : R.color.muted;
+        int label, tone;
+        String desc;
+        boolean filled;
+        if (!direct) {
+            label = R.string.usb_open_settings; desc = s(R.string.usb_settings_desc);
+            tone = R.color.ink; filled = false;
+        } else if (state == 1) {
+            label = R.string.usb_turn_off; desc = s(R.string.usb_turn_off_desc);
+            tone = R.color.tone_attention; filled = false;
+        } else {
+            label = R.string.usb_turn_on; desc = s(R.string.usb_turn_on_desc);
+            tone = R.color.tone_ready; filled = true;
+        }
+        return new ConnRow(R.drawable.ic_usb, R.color.tile_violet, R.color.tile_violet_bg,
+            s(R.string.usb_title), text, stateTint, label, desc, tone, filled,
+            !busy && !(state == null && checking), this::toggleUsb);
+    }
+    private void renderConnections() {
+        if (connRows == null) return;
+        List<ConnRow> rows = connectionModel();
         StringBuilder layout = new StringBuilder(), shown = new StringBuilder();
-        for (AccessRow row : rows) {
-            layout.append(row.kind).append(row.action == null ? '-' : '+');
-            shown.append(row.key()).append('\n');
+        for (ConnRow row : rows) {
+            layout.append(row.icon).append(row.button == 0 ? '-' : '+');
+            shown.append(row.signature()).append('\n');
         }
         if (shown.toString().equals(accessShown)) return;
         accessShown = shown.toString();
         if (!layout.toString().equals(accessLayout)) {
             accessLayout = layout.toString();
-            accessRows.removeAllViews(); accessViews.clear();
-            for (AccessRow row : rows) accessViews.add(accessRowView(row.action != null));
+            connRows.removeAllViews(); connViews.clear();
+            for (ConnRow row : rows) connViews.add(connRowView(row.button != 0));
         }
-        for (int i = 0; i < rows.size(); i++) bindAccess(accessViews.get(i), rows.get(i));
+        for (int i = 0; i < rows.size(); i++) bindConn(connViews.get(i), rows.get(i));
     }
-    private AccessRowView accessRowView(boolean withButton) {
-        AccessRowView view = new AccessRowView();
+    private ConnRowView connRowView(boolean withButton) {
+        ConnRowView view = new ConnRowView();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(compact ? 48 : 64));
-        accessRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        connRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
         view.icon = iconBubble(R.drawable.ic_wifi, R.color.muted, R.color.screen, dp(compact ? 32 : 40));
         row.addView(view.icon);
         LinearLayout words = new LinearLayout(this);
@@ -825,39 +924,34 @@ public final class MainActivity extends AppCompatActivity {
         row.addView(view.button, new LinearLayout.LayoutParams(-2, -2));
         return view;
     }
-    private void bindAccess(AccessRowView view, AccessRow row) {
-        boolean hidden = row.action == NetworkAccess.Action.IDENTIFY;
-        int strong = row.open ? R.color.tile_green : hidden ? R.color.tone_attention : R.color.muted;
-        int soft = row.open ? R.color.tile_green_bg : hidden ? R.color.problem_bg : R.color.screen;
-        view.icon.setImageResource(row.kind == NetworkSettings.Kind.WIFI ? R.drawable.ic_wifi : R.drawable.ic_cellular);
-        view.icon.setImageTintList(ColorStateList.valueOf(color(strong)));
-        ((GradientDrawable) view.icon.getBackground()).setColor(color(soft));
+    private void bindConn(ConnRowView view, ConnRow row) {
+        view.icon.setImageResource(row.icon);
+        view.icon.setImageTintList(ColorStateList.valueOf(color(row.tint)));
+        ((GradientDrawable) view.icon.getBackground()).setColor(color(row.bg));
         view.name.setText(row.name);
         view.state.setText(row.state);
-        view.state.setTextColor(color(row.open ? R.color.tone_ready : hidden ? R.color.tone_attention : R.color.muted));
-        if (view.button == null || row.action == null) return;
-        int label, spoken, tone;
-        boolean filled;
-        switch (row.action) {
-            case ALLOW: label = R.string.access_allow; spoken = R.string.access_allow_named; tone = R.color.tone_ready; filled = true; break;
-            case REVOKE: label = R.string.access_revoke; spoken = R.string.access_revoke_named; tone = R.color.tone_attention; filled = false; break;
-            case IDENTIFY: label = R.string.access_identify; spoken = R.string.access_identify_named; tone = R.color.tone_attention; filled = true; break;
-            default: label = R.string.access_setup; spoken = R.string.access_setup_named; tone = R.color.ink; filled = false;
-        }
+        view.state.setTextColor(color(row.stateTint));
+        if (view.button == null || row.button == 0) return;
         MaterialButton button = view.button;
-        button.setText(label);
-        button.setContentDescription(getString(spoken, row.name));
-        button.setBackgroundTintList(ColorStateList.valueOf(filled ? color(tone) : Color.TRANSPARENT));
-        button.setTextColor(color(filled ? R.color.screen : tone));
-        button.setStrokeColor(ColorStateList.valueOf(color(tone)));
-        button.setStrokeWidth(filled ? 0 : dp(1));
-        button.setRippleColor(ColorStateList.valueOf(fade(color(filled ? R.color.screen : tone), 0x33)));
-        NetworkSettings.Kind kind = row.kind;
-        String identity = row.identity;
-        NetworkAccess.Action action = row.action;
+        int tone = color(row.tone);
+        button.setText(row.button);
+        button.setContentDescription(row.desc);
+        button.setEnabled(row.enabled);
+        if (row.filled) {
+            button.setBackgroundTintList(ColorStateList.valueOf(tone));
+            button.setTextColor(color(R.color.screen));
+            button.setStrokeWidth(0);
+            button.setRippleColor(ColorStateList.valueOf(fade(color(R.color.screen), 0x33)));
+        } else {
+            button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            button.setTextColor(tone);
+            button.setStrokeColor(ColorStateList.valueOf(tone));
+            button.setStrokeWidth(dp(1));
+            button.setRippleColor(ColorStateList.valueOf(fade(tone, 0x33)));
+        }
         button.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-            accessAction(kind, identity, action);
+            if (row.tap != null) row.tap.run();
         });
     }
     /** One tap: opens or closes exactly this network in its saved rules; the mode and other entries stay. */
@@ -866,7 +960,7 @@ public final class MainActivity extends AppCompatActivity {
         if (action == NetworkAccess.Action.SETTINGS) { editNetwork(kind); return; }
         NetworkPolicy policy = NetworkSettings.read(this, kind);
         // The row may be older than the saved rules; act only while the same tap still means the same thing.
-        if (NetworkAccess.action(policy, identity) != action) { renderAccess(); return; }
+        if (NetworkAccess.action(policy, identity) != action) { renderConnections(); return; }
         NetworkAccess.Rules rules = action == NetworkAccess.Action.ALLOW
             ? NetworkAccess.allow(policy, identity) : NetworkAccess.revoke(policy, identity);
         try { NetworkSettings.save(this, kind, policy.mode, rules.allow, rules.deny); }
@@ -922,7 +1016,7 @@ public final class MainActivity extends AppCompatActivity {
     private void showNetworks(List<NetworkMonitor.Entry> entries) {
         accessNetworks = entries;
         if (editor != null) editor.showNetworks(entries);
-        renderAccess();
+        renderConnections();
     }
 
     /** One of the four main bottom sheets; it is restored after rotation. */
@@ -999,51 +1093,6 @@ public final class MainActivity extends AppCompatActivity {
         codeBox(body, hostKey());
         action(body, R.string.address_check, this::checkAddress);
     }
-    private void bluetoothCard(LinearLayout tiles) {
-        MaterialCardView card = new MaterialCardView(this);
-        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
-        card.setCardBackgroundColor(color(R.color.row));
-        card.setClickable(true); card.setFocusable(true);
-        card.setContentDescription(s(R.string.bt_pair_desc));
-        card.setOnClickListener(v -> openBluetoothPairing());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(4), dp(4), dp(4), dp(4)); tiles.addView(card, params);
-        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(6), dp(16), dp(6)); card.addView(row);
-        row.addView(iconBubble(R.drawable.ic_bluetooth, R.color.tile_blue_bg, R.color.tile_blue, dp(36)));
-        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
-        row.addView(labels, lp);
-        label(labels, s(R.string.bt_title), 16, true, R.color.ink, 2);
-        btStatus = label(labels, "", 13, false, R.color.muted, 2);
-        btButton = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        btButton.setAllCaps(false); btButton.setTextSize(14); btButton.setMinHeight(dp(48));
-        btButton.setMinWidth(dp(88)); btButton.setCornerRadius(dp(24));
-        btButton.setOnClickListener(v -> toggleBluetooth()); row.addView(btButton, new LinearLayout.LayoutParams(-2, -2));
-    }
-    private void showBluetoothStatus() {
-        if (btStatus == null) return;
-        BluetoothPolicy.Action action = BluetoothPairing.action(this);
-        BluetoothPolicy.Status status = BluetoothPairing.status(this);
-        int paired = status == BluetoothPolicy.Status.ON ? BluetoothPairing.pairedCount(this) : -1;
-        if (status == BluetoothPolicy.Status.ON && paired >= 0) btStatus.setText(getString(R.string.bt_on_paired, paired));
-        else btStatus.setText(status == BluetoothPolicy.Status.ON ? R.string.bt_on
-            : status == BluetoothPolicy.Status.OFF ? R.string.bt_off
-            : status == BluetoothPolicy.Status.NO_PERMISSION ? R.string.bt_permission
-            : status == BluetoothPolicy.Status.TURNING ? R.string.bt_busy : R.string.bt_unsupported);
-        btStatus.setTextColor(color(status == BluetoothPolicy.Status.ON ? R.color.tone_ready : R.color.muted));
-        if (status == BluetoothPolicy.Status.ON) {
-            btButton.setText(R.string.bt_pair);
-            btButton.setEnabled(true);
-            btButton.setContentDescription(getString(R.string.bt_pair_desc));
-        } else {
-            btButton.setText(action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on
-                : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow : R.string.bt_open_settings);
-            btButton.setEnabled(action != BluetoothPolicy.Action.WAIT);
-            btButton.setContentDescription(getString(action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on_desc
-                : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow_desc : R.string.bt_settings_desc));
-        }
-    }
     private void toggleBluetooth() {
         switch (BluetoothPairing.action(this)) {
             case ALLOW:
@@ -1067,36 +1116,6 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         BluetoothPairing.openPairing(this);
-    }
-    private void usbCard(LinearLayout tiles) {
-        MaterialCardView card = new MaterialCardView(this);
-        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
-        card.setCardBackgroundColor(color(R.color.row));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(4), dp(4), dp(4), dp(4)); tiles.addView(card, params);
-        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(6), dp(16), dp(6)); card.addView(row);
-        row.addView(iconBubble(R.drawable.ic_usb, R.color.tile_violet_bg, R.color.tile_violet, dp(36)));
-        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
-        row.addView(labels, lp);
-        label(labels, s(R.string.usb_title), 16, true, R.color.ink, 2);
-        usbStatus = label(labels, "", 13, false, R.color.muted, 2);
-        usbButton = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        usbButton.setAllCaps(false); usbButton.setTextSize(14); usbButton.setMinHeight(dp(48));
-        usbButton.setMinWidth(dp(88)); usbButton.setCornerRadius(dp(24));
-        usbButton.setOnClickListener(v -> toggleUsb()); row.addView(usbButton, new LinearLayout.LayoutParams(-2, -2));
-    }
-    private void showUsbStatus() {
-        if (usbStatus == null) return;
-        Integer state = UsbDebugging.state(this);
-        boolean direct = state != null && UsbDebugging.backend(this) != UsbControlPolicy.Backend.MANUAL;
-        usbStatus.setText(UsbDebugging.busy() ? R.string.usb_busy : state == null && UsbDebugging.checking() ? R.string.usb_reading : state == null ? R.string.usb_unknown
-            : state == 1 ? R.string.usb_on : R.string.usb_off);
-        usbStatus.setTextColor(color(state != null && state == 1 ? R.color.tone_ready : R.color.muted));
-        usbButton.setText(direct ? state == 1 ? R.string.usb_turn_off : R.string.usb_turn_on : R.string.usb_open_settings);
-        usbButton.setEnabled(!UsbDebugging.busy() && !(state == null && UsbDebugging.checking()));
-        usbButton.setContentDescription(getString(direct ? state == 1 ? R.string.usb_turn_off_desc : R.string.usb_turn_on_desc : R.string.usb_settings_desc));
     }
     private void toggleUsb() {
         Integer state = UsbDebugging.state(this);
@@ -1600,8 +1619,6 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor.start();
     }
     private void refresh() {
-        showBluetoothStatus();
-        showUsbStatus();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
         UiText.Problem problem = currentProblem(enabled, state);
@@ -1637,7 +1654,7 @@ public final class MainActivity extends AppCompatActivity {
             rootStatus.setText(!error.isEmpty() ? UiText.rootError(this, error) : s(RootSettings.configured(this)
                 ? R.string.root_configured : R.string.root_unconfigured));
         }
-        renderAccess();
+        renderConnections();
     }
     /** True while an enabled tunnel's problem is too fresh to show; refresh runs again when the grace ends. */
     private boolean settling(boolean enabled, UiText.Problem problem) {

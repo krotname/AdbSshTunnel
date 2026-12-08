@@ -12,7 +12,7 @@
     <string name="usb_turn_off_desc">Disable USB debugging</string>
     <string name="usb_settings_desc">Open Android USB debugging settings</string>
     <string name="usb_failed">USB debugging could not be changed. The displayed state is read from Android. Check root or the system settings grant, or use Developer options. Disabling USB also stops its root hold; charging and SSH network settings are not changed.</string>
-    <string name="bt_title">Bluetooth pairing</string>
+    <string name="bt_title">Bluetooth</string>
     <string name="bt_on">On</string>
     <string name="bt_on_paired">On · %1$d</string>
     <string name="bt_off">Off</string>
@@ -266,6 +266,7 @@
     <string name="problem_unknown_what">The tunnel stopped with an unexpected message.</string>
     <string name="problem_unknown_todo">1. Tap Try again.\n2. If it repeats, open Technical details and copy them when you ask for help.</string>
     <string name="access_title">Network access</string>
+    <string name="connections_title">Connections</string>
     <string name="access_wifi">Wi-Fi</string>
     <string name="access_mobile">Mobile network</string>
     <string name="access_not_connected">Not connected</string>

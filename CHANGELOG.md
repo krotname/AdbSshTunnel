@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0
+
+- Wi-Fi, mobile, Bluetooth and USB now share one “Connections” card with identical rows: transport icon, name, state and one action.
+- State is shown by text colour; filled buttons open access, outlined buttons are neutral or revoking, red outlines revoke a network or disable USB.
+- Order unchanged: Wi-Fi, mobile, Bluetooth, USB; the card is shorter, so the home screen still fits without scrolling.
+
 ## 2.8.0
 
 - Bluetooth pairing card on the home screen below the mobile network: actual adapter state, paired count, Enable/Disable/Allow actions, tap opens system pairing settings.

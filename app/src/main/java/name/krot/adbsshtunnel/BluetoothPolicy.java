@@ -4,14 +4,12 @@ package name.krot.adbsshtunnel;
 public final class BluetoothPolicy {
     /** Single action the home card offers for the current adapter state. */
     public enum Action {
-        /** No adapter: only system settings can explain it. */
+        /** No adapter or adapter is on: open system Bluetooth settings for pairing. */
         SETTINGS,
         /** Android 12+ hides the adapter: the app needs BLUETOOTH_CONNECT first. */
         ALLOW,
         /** Adapter is off; one tap asks Android to enable it. */
         ENABLE,
-        /** Adapter is on; one tap disables it, the card opens pairing. */
-        DISABLE,
         /** Adapter is turning on/off: wait for the system broadcast. */
         WAIT
     }
@@ -26,7 +24,7 @@ public final class BluetoothPolicy {
     public static Action action(boolean adapterPresent, boolean permissionGranted, int adapterState) {
         if (!adapterPresent) return Action.SETTINGS;
         if (!permissionGranted) return Action.ALLOW;
-        if (adapterState == STATE_ON) return Action.DISABLE;
+        if (adapterState == STATE_ON) return Action.SETTINGS;
         if (adapterState == STATE_OFF) return Action.ENABLE;
         return Action.WAIT;
     }

@@ -20,8 +20,8 @@ public final class BluetoothPolicyTest {
         assertEquals(BluetoothPolicy.Status.NO_PERMISSION,
             BluetoothPolicy.status(true, false, BluetoothPolicy.STATE_ON));
     }
-    @Test public void onOffersDisableAndOffOffersEnable() {
-        assertEquals(BluetoothPolicy.Action.DISABLE,
+    @Test public void onOpensPairingAndOffOffersEnable() {
+        assertEquals(BluetoothPolicy.Action.SETTINGS,
             BluetoothPolicy.action(true, true, BluetoothPolicy.STATE_ON));
         assertEquals(BluetoothPolicy.Status.ON,
             BluetoothPolicy.status(true, true, BluetoothPolicy.STATE_ON));

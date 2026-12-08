@@ -430,7 +430,7 @@ public final class MainActivity extends AppCompatActivity {
     /** One big round on/off button that fills the free space without scrolling. */
     private void powerButton(LinearLayout hero) {
         FrameLayout stage = new FrameLayout(this);
-        int minimum = dp(104);
+        int minimum = dp(88);
         stage.setMinimumHeight(minimum);
         hero.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         int cap = dp(compact ? 196 : 232);
@@ -477,7 +477,7 @@ public final class MainActivity extends AppCompatActivity {
         });
         headline = label(hero, "", compact ? 22 : 26, true, R.color.ink, 1);
         headline.setGravity(Gravity.CENTER);
-        ((LinearLayout.LayoutParams) headline.getLayoutParams()).topMargin = dp(compact ? 8 : 16);
+        ((LinearLayout.LayoutParams) headline.getLayoutParams()).topMargin = dp(compact ? 4 : 16);
         FrameLayout messages = new FrameLayout(this);
         hero.addView(messages, new LinearLayout.LayoutParams(-1, -2));
         status = new TextView(this);
@@ -509,7 +509,7 @@ public final class MainActivity extends AppCompatActivity {
         hint = label(hero, "", 13, false, R.color.muted, 2);
         hint.setLines(2);
         hint.setGravity(Gravity.CENTER);
-        ((LinearLayout.LayoutParams) hint.getLayoutParams()).bottomMargin = dp(compact ? 8 : 16);
+        ((LinearLayout.LayoutParams) hint.getLayoutParams()).bottomMargin = dp(compact ? 4 : 16);
     }
     /** Short press-in and spring back; skipped when system animations are off. */
     private void bounce(View view) {
@@ -1032,13 +1032,17 @@ public final class MainActivity extends AppCompatActivity {
             : status == BluetoothPolicy.Status.NO_PERMISSION ? R.string.bt_permission
             : status == BluetoothPolicy.Status.TURNING ? R.string.bt_busy : R.string.bt_unsupported);
         btStatus.setTextColor(color(status == BluetoothPolicy.Status.ON ? R.color.tone_ready : R.color.muted));
-        btButton.setText(action == BluetoothPolicy.Action.DISABLE ? R.string.bt_turn_off
-            : action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on
-            : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow : R.string.bt_open_settings);
-        btButton.setEnabled(action != BluetoothPolicy.Action.WAIT);
-        btButton.setContentDescription(getString(action == BluetoothPolicy.Action.DISABLE ? R.string.bt_turn_off_desc
-            : action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on_desc
-            : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow_desc : R.string.bt_settings_desc));
+        if (status == BluetoothPolicy.Status.ON) {
+            btButton.setText(R.string.bt_pair);
+            btButton.setEnabled(true);
+            btButton.setContentDescription(getString(R.string.bt_pair_desc));
+        } else {
+            btButton.setText(action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on
+                : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow : R.string.bt_open_settings);
+            btButton.setEnabled(action != BluetoothPolicy.Action.WAIT);
+            btButton.setContentDescription(getString(action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on_desc
+                : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow_desc : R.string.bt_settings_desc));
+        }
     }
     private void toggleBluetooth() {
         switch (BluetoothPairing.action(this)) {
@@ -1050,10 +1054,6 @@ public final class MainActivity extends AppCompatActivity {
                 break;
             case ENABLE:
                 if (!BluetoothPairing.requestEnable(this)) openBluetoothPairing();
-                break;
-            case DISABLE:
-                if (!BluetoothPairing.disable(this)) openBluetoothPairing();
-                refresh();
                 break;
             default:
                 openBluetoothPairing();

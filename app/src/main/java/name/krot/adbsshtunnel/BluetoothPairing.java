@@ -59,14 +59,6 @@ public final class BluetoothPairing {
             return true;
         } catch (RuntimeException e) { return false; }
     }
-    @SuppressWarnings("deprecation")
-    @android.annotation.SuppressLint("MissingPermission")
-    public static boolean disable(Context context) {
-        BluetoothAdapter adapter = adapter(context);
-        if (adapter == null || !hasPermission(context)) return false;
-        try { return adapter.disable(); }
-        catch (RuntimeException e) { return false; }
-    }
     /** Opens system Bluetooth settings for pairing; never changes the tunnel. */
     public static boolean openPairing(Context context) {
         try {

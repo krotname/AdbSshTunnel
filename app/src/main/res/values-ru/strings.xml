@@ -14,7 +14,7 @@
     <string name="usb_failed">Не удалось изменить USB-отладку. На карточке показано фактическое состояние Android. Проверьте root или системное разрешение либо откройте «Для разработчиков». Выключение USB также останавливает его root-удержание; зарядка и сетевые настройки SSH не меняются.</string>
     <string name="bt_title">Сопряжение по Bluetooth</string>
     <string name="bt_on">Включено</string>
-    <string name="bt_on_paired">Включено · сопряжено: %1$d</string>
+    <string name="bt_on_paired">Включено · %1$d</string>
     <string name="bt_off">Выключено</string>
     <string name="bt_unsupported">Не поддерживается</string>
     <string name="bt_permission">Нужно разрешение</string>

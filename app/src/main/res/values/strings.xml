@@ -14,7 +14,7 @@
     <string name="usb_failed">USB debugging could not be changed. The displayed state is read from Android. Check root or the system settings grant, or use Developer options. Disabling USB also stops its root hold; charging and SSH network settings are not changed.</string>
     <string name="bt_title">Bluetooth pairing</string>
     <string name="bt_on">On</string>
-    <string name="bt_on_paired">On · paired: %1$d</string>
+    <string name="bt_on_paired">On · %1$d</string>
     <string name="bt_off">Off</string>
     <string name="bt_unsupported">Not supported</string>
     <string name="bt_permission">Permission needed</string>

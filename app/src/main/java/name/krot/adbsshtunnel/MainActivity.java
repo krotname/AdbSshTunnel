@@ -4,6 +4,8 @@ import android.Manifest;
 import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.StatusBarManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -77,8 +79,8 @@ public final class MainActivity extends AppCompatActivity {
         @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
     };
     private TextView headline, status, hint;
-    private MaterialButton problemChip, usbButton;
-    private TextView usbStatus;
+    private MaterialButton problemChip, usbButton, btButton;
+    private TextView usbStatus, btStatus;
     private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
     private TextView wifiSummary, mobileSummary, rootStatus, wirelessHoldStatus, networkNow;
@@ -97,7 +99,7 @@ public final class MainActivity extends AppCompatActivity {
     private final Runnable accessRecheck = () -> showNetworks(networks);
     /** A refused permission dialog that returns faster than this was never shown: Android remembers "Don't allow". */
     private static final long SILENT_DENIAL_MS = 900;
-    private long identityAskedAt;
+    private long identityAskedAt, bluetoothAskedAt;
     /** Identity access the tunnel was last restarted for; one restart per change, never a loop. */
     private static String revivedFor;
     private boolean compact, checkingAddress;
@@ -333,7 +335,7 @@ public final class MainActivity extends AppCompatActivity {
             cdpUsb = state.getBoolean("cdp_usb");
         }
         Configuration config = getResources().getConfiguration();
-        // Six home actions plus the network card share one compact design on phones,
+        // Seven home actions plus the network card share one compact design on phones,
         // so Pixel and Fold (cover and inner) look identical and fit without scrolling.
         // Only large tablets keep the roomy vertical tiles.
         // Large fonts still retain the scroll fallback rather than hiding actions.
@@ -394,8 +396,9 @@ public final class MainActivity extends AppCompatActivity {
         }
         powerButton(hero);
         accessCard(tiles);
-        tileGrid(tiles);
+        bluetoothCard(tiles);
         usbCard(tiles);
+        tileGrid(tiles);
         cdpCard(tiles);
         setContentView(shell);
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
@@ -996,6 +999,75 @@ public final class MainActivity extends AppCompatActivity {
         codeBox(body, hostKey());
         action(body, R.string.address_check, this::checkAddress);
     }
+    private void bluetoothCard(LinearLayout tiles) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
+        card.setCardBackgroundColor(color(R.color.row));
+        card.setClickable(true); card.setFocusable(true);
+        card.setContentDescription(s(R.string.bt_pair_desc));
+        card.setOnClickListener(v -> openBluetoothPairing());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(5), dp(5), dp(5), dp(5)); tiles.addView(card, params);
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(8), dp(16), dp(8)); card.addView(row);
+        row.addView(iconBubble(R.drawable.ic_bluetooth, R.color.tile_blue_bg, R.color.tile_blue, dp(36)));
+        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(12); lp.rightMargin = dp(8);
+        row.addView(labels, lp);
+        label(labels, s(R.string.bt_title), 16, true, R.color.ink, 2);
+        btStatus = label(labels, "", 13, false, R.color.muted, 2);
+        btButton = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btButton.setAllCaps(false); btButton.setTextSize(14); btButton.setMinHeight(dp(48));
+        btButton.setMinWidth(dp(88)); btButton.setCornerRadius(dp(24));
+        btButton.setOnClickListener(v -> toggleBluetooth()); row.addView(btButton, new LinearLayout.LayoutParams(-2, -2));
+    }
+    private void showBluetoothStatus() {
+        if (btStatus == null) return;
+        BluetoothPolicy.Action action = BluetoothPairing.action(this);
+        BluetoothPolicy.Status status = BluetoothPairing.status(this);
+        int paired = status == BluetoothPolicy.Status.ON ? BluetoothPairing.pairedCount(this) : -1;
+        if (status == BluetoothPolicy.Status.ON && paired >= 0) btStatus.setText(getString(R.string.bt_on_paired, paired));
+        else btStatus.setText(status == BluetoothPolicy.Status.ON ? R.string.bt_on
+            : status == BluetoothPolicy.Status.OFF ? R.string.bt_off
+            : status == BluetoothPolicy.Status.NO_PERMISSION ? R.string.bt_permission
+            : status == BluetoothPolicy.Status.TURNING ? R.string.bt_busy : R.string.bt_unsupported);
+        btStatus.setTextColor(color(status == BluetoothPolicy.Status.ON ? R.color.tone_ready : R.color.muted));
+        btButton.setText(action == BluetoothPolicy.Action.DISABLE ? R.string.bt_turn_off
+            : action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on
+            : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow : R.string.bt_open_settings);
+        btButton.setEnabled(action != BluetoothPolicy.Action.WAIT);
+        btButton.setContentDescription(getString(action == BluetoothPolicy.Action.DISABLE ? R.string.bt_turn_off_desc
+            : action == BluetoothPolicy.Action.ENABLE ? R.string.bt_turn_on_desc
+            : action == BluetoothPolicy.Action.ALLOW ? R.string.bt_allow_desc : R.string.bt_settings_desc));
+    }
+    private void toggleBluetooth() {
+        switch (BluetoothPairing.action(this)) {
+            case ALLOW:
+                if (Build.VERSION.SDK_INT >= 31) {
+                    bluetoothAskedAt = SystemClock.uptimeMillis();
+                    requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 3);
+                } else openBluetoothPairing();
+                break;
+            case ENABLE:
+                if (!BluetoothPairing.requestEnable(this)) openBluetoothPairing();
+                break;
+            case DISABLE:
+                if (!BluetoothPairing.disable(this)) openBluetoothPairing();
+                refresh();
+                break;
+            default:
+                openBluetoothPairing();
+                break;
+        }
+    }
+    private void openBluetoothPairing() {
+        if (BluetoothPairing.action(this) == BluetoothPolicy.Action.ALLOW && Build.VERSION.SDK_INT >= 31) {
+            bluetoothAskedAt = SystemClock.uptimeMillis();
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 3);
+            return;
+        }
+        BluetoothPairing.openPairing(this);
+    }
     private void usbCard(LinearLayout tiles) {
         MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
@@ -1528,6 +1600,7 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor.start();
     }
     private void refresh() {
+        showBluetoothStatus();
         showUsbStatus();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
@@ -1588,6 +1661,8 @@ public final class MainActivity extends AppCompatActivity {
         visible = true;
         IntentFilter stateFilter = new IntentFilter("name.krot.adbsshtunnel.STATE");
         stateFilter.addAction("android.hardware.usb.action.USB_STATE");
+        stateFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        stateFilter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         ContextCompat.registerReceiver(this, receiver, stateFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
         try {
             getContentResolver().registerContentObserver(Settings.Global.getUriFor("adb_enabled"), false, usbObserver);
@@ -1598,6 +1673,17 @@ public final class MainActivity extends AppCompatActivity {
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 3) {
+            boolean quick = SystemClock.uptimeMillis() - bluetoothAskedAt < SILENT_DENIAL_MS;
+            boolean refused = false;
+            for (int i = 0; i < permissions.length && i < results.length; i++)
+                if (results[i] != PackageManager.PERMISSION_GRANTED
+                    && !shouldShowRequestPermissionRationale(permissions[i])) refused = true;
+            if (refused && quick) openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName())), R.string.bt_in_settings);
+            refresh();
+            return;
+        }
         if (request != 2) return;
         boolean quick = SystemClock.uptimeMillis() - identityAskedAt < SILENT_DENIAL_MS, refused = false, fine = false;
         for (int i = 0; i < permissions.length && i < results.length; i++) {

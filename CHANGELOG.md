@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.0
+
+- Bluetooth pairing card on the home screen below the mobile network: actual adapter state, paired count, Enable/Disable/Allow actions, tap opens system pairing settings.
+- USB debugging card moved immediately after Bluetooth, before the tiles; home still fits without scrolling on Pixel and Fold.
+
 ## 2.7.1
 
 - Home screen fits without scrolling on Fold cover and inner displays, using the same compact design as Pixel.

@@ -266,7 +266,7 @@
     <string name="problem_unknown_what">Туннель остановился с неожиданным сообщением.</string>
     <string name="problem_unknown_todo">1. Нажмите «Попробовать снова».\n2. Если повторится, откройте «Технические подробности» и скопируйте их, когда будете просить помощи.</string>
     <string name="access_title">Доступ по сети</string>
-    <string name="connections_title">Подключение</string>
+    <string name="connections_title">Подключения</string>
     <string name="access_wifi">Wi-Fi</string>
     <string name="access_mobile">Мобильная сеть</string>
     <string name="access_not_connected">Не подключено</string>

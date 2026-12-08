@@ -115,8 +115,10 @@ public final class AdbDiscovery implements AutoCloseable {
         closed = true;
         sightings.clear(); activeName = null;
         resolveQueue.close();
+        /* Cleanup must never fail the service: discovery may already be stopped,
+         * unregistered or unavailable on this device. */
         try { manager.stopServiceDiscovery(discovery); }
-        catch (IllegalArgumentException ignored) { }
+        catch (RuntimeException ignored) { }
         finally { releaseMulticast(); resolver.shutdownNow(); }
     }
 }

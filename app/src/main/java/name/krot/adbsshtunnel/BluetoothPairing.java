@@ -52,6 +52,7 @@ public final class BluetoothPairing {
         return BluetoothPolicy.status(adapter(context) != null, hasPermission(context), stateInt(context));
     }
     /** Asks Android to enable Bluetooth with its system dialog; the broadcast confirms the result. */
+    @android.annotation.SuppressLint("MissingPermission")
     public static boolean requestEnable(Activity activity) {
         try {
             activity.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));

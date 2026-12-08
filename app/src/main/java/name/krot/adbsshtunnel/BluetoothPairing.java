@@ -28,6 +28,7 @@ public final class BluetoothPairing {
         } catch (RuntimeException e) { return false; }
     }
     /** BluetoothAdapter state, or -1 when the adapter or permission is unavailable. */
+    @android.annotation.SuppressLint("MissingPermission")
     public static int stateInt(Context context) {
         BluetoothAdapter adapter = adapter(context);
         if (adapter == null || !hasPermission(context)) return -1;
@@ -35,6 +36,7 @@ public final class BluetoothPairing {
         catch (SecurityException | RuntimeException e) { return -1; }
     }
     /** Bonded devices count, or -1 when unknown. Never throws. */
+    @android.annotation.SuppressLint("MissingPermission")
     public static int pairedCount(Context context) {
         BluetoothAdapter adapter = adapter(context);
         if (adapter == null || !hasPermission(context)) return -1;
@@ -57,6 +59,7 @@ public final class BluetoothPairing {
         } catch (ActivityNotFoundException | RuntimeException e) { return false; }
     }
     @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("MissingPermission")
     public static boolean disable(Context context) {
         BluetoothAdapter adapter = adapter(context);
         if (adapter == null || !hasPermission(context)) return false;

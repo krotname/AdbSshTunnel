@@ -153,6 +153,13 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         result.put("backend", UsbDebugging.backend(context).name().toLowerCase(Locale.ROOT));
         result.put("busy", UsbDebugging.busy());
         result.put("checking", UsbDebugging.checking());
+        result.put("debug_global", String.valueOf(android.provider.Settings.Global.getString(
+            context.getContentResolver(), "adb_enabled")));
+        result.put("debug_int", String.valueOf(android.provider.Settings.Global.getInt(
+            context.getContentResolver(), "adb_enabled", -2)));
+        android.content.Intent sticky = context.registerReceiver(null,
+            new android.content.IntentFilter("android.hardware.usb.action.USB_STATE"));
+        result.put("debug_broadcast", sticky == null ? "null" : String.valueOf(sticky.getExtras()));
         return result;
     }
 

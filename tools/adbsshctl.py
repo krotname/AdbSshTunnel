@@ -176,6 +176,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="use an existing forwarded port instead of starting SSH")
     parser.add_argument("--json", action="store_true", help="print the raw API envelope")
     parser.add_argument("--timeout", type=float, default=30.0)
+    parser.add_argument("--retries", type=int, default=4,
+                        help="retry transport failures (tunnel restarts) before giving up")
+    parser.add_argument("--retry-delay", type=float, default=3.0)
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="full app status")
@@ -287,26 +290,34 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)
+    attempts = max(1, args.retries + 1)
     try:
         _, method, path, payload = build_request(args)
-        if args.local_port:
-            envelope = request(args.local_port, method, path, args.token or "", payload, args.timeout)
-        else:
-            if not args.host:
-                raise CliError("--host is required unless --local-port is used")
-            with SshForward(args.host, args.ssh_port, args.user, args.key,
-                            args.known_hosts, args.host_key_alias) as port:
-                envelope = request(port, method, path, args.token or "", payload, args.timeout)
-        print_result(envelope, args.json)
-        return 0
-    except ApiError as error:
-        print(str(error), file=sys.stderr)
-        return 2
     except CliError as error:
         print(str(error), file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        return 130
+    for attempt in range(attempts):
+        try:
+            if args.local_port:
+                envelope = request(args.local_port, method, path, args.token or "", payload, args.timeout)
+            else:
+                if not args.host:
+                    raise CliError("--host is required unless --local-port is used")
+                with SshForward(args.host, args.ssh_port, args.user, args.key,
+                                args.known_hosts, args.host_key_alias) as port:
+                    envelope = request(port, method, path, args.token or "", payload, args.timeout)
+            print_result(envelope, args.json)
+            return 0
+        except ApiError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        except CliError as error:
+            if attempt + 1 < attempts:
+                time.sleep(args.retry_delay)
+                continue
+            print(str(error), file=sys.stderr)
+            return 1
+    return 1
 
 
 if __name__ == "__main__":

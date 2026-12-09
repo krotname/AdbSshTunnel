@@ -24,10 +24,12 @@ public final class UsbDebugging {
     private static Integer systemState(Context c) {
         // A protected system USB broadcast confirms an active ADB function even
         // when an app-visible developer-setting projection is masked.
+        boolean broadcast = false;
         try {
             Intent usb = c.registerReceiver(null, new android.content.IntentFilter("android.hardware.usb.action.USB_STATE"));
-            if (usb != null && usb.getBooleanExtra("adb", false)) return 1;
+            broadcast = usb != null && usb.getBooleanExtra("adb", false);
         } catch (RuntimeException ignored) { /* Fall back to the settings provider. */ }
+        if (broadcast) return 1;
         // Prefer the provider value over a process-local Settings cache/projection.
         try (android.database.Cursor cursor = c.getContentResolver().query(
                 Settings.Global.getUriFor("adb_enabled"), new String[]{"value"}, null, null, null)) {
@@ -38,6 +40,9 @@ public final class UsbDebugging {
                 if ("1".equals(value)) return 1;
             }
         } catch (RuntimeException ignored) { /* Use the supported Settings API fallback. */ }
+        // Android 16 masks the legacy projection: apps read 0 even while ADB is on.
+        // The running tunnel's verified local ADB port is the reliable fallback.
+        if (com.hardbacknutter.sshd.SshdService.adbReady()) return 1;
         try {
             int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
             return value == 0 || value == 1 ? value : null;
@@ -81,7 +86,7 @@ public final class UsbDebugging {
                         break;
                     default: throw new IOException("USB debugging requires root or a system settings grant");
                 }
-                long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+                long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
                 Integer observed;
                 do {
                     Thread.sleep(100);

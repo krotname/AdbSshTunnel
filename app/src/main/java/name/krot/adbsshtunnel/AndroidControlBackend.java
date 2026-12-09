@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
+import com.hardbacknutter.sshd.SshdService;
 import android.os.Looper;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
@@ -19,7 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /** Connects the pure control API to existing app policies; no second source of truth. */
-final class AndroidControlBackend implements ControlApi.Backend {
+public final class AndroidControlBackend implements ControlApi.Backend {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
 

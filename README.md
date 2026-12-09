@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.7.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.9.0** · **GPL-3.0**
 
 ![AI agent on your computer → Android over Wi-Fi or USB → authorized ADB tasks](docs/images/overview.svg)
 
@@ -87,17 +87,34 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Keep USB debugging (root) | Restore USB ADB and keep approved keys from expiring; new computers still need Android RSA confirmation. |
 | Key-only SSH | Keep the private key on your computer; import only its OpenSSH public key. |
 | Per-network access | Separate Wi-Fi SSID and mobile operator allowlists and blocklists; blocked entries win. |
-| Status at a glance | Tunnel switch, connection details, diagnostics and a Quick Settings tile. |
+| Status at a glance | One Connections card for Wi-Fi, mobile, Bluetooth and USB, a tunnel switch, connection details, diagnostics and a Quick Settings tile. |
 | English and Russian | Follow the system language or choose a language in the app. |
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
 rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).
 
+## Connections card
+
+One card on the home screen lists four connections with the same row anatomy:
+icon, name, state and one action.
+
+| Row | What it shows and does |
+|---|---|
+| Wi-Fi | Current network name and address with its state; the action allows, revokes, identifies or opens setup for that network. |
+| Mobile network | Current operator (PLMN) and address; the action allows or revokes that operator. |
+| Bluetooth | Adapter state and paired-device count; the action opens Android pairing settings or asks to enable Bluetooth. |
+| USB debugging | Actual Android USB debugging state; the action switches it or opens Developer options. |
+
+State is also carried by text colour: green for connected or allowed, attention
+for a row that needs a step, grey for switched off. A transport without a network
+keeps one calm placeholder row, so the card does not jump. The card does not
+change when the tunnel is switched.
+
 ## USB debugging on/off
 
-A separate home control shows the actual Android USB debugging state. Root
-management or an already granted Full system permission can switch it; otherwise
-it opens Developer options. Turning it off stops its USB hold, not charging or
+In the Connections card the **USB debugging** row shows the actual Android state
+and switches it with one button. Root management or an already granted Full
+system permission can switch it; otherwise it opens Developer options. Turning it off stops its USB hold, not charging or
 the SSH network policy. It never removes approved Android keys.
 
 ## Chrome CDP

@@ -3,23 +3,30 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `2.7.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `2.9.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
-green — working, red — needs attention; tap the status text for details). Four
-tiles open bottom sheets: **Connect**, **Networks & keys**, **ADB mode** and **More**.
-The **USB debugging** home control switches actual Android USB debugging using root
-or an already granted Full system permission; otherwise it opens Developer options.
-It does not control charging or USB data role. Turning USB off also stops its root
-hold and restores the prior key-expiry timeout; turning it on does not silently
-restore indefinite trust. Android RSA and the SSH network policy remain unchanged.
-The **Chrome CDP** button opens USB and SSH/Wi-Fi setup, Chrome launch and sharing.
-See [Chrome CDP](CHROME_CDP.md) for the desktop client and security requirements.
-Between them, the **Network access** card lists the current Wi-Fi and mobile network
-with its state and one action: **Allow**, **Revoke**, **Identify** (the name is hidden
-by Android) or **Set up** (access to that transport is off). The card does not change
-when the tunnel is switched.
+green — working, red — needs attention; tap the status text for details). Below it, one
+**Connections** card lists Wi-Fi, mobile network, Bluetooth and USB debugging with the
+same row anatomy: icon, name, state and one action. State is also shown by text colour
+(green — connected or allowed, attention — a step is needed, grey — switched off).
+A transport without a network keeps one calm placeholder row, so the card does not jump;
+the card does not change when the tunnel is switched. Four tiles open bottom sheets:
+**Connect**, **Networks & keys**, **ADB mode** and **More**. The **Chrome CDP** button
+opens USB and SSH/Wi-Fi setup, Chrome launch and sharing; see
+[Chrome CDP](CHROME_CDP.md) for the desktop client and security requirements.
+
+Each Connections row has exactly one action: **Allow**, **Revoke**, **Identify** (the
+name is hidden by Android) or **Set up** for the current Wi-Fi network and mobile
+operator; **Pairing** for Bluetooth (opens Android pairing settings, or asks to enable
+Bluetooth); and **Enable**/**Disable** for USB debugging. The **USB debugging** row
+switches actual Android USB debugging using root or an already granted Full system
+permission; otherwise it opens Developer options. It does not control charging or USB
+data role. Turning USB off also stops its root hold and restores the prior key-expiry
+timeout; turning it on does not silently restore indefinite trust. Android RSA and the
+SSH network policy remain unchanged.
+
 Both ADB modes, independent network policies, key management, diagnostics, language
 selection and the Quick Settings tile remain available. Upgrades preserve settings
 and keys. Missing `su` is explained explicitly; Wireless Debugging works without root.

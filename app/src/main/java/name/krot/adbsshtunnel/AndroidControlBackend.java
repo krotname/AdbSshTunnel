@@ -149,7 +149,9 @@ public final class AndroidControlBackend implements ControlApi.Backend {
 
     @Override public Map<String,Object> usb() {
         Map<String,Object> result = map();
-        result.put("state", UsbDebugging.state(context));
+        Integer usbState = UsbDebugging.state(context);
+        result.put("state", usbState);
+        result.put("readable", usbState != null);
         result.put("backend", UsbDebugging.backend(context).name().toLowerCase(Locale.ROOT));
         result.put("busy", UsbDebugging.busy());
         result.put("checking", UsbDebugging.checking());
@@ -159,6 +161,10 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     @Override public Map<String,Object> setUsb(boolean enabled) throws ControlApi.ApiException {
         if (UsbDebugging.backend(context) == UsbControlPolicy.Backend.MANUAL)
             throw new ControlApi.ApiException(409, "conflict", "USB debugging needs root or the system settings grant");
+        if (UsbDebugging.backend(context) == UsbControlPolicy.Backend.SECURE_SETTINGS
+            && UsbDebugging.state(context) == null)
+            throw new ControlApi.ApiException(409, "conflict",
+                "USB debugging state is not readable on this Android version; use root mode or system settings");
         CountDownLatch done = new CountDownLatch(1);
         String[] failure = new String[1];
         if (!UsbDebugging.request(context, enabled, message -> { failure[0] = message; done.countDown(); }))
@@ -169,6 +175,8 @@ public final class AndroidControlBackend implements ControlApi.Backend {
             Thread.currentThread().interrupt();
             throw new ControlApi.ApiException(500, "internal", "USB toggle was interrupted");
         }
+        if (failure[0] != null && failure[0].contains("not readable"))
+            throw new ControlApi.ApiException(409, "conflict", failure[0]);
         if (failure[0] != null) throw new ControlApi.ApiException(500, "internal", failure[0]);
         return usb();
     }

@@ -93,12 +93,6 @@ public final class SshdService extends Service {
         }
     }
     /** Re-evaluates saved network rules without restarting the SSH server. */
-    /** True while the running server has a verified local ADB port. */
-    public static boolean adbReady() {
-        String value = state;
-        return value != null && value.contains(" → ADB :");
-    }
-
     public static void refreshNetworkPolicies() {
         SshdService service = instance;
         if (service != null && service.networkMonitor != null) service.networkMonitor.refreshPolicies();

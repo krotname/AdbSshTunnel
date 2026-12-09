@@ -3,6 +3,7 @@ package name.krot.adbsshtunnel;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.provider.Settings;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,9 +49,9 @@ public final class UsbDebugging {
             } catch (Settings.SettingNotFoundException | SecurityException ignored) { }
         }
         if (reported != null && reported == 1) return 1;
-        // Android 16 masks the legacy projection: apps read 0 even while ADB is on.
-        // The running tunnel's verified local ADB port is the reliable fallback.
-        if (com.hardbacknutter.sshd.SshdService.adbReady()) return 1;
+        // Android 16+ masks this legacy projection for apps: they read 0 even while
+        // ADB is on. An unreadable value is reported as unknown instead of a lie.
+        if (reported != null && reported == 0 && Build.VERSION.SDK_INT >= 36) return null;
         return reported;
     }
     public static UsbControlPolicy.Backend backend(Context c) {
@@ -77,6 +78,10 @@ public final class UsbDebugging {
         }, "usb-state").start();
     }
     public static boolean request(Context context, boolean enabled, Consumer<String> completed) {
+        if (backend(context) == UsbControlPolicy.Backend.SECURE_SETTINGS && systemState(context) == null) {
+            completed.accept("USB debugging state is not readable on this Android version; use root mode or system settings");
+            return true;
+        }
         if (!busy.compareAndSet(false, true)) return false;
         generation.incrementAndGet();
         Context app = context.getApplicationContext();

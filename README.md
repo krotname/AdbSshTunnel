@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.9.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 2.10.0** · **GPL-3.0**
 
 ![AI agent on your computer → Android over Wi-Fi or USB → authorized ADB tasks](docs/images/overview.svg)
 
@@ -86,7 +86,9 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Root ADB mode | Use the protected native root controller on a supported rooted device. |
 | Keep USB debugging (root) | Restore USB ADB and keep approved keys from expiring; new computers still need Android RSA confirmation. |
 | Key-only SSH | Keep the private key on your computer; import only its OpenSSH public key. |
-| Per-network access | Separate Wi-Fi SSID and mobile operator allowlists and blocklists; blocked entries win. |
+| Per-network access | Separate Wi-Fi SSID, mobile operator and Bluetooth PAN allowlists and blocklists; blocked entries win. |
+| Bluetooth PAN transport | Accept SSH over a Bluetooth PAN interface after you allow that interface; closed by default. |
+| Control API and CLI | Loopback JSON API described by OpenAPI, with a host CLI for status, rules, keys, USB, Bluetooth, ADB mode, diagnostics and language. |
 | Status at a glance | One Connections card for Wi-Fi, mobile, Bluetooth and USB, a tunnel switch, connection details, diagnostics and a Quick Settings tile. |
 | English and Russian | Follow the system language or choose a language in the app. |
 

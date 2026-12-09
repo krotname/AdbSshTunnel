@@ -66,8 +66,8 @@ def route(name: str, kind: str | None = None):
     method, path = ROUTES[name]
     if "{kind}" in path:
         if kind not in KINDS:
-            raise CliError(f"kind must be one of {
-.join(KINDS)}")
+            joined = ", ".join(KINDS)
+            raise CliError(f"kind must be one of {joined}")
         path = path.replace("{kind}", kind)
     return method, path
 
@@ -232,8 +232,8 @@ def build_request(args: argparse.Namespace):
                 return "networks.kind", "GET", f"/v1/networks/{args.kind}", None
             return "networks.show", "GET", "/v1/networks", None
         if args.net_action == "set":
-            return "networks.set", "PUT", f"/v1/networks/{args.kind}",
-            {"mode": args.mode, "allow": args.allow, "deny": args.deny}
+            return ("networks.set", "PUT", f"/v1/networks/{args.kind}",
+                    {"mode": args.mode, "allow": args.allow, "deny": args.deny})
         payload = {"identity": args.identity}
         name = "networks.allow" if args.net_action == "allow" else "networks.revoke"
         return name, "POST", f"/v1/networks/{args.kind}/{args.net_action}", payload

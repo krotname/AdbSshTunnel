@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `2.9.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `2.10.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -98,6 +98,46 @@ SSH listens on the allowed physical IPv4 addresses and loopback while a network
 is allowed. WireGuard's configuration and status are independent. Changing a rule
 or network identity closes existing sessions before the listener is replaced.
 See [acceptance scenarios](network-policy-acceptance.md).
+
+## Bluetooth PAN transport
+
+Android does not let a regular app start Bluetooth tethering; enable it on the phone
+(Hotspot & tethering → Bluetooth tethering) or connect the phone as a PAN client.
+The app then sees the kernel PAN interface (`bnep0` or `bt-pan*`) with its IPv4 and
+lists it in the Connections card as its own transport. The identity is the interface
+name. Access is closed by default: allow it in the Bluetooth transport editor or with
+one tap on the Bluetooth row, and the SSH listener opens on the PAN IPv4:19191.
+The saved rule survives reconnects; the listener and sessions close when the
+interface disappears. This is the same restricted SSH/ADB tunnel, not a new service.
+The app never changes Bluetooth tethering, operator settings or the system proxy.
+
+## Control API and CLI
+
+The app runs a JSON API on loopback port 19192. It is reachable only through the SSH
+forwarding target `127.0.0.1:19192` (the second allowed target; everything else is
+still refused). Every request needs `Authorization: Bearer <token>`; the token is
+shown in the app's **Connection** sheet and grants full app control while the tunnel
+runs. Keep it private.
+
+The machine-readable contract is [docs/api/openapi.json](api/openapi.json). The host
+CLI `tools/adbsshctl.py` uses only that contract:
+
+```sh
+ssh -N -L 19192:127.0.0.1:19192 -p 19191 -i YOUR_KEY adb@PHONE
+python3 tools/adbsshctl.py --local-port 19192 --token TOKEN status
+python3 tools/adbsshctl.py --host PHONE --key YOUR_KEY --token TOKEN networks show --kind bluetooth
+python3 tools/adbsshctl.py --host PHONE --key YOUR_KEY --token TOKEN networks allow --kind bluetooth --identity bnep0
+python3 tools/adbsshctl.py --host PHONE --key YOUR_KEY --token TOKEN usb off
+```
+
+Covered: status, tunnel stop, network rules (Wi-Fi, mobile, Bluetooth), trusted keys,
+USB debugging read/toggle, Bluetooth state/enable/disable/pairing settings, ADB mode,
+diagnostics, connection parameters and language. The API lives inside the tunnel
+service: while the tunnel is stopped it is unreachable, so starting the tunnel stays
+an app or tile action. System dialogs (pairing, root controller setup, enabling a
+disabled Bluetooth adapter) need the app in the foreground; the API reports a conflict
+instead of faking success. Debug builds use ports 19193/19194 and the package suffix
+`.test` so a test build can live next to the release build.
 
 ## With root
 

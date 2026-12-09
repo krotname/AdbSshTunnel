@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0
+
+- Bluetooth PAN is a network transport: the app detects the kernel PAN interface, lists it in the Connections card, applies an independent allowlist/denylist and opens the SSH listener on allowed PAN IPv4 addresses.
+- Control API on loopback: JSON over HTTP with a bearer token, reachable only through the second allowed SSH forwarding target `127.0.0.1:19192`. The OpenAPI contract lives in `docs/api/openapi.json`.
+- Host CLI `tools/adbsshctl.py`: status, tunnel stop, network rules, keys, USB, Bluetooth, ADB mode, diagnostics, connection parameters and language.
+- API-first CI: contract and CLI tests run before the Android build. Debug builds use ports 19193/19194 and the `.test` package suffix to run next to the release build.
+
 ## 2.9.0
 
 - Wi-Fi, mobile, Bluetooth and USB now share one “Connections” card with identical rows: transport icon, name, state and one action.

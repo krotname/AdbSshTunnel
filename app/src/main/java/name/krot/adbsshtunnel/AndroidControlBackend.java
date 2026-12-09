@@ -74,13 +74,13 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         return result;
     }
 
-    @Override public Map<String,Object> networks() {
+    @Override public Map<String,Object> networks() throws ControlApi.ApiException {
         Map<String,Object> result = map();
         for (NetworkSettings.Kind kind : NetworkSettings.Kind.values()) result.put(kindName(kind), network(kindName(kind)));
         return result;
     }
 
-    @Override public Map<String,Object> network(String kind) {
+    @Override public Map<String,Object> network(String kind) throws ControlApi.ApiException {
         NetworkSettings.Kind resolved = kindOrThrow(kind);
         NetworkPolicy policy = NetworkSettings.read(context, resolved);
         Map<String,Object> result = map();
@@ -218,9 +218,10 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         return adbMode();
     }
 
-    @Override public Map<String,Object> diagnostics() {
+    @Override public Map<String,Object> diagnostics() throws ControlApi.ApiException {
         Map<String,Object> result = map();
-        result.put("text", NetworkDiagnostics.inspect(context));
+        try { result.put("text", NetworkDiagnostics.inspect(context)); }
+        catch (IOException error) { throw new ControlApi.ApiException(500, "internal", error.getMessage()); }
         return result;
     }
 

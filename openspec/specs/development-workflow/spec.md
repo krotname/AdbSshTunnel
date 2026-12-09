@@ -74,3 +74,14 @@ OpenSpec CLI SHALL оставаться версии 2.0.0, а transitive cross-
 #### Scenario: Подготовка релиза обнаружила advisory cross-spawn
 - **WHEN** security alert указывает уязвимую development версию 7.0.6
 - **THEN** lockfile использует проверенную исправленную 7.1.1 с integrity и прежний OpenSpec/Android CI проходит без включения npm scripts зависимостей
+
+### Requirement: API-first контракт и CLI проверяются в CI
+CI SHALL проверять `docs/api/openapi.json` как машиночитаемый контракт: файл SHALL быть валидным JSON с обязательными полями OpenAPI, путями и схемой bearer-аутентификации. CI SHALL запускать Python-тесты CLI, проверяющие соответствие подкоманд путям контракта, авторизацию, коды ошибок и форматы ответов на локальном fake-сервере без телефона. Ошибка проверки SHALL останавливать job `android` до сборки.
+
+#### Scenario: Подкоманда CLI выпала из контракта
+- **WHEN** путь OpenAPI не имеет соответствующей подкоманды CLI или CLI вызывает путь, которого нет в контракте
+- **THEN** CI завершается ошибкой до Android-сборки
+
+#### Scenario: Контракт повреждён
+- **WHEN** `docs/api/openapi.json` не разбирается как JSON или не содержит обязательных элементов
+- **THEN** CI завершается ошибкой до Android-сборки

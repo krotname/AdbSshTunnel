@@ -11,7 +11,7 @@
 - [x] OpenAPI `docs/api/openapi.json`, проверка соответствия CLI
 - [x] Версия 2.10.0/22, CHANGELOG, README/USAGE, профиль выпуска
 - [x] White: unit-тесты, lint, сборка debug APK; Pixel: сквозные happy-path и corner-case, исправление дефектов
-- [ ] PR, CI точного head, merge, main CI; архивирование change после доставки
+- [x] PR #60, CI точного head, merge; архивирование change после доставки
 ## Устранённые дефекты E2E (10.12.2026)
 
 - Bluetooth-запись не обновлялась при смене решения политики (сравнивались только имя и адреса).

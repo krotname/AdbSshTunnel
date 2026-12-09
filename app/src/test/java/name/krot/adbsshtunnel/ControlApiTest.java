@@ -97,7 +97,7 @@ public final class ControlApiTest {
         Fake backend = new Fake();
         assertError(get("/v1/missing", backend), 404, "not_found");
         assertError(ControlApi.handle("POST", "/v1/status", headers("Bearer " + TOKEN), null, backend, TOKEN), 405, "method_not_allowed");
-        assertError(ControlApi.handle("GET", "/v1/tunnel", headers("Bearer " + TOKEN),
+        assertError(ControlApi.handle("POST", "/v1/tunnel", headers("Bearer " + TOKEN),
             "{}".getBytes(StandardCharsets.UTF_8), backend, TOKEN), 405, "method_not_allowed");
     }
     @Test public void queryStringIsIgnored() {

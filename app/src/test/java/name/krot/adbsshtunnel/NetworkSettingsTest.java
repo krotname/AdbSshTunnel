@@ -14,7 +14,8 @@ public final class NetworkSettingsTest {
             NetworkSettings.validate(NetworkSettings.Kind.BLUETOOTH, name);
     }
     @Test public void rejectsInvalidIdentities() {
-        for (String bad : new String[]{null, "", "<unknown ssid>", "bad\u0000id"}) {
+        String withNul = "bad" + (char) 0 + "id";
+        for (String bad : new String[]{null, "", "<unknown ssid>", withNul}) {
             assertThrows(IOException.class, () -> NetworkSettings.validate(NetworkSettings.Kind.WIFI, bad));
             assertThrows(IOException.class, () -> NetworkSettings.validate(NetworkSettings.Kind.MOBILE, bad));
             assertThrows(IOException.class, () -> NetworkSettings.validate(NetworkSettings.Kind.BLUETOOTH, bad));

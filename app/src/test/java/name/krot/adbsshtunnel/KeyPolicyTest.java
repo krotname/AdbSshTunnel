@@ -46,6 +46,7 @@ public class KeyPolicyTest {
     @Test public void restrictedToExactLocalPort() throws Exception {
         String policy = KeyPolicy.restricted(KeyPolicy.parse(key()), 37121);
         assertTrue(policy.contains("permitopen=\"127.0.0.1:37121\""));
+        assertTrue(policy.contains("permitopen=\"127.0.0.1:" + ControlApi.FORWARD_PORT + "\""));
         assertTrue(policy.contains("permitlisten=\"0\""));
         assertTrue(policy.contains("no-pty,no-agent-forwarding,no-X11-forwarding"));
     }

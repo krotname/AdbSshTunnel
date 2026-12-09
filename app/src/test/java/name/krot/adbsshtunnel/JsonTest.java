@@ -17,7 +17,7 @@ public final class JsonTest {
     @Test public void writesObjectsAndLists() {
         Map<String,Object> map = new LinkedHashMap<>();
         map.put("ok", true);
-        map.put("items", List.of("a", 1L, null));
+        map.put("items", java.util.Arrays.asList("a", 1L, null));
         assertEquals("{\"ok\":true,\"items\":[\"a\",1,null]}", Json.write(map));
         assertEquals("[]", Json.write(List.of()));
         assertEquals("{}", Json.write(Map.of()));

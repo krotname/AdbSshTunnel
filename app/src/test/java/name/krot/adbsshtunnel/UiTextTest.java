@@ -34,7 +34,7 @@ public final class UiTextTest {
 
     private static final String[] STATES = {
         null, "Starting", "Stopped", "Checking root ADB protection", "Checking local ADB 127.0.0.1:5555",
-        "SSH :19191 → ADB :37211 · client target 127.0.0.1:5555",
+        READY_ADB_STATE,
         "Waiting for Wireless Debugging", "Open the app to identify Wi-Fi",
         NO_NETWORK,
         "SSH closed: no allowed network. Check lists and Android permissions",
@@ -58,11 +58,11 @@ public final class UiTextTest {
 
     @Test public void mapsStatesToPlainProblems() {
         assertEquals(UiText.Problem.NONE, UiText.problem("Starting"));
-        assertEquals(UiText.Problem.NONE, UiText.problem("SSH :19191 → ADB :37211 · client target 127.0.0.1:5555"));
+        assertEquals(UiText.Problem.NONE, UiText.problem(READY_ADB_STATE));
         assertEquals(UiText.Problem.KEYS, UiText.problem("Import between 1 and 32 public keys"));
         assertEquals(UiText.Problem.KEYS, UiText.problem("Invalid Ed25519 point"));
         assertEquals(UiText.Problem.WIFI_IDENTITY, UiText.problem("Open the app to identify Wi-Fi"));
-        assertEquals(UiText.Problem.NO_NETWORK, UiText.problem("No available Wi-Fi or mobile Internet network"));
+        assertEquals(UiText.Problem.NO_NETWORK, UiText.problem(NO_NETWORK));
         assertEquals(UiText.Problem.NETWORK_BLOCKED,
             UiText.problem("SSH closed: no allowed network. Check lists and Android permissions"));
         assertEquals(UiText.Problem.WIRELESS, UiText.problem("Waiting for Wireless Debugging"));
@@ -93,7 +93,7 @@ public final class UiTextTest {
         assertEquals(UiText.Problem.SSH_FAILED, UiText.visibleProblem(false, "SSH exited; enable the tunnel to retry"));
         assertEquals(UiText.Problem.UNKNOWN, UiText.visibleProblem(false, "Something nobody expected"));
         assertEquals(UiText.Problem.NONE, UiText.visibleProblem(false, "Waiting for Wireless Debugging"));
-        assertEquals(UiText.Problem.NONE, UiText.visibleProblem(false, "No available Wi-Fi or mobile Internet network"));
+        assertEquals(UiText.Problem.NONE, UiText.visibleProblem(false, NO_NETWORK));
         assertEquals(UiText.Problem.NONE, UiText.visibleProblem(false, "Stopped"));
         for (String state : STATES) assertEquals(state, UiText.problem(state), UiText.visibleProblem(true, state));
     }

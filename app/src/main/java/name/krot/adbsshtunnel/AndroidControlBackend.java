@@ -91,7 +91,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         List<Map<String,Object>> current = new ArrayList<>();
         for (NetworkMonitor.Entry entry : SshdService.networks) {
             if (entry.kind != resolved) continue;
-            current.add(entry(entry));
+            current.add(entry(entry, policy));
         }
         result.put("current", current);
         return result;
@@ -264,19 +264,24 @@ public final class AndroidControlBackend implements ControlApi.Backend {
 
     private List<Map<String,Object>> entries() {
         List<Map<String,Object>> result = new ArrayList<>();
-        for (NetworkMonitor.Entry entry : SshdService.networks) result.add(entry(entry));
+        java.util.EnumMap<NetworkSettings.Kind, NetworkPolicy> policies = new java.util.EnumMap<>(NetworkSettings.Kind.class);
+        for (NetworkSettings.Kind kind : NetworkSettings.Kind.values())
+            policies.put(kind, NetworkSettings.read(context, kind));
+        for (NetworkMonitor.Entry entry : SshdService.networks) result.add(entry(entry, policies.get(entry.kind)));
         return result;
     }
 
-    private Map<String,Object> entry(NetworkMonitor.Entry entry) {
+    /** The saved policy decides immediately; the monitor entry may lag a restart. */
+    private Map<String,Object> entry(NetworkMonitor.Entry entry, NetworkPolicy policy) {
+        NetworkPolicy.Decision decision = policy == null ? entry.decision : policy.decide(entry.identity);
         Map<String,Object> result = map();
         result.put("kind", kindName(entry.kind));
         result.put("identity", entry.identity);
         result.put("label", entry.label);
         result.put("interface", entry.interfaceName);
         result.put("addresses", entry.addresses);
-        result.put("allowed", entry.decision.allowed);
-        result.put("reason", entry.decision.reason.name().toLowerCase(Locale.ROOT));
+        result.put("allowed", decision.allowed);
+        result.put("reason", decision.reason.name().toLowerCase(Locale.ROOT));
         return result;
     }
 

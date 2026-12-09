@@ -2,18 +2,8 @@
 
 ## MODIFIED Requirements
 
-#### Scenario: Masked USB setting is reported, not guessed
-- **WHEN** Android hides a writable setting from app reads (as Android 16+ does for `adb_enabled`)
-- **THEN** the USB resource returns `readable: false` and `state: null`
-- **AND** a toggle request answers 409 instead of claiming an unverified change
-
-#### Scenario: Root mode needs the in-app controller
-- **WHEN** a client selects root ADB before the root controller was installed in the app
-- **THEN** the request is refused with 409 and `configured: false`
-- **AND** the running tunnel mode does not change
-
 ### Requirement: Ограниченное назначение
-Android SHALL принимать локальный TCP forwarding только к двум виртуальным адресам: `127.0.0.1:5555` для локального adbd и `127.0.0.1:19192` для control API приложения. Назначение 5555 SHALL перенаправляться на проверенный локальный endpoint adbd, назначение 19192 — на фактический loopback-порт control API. Порт SSH по умолчанию SHALL быть `19191`. Любой другой host/port, shell, exec, PTY, SFTP и reverse forwarding SHALL отклоняться.
+Android SHALL принимать локальный TCP forwarding только к двум виртуальным адресам: `127.0.0.1:5555` для локального adbd и `127.0.0.1:19192` для control API приложения. Порт SSH по умолчанию SHALL быть `19191`. Любой другой host/port, shell, exec, PTY, SFTP и reverse forwarding SHALL отклоняться.
 
 #### Scenario: Изменился порт беспроводной отладки
 - **WHEN** Android заменяет обнаруженный порт беспроводной отладки
@@ -27,10 +17,14 @@ Android SHALL принимать локальный TCP forwarding только 
 - **WHEN** клиент открывает локальный проброс на `127.0.0.1:19192`
 - **THEN** проброс ведёт на loopback control API приложения, а не на adbd и не на внешний listener
 
+#### Scenario: Авторизованный ключ разрешает оба виртуальных адреса
+- **WHEN** приложение пишет authorized_keys для доверенного ключа
+- **THEN** ключ разрешает только `127.0.0.1:5555` и `127.0.0.1:19192`, без PTY, agent и X11 forwarding
+
 ## ADDED Requirements
 
 ### Requirement: Control API и CLI по контракту
-Android SHALL предоставлять control API на loopback-порту с JSON/HTTP, bearer-токеном и стабильными кодами ошибок. Контракт SHALL храниться первым в `docs/api/openapi.json` и покрывать состояние туннеля, сетевые правила и Bluetooth-транспорт, ключи, USB-отладку, Bluetooth-адаптер и сопряжение, режим ADB, диагностику, язык и параметры подключения. API SHALL NOT слушать не-loopback адрес и SHALL приниматься только с токеном; тело запроса, заголовки и время чтения SHALL быть ограничены. Настольный CLI `tools/adbsshctl.py` SHALL использовать только этот контракт и временный SSH-проброс, закрывая свой проброс при любом исходе.
+Android SHALL предоставлять control API на loopback-порту с JSON/HTTP, bearer-токеном и стабильными кодами ошибок. Контракт SHALL храниться первым в `docs/api/openapi.json` и покрывать функции приложения. API SHALL NOT слушать не-loopback адрес и SHALL приниматься только с токеном. Настольный CLI `tools/adbsshctl.py` SHALL использовать только этот контракт и временный SSH-проброс.
 
 #### Scenario: Запрос без токена или с неверным токеном
 - **WHEN** клиент вызывает любой метод API без заголовка Authorization или с неверным токеном
@@ -47,6 +41,16 @@ Android SHALL предоставлять control API на loopback-порту с
 #### Scenario: Требуется передний план
 - **WHEN** API-команде нужно системное подтверждение (сопряжение Bluetooth, установка root-контроллера, включение адаптера)
 - **THEN** API возвращает понятную ошибку с инструкцией, а не имитацию успеха
+
+#### Scenario: Masked USB setting is reported, not guessed
+- **WHEN** Android hides a writable setting from app reads (as Android 16+ does for `adb_enabled`)
+- **THEN** the USB resource returns `readable: false` and `state: null`
+- **AND** a toggle request answers 409 instead of claiming an unverified change
+
+#### Scenario: Root mode needs the in-app controller
+- **WHEN** a client selects root ADB before the root controller was installed in the app
+- **THEN** the request is refused with 409 and `configured: false`
+- **AND** the running tunnel mode does not change
 
 #### Scenario: CLI завершает работу
 - **WHEN** CLI завершается успешно, с ошибкой или по таймауту

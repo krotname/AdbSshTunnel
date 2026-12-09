@@ -19,7 +19,7 @@ public final class BluetoothTransportTest {
         List<BluetoothTransport.RawIface> raw = List.of(
             new BluetoothTransport.RawIface("bnep1", true, List.of("192.168.44.2")),
             new BluetoothTransport.RawIface("bnep0", true, List.of("192.168.44.1", "192.168.44.1")),
-            new BluetoothTransport.RawIface("wlan0", true, List.of("192.168.1.2")),
+            new BluetoothTransport.RawIface("wlan0", true, List.of("10.1.2.3")),
             new BluetoothTransport.RawIface("bnep2", false, List.of("192.168.45.1")),
             new BluetoothTransport.RawIface("bt-pan", true, List.of()),
             new BluetoothTransport.RawIface("bt-pan0", true, List.of(" ", "192.168.46.1")));

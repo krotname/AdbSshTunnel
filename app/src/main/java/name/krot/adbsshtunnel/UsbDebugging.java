@@ -31,22 +31,27 @@ public final class UsbDebugging {
         } catch (RuntimeException ignored) { /* Fall back to the settings provider. */ }
         if (broadcast) return 1;
         // Prefer the provider value over a process-local Settings cache/projection.
+        Integer reported = null;
         try (android.database.Cursor cursor = c.getContentResolver().query(
                 Settings.Global.getUriFor("adb_enabled"), new String[]{"value"}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 int column = cursor.getColumnIndex("value");
                 String value = column < 0 ? null : cursor.getString(column);
-                if ("0".equals(value)) return 0;
-                if ("1".equals(value)) return 1;
+                if ("0".equals(value)) reported = 0;
+                if ("1".equals(value)) reported = 1;
             }
         } catch (RuntimeException ignored) { /* Use the supported Settings API fallback. */ }
+        if (reported == null) {
+            try {
+                int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
+                if (value == 0 || value == 1) reported = value;
+            } catch (Settings.SettingNotFoundException | SecurityException ignored) { }
+        }
+        if (reported != null && reported == 1) return 1;
         // Android 16 masks the legacy projection: apps read 0 even while ADB is on.
         // The running tunnel's verified local ADB port is the reliable fallback.
         if (com.hardbacknutter.sshd.SshdService.adbReady()) return 1;
-        try {
-            int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
-            return value == 0 || value == 1 ? value : null;
-        } catch (Settings.SettingNotFoundException | SecurityException e) { return null; }
+        return reported;
     }
     public static UsbControlPolicy.Backend backend(Context c) {
         boolean grant = BuildConfig.WIRELESS_HOLD_SUPPORTED && c.checkSelfPermission(

@@ -52,6 +52,10 @@ class CliError(RuntimeError):
     """A local failure before an API call or while opening the SSH forward."""
 
 
+class TransportError(CliError):
+    """A transient transport failure: the tunnel may be restarting."""
+
+
 class ApiError(CliError):
     """The API answered with a stable error envelope."""
 
@@ -85,7 +89,7 @@ def request(local_port: int, method: str, path: str, token: str, payload=None, t
         response = connection.getresponse()
         raw = response.read(1 << 20)
     except (OSError, http.client.HTTPException) as error:
-        raise CliError("API connection closed (the tunnel may be restarting): " + str(error)) from error
+        raise TransportError("API connection closed (the tunnel may be restarting): " + str(error)) from error
     finally:
         connection.close()
     try:
@@ -141,13 +145,17 @@ class SshForward:
                 diagnostic = ""
                 if self.process.stderr is not None:
                     diagnostic = self.process.stderr.read(2048).decode("utf-8", "replace").strip()
-                raise CliError(f"SSH forward failed: {diagnostic or 'no route'}")
+                message = f"SSH forward failed: {diagnostic or 'no route'}"
+                transient = any(marker in message for marker in
+                                ("Connection refused", "banner exchange", "Connection reset",
+                                 "Connection closed", "broken pipe", "timed out"))
+                raise (TransportError if transient else CliError)(message)
             try:
                 with socket.create_connection(("127.0.0.1", self.port), timeout=0.2):
                     return self.port
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise CliError("SSH did not open the local forwarding port in time")
+                    raise TransportError("SSH did not open the local forwarding port in time")
                 time.sleep(0.1)
 
     def __exit__(self, *_: object) -> None:
@@ -312,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
             print(str(error), file=sys.stderr)
             return 2
         except CliError as error:
-            if attempt + 1 < attempts:
+            if attempt + 1 < attempts and isinstance(error, TransportError):
                 time.sleep(args.retry_delay)
                 continue
             print(str(error), file=sys.stderr)

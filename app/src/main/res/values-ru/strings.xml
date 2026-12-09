@@ -296,4 +296,5 @@
     <string name="api_token_help">Токен даёт полное управление приложением, пока включён туннель; храните его в секрете.</string>
     <string name="connect_command_ssh">ssh -N -L 15555:127.0.0.1:5555 -p %1$d -i YOUR_KEY USER@PHONE</string>
     <string name="pan_invalid">Недопустимый Bluetooth PAN интерфейс: bnep0 или bt-pan[0-9]</string>
+    <string name="no_bluetooth_pan">Нет интерфейса Bluetooth PAN</string>
 </resources>

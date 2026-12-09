@@ -296,4 +296,5 @@
     <string name="api_token_help">The token grants full app control while the tunnel runs; keep it private.</string>
     <string name="connect_command_ssh">ssh -N -L 15555:127.0.0.1:5555 -p %1$d -i YOUR_KEY USER@PHONE</string>
     <string name="pan_invalid">Bluetooth PAN interface must be bnep0 or bt-pan[0-9]</string>
+    <string name="no_bluetooth_pan">No Bluetooth PAN interface</string>
 </resources>

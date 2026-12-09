@@ -27,7 +27,7 @@ public final class ControlServer implements AutoCloseable {
         if (socket != null) throw new IOException("Control API is already running");
         ServerSocket server = new ServerSocket();
         server.setReuseAddress(true);
-        server.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8);
+        server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 8);
         ExecutorService pool = Executors.newFixedThreadPool(2, runnable -> {
             Thread thread = new Thread(runnable, "control-api");
             thread.setDaemon(true);

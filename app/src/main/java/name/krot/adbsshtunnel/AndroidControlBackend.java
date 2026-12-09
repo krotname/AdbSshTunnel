@@ -142,6 +142,8 @@ public final class AndroidControlBackend implements ControlApi.Backend {
             boolean save = error.getMessage() != null && error.getMessage().startsWith("Cannot save");
             throw new ControlApi.ApiException(save ? 500 : 400, save ? "internal" : "bad_request", error.getMessage());
         }
+        // The file and the running server change together; the response leaves first.
+        main.postDelayed(() -> SshdService.select(context, true), 300);
         return keys();
     }
 
@@ -248,7 +250,13 @@ public final class AndroidControlBackend implements ControlApi.Backend {
 
     @Override public Map<String,Object> setLanguage(String tag) {
         String language = "system".equals(tag) ? "" : tag;
-        main.post(() -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language)));
+        CountDownLatch applied = new CountDownLatch(1);
+        main.post(() -> {
+            try { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language)); }
+            finally { applied.countDown(); }
+        });
+        try { applied.await(2, TimeUnit.SECONDS); }
+        catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         return language();
     }
 

@@ -84,6 +84,8 @@ def request(local_port: int, method: str, path: str, token: str, payload=None, t
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
         raw = response.read(1 << 20)
+    except (OSError, http.client.HTTPException) as error:
+        raise CliError("API connection closed (the tunnel may be restarting): " + str(error)) from error
     finally:
         connection.close()
     try:

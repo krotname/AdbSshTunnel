@@ -85,6 +85,7 @@ public final class KeyPolicy {
         if (port < 1024 || port > 65535) throw new IllegalArgumentException("Invalid ADB port");
         StringBuilder result = new StringBuilder();
         for (String key : keys) result.append("no-pty,no-agent-forwarding,no-X11-forwarding,permitopen=\"127.0.0.1:").append(port)
+            .append("\",permitopen=\"127.0.0.1:").append(ControlApi.FORWARD_PORT)
             .append("\",permitlisten=\"0\",command=\"/system/bin/false\" ").append(key).append('\n');
         return result.toString();
     }

@@ -3,6 +3,7 @@ package name.krot.adbsshtunnel;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.provider.Settings;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,24 +25,34 @@ public final class UsbDebugging {
     private static Integer systemState(Context c) {
         // A protected system USB broadcast confirms an active ADB function even
         // when an app-visible developer-setting projection is masked.
+        boolean broadcast = false;
         try {
             Intent usb = c.registerReceiver(null, new android.content.IntentFilter("android.hardware.usb.action.USB_STATE"));
-            if (usb != null && usb.getBooleanExtra("adb", false)) return 1;
+            broadcast = usb != null && usb.getBooleanExtra("adb", false);
         } catch (RuntimeException ignored) { /* Fall back to the settings provider. */ }
+        if (broadcast) return 1;
         // Prefer the provider value over a process-local Settings cache/projection.
+        Integer reported = null;
         try (android.database.Cursor cursor = c.getContentResolver().query(
                 Settings.Global.getUriFor("adb_enabled"), new String[]{"value"}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 int column = cursor.getColumnIndex("value");
                 String value = column < 0 ? null : cursor.getString(column);
-                if ("0".equals(value)) return 0;
-                if ("1".equals(value)) return 1;
+                if ("0".equals(value)) reported = 0;
+                if ("1".equals(value)) reported = 1;
             }
         } catch (RuntimeException ignored) { /* Use the supported Settings API fallback. */ }
-        try {
-            int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
-            return value == 0 || value == 1 ? value : null;
-        } catch (Settings.SettingNotFoundException | SecurityException e) { return null; }
+        if (reported == null) {
+            try {
+                int value = Settings.Global.getInt(c.getContentResolver(), "adb_enabled");
+                if (value == 0 || value == 1) reported = value;
+            } catch (Settings.SettingNotFoundException | SecurityException ignored) { }
+        }
+        if (reported != null && reported == 1) return 1;
+        // Android 16+ masks this legacy projection for apps: they read 0 even while
+        // ADB is on. An unreadable value is reported as unknown instead of a lie.
+        if (reported != null && reported == 0 && Build.VERSION.SDK_INT >= 36) return null;
+        return reported;
     }
     public static UsbControlPolicy.Backend backend(Context c) {
         boolean grant = BuildConfig.WIRELESS_HOLD_SUPPORTED && c.checkSelfPermission(
@@ -67,6 +78,10 @@ public final class UsbDebugging {
         }, "usb-state").start();
     }
     public static boolean request(Context context, boolean enabled, Consumer<String> completed) {
+        if (backend(context) == UsbControlPolicy.Backend.SECURE_SETTINGS && systemState(context) == null) {
+            completed.accept("USB debugging state is not readable on this Android version; use root mode or system settings");
+            return true;
+        }
         if (!busy.compareAndSet(false, true)) return false;
         generation.incrementAndGet();
         Context app = context.getApplicationContext();
@@ -81,7 +96,7 @@ public final class UsbDebugging {
                         break;
                     default: throw new IOException("USB debugging requires root or a system settings grant");
                 }
-                long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+                long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
                 Integer observed;
                 do {
                     Thread.sleep(100);

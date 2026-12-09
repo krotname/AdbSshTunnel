@@ -1,0 +1,699 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ADB SSH Tunnel control API",
+    "version": "1.0.0",
+    "description": "Loopback JSON API of the Android app, reachable only through the restricted SSH forwarding target 127.0.0.1:19192. Every request needs Authorization: Bearer <token>; the token is shown in the app's Connection sheet."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:19192"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "api_version": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Tunnel": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "ssh_port": {
+            "type": "integer"
+          },
+          "api_port": {
+            "type": "integer"
+          },
+          "adb_port": {
+            "type": "integer"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Network": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wifi",
+              "mobile",
+              "bluetooth"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "allowlist",
+              "denylist",
+              "disabled"
+            ]
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deny": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Keys": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Usb": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "integer",
+            "nullable": true,
+            "description": "0 or 1, or null when Android masks the value."
+          },
+          "backend": {
+            "type": "string"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when Android masks the setting and state is unknown."
+          }
+        }
+      },
+      "Bluetooth": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "state": {
+            "type": "integer"
+          },
+          "paired": {
+            "type": "integer"
+          },
+          "permission": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdbMode": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Diagnostics": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "ssh_port": {
+            "type": "integer"
+          },
+          "api_port": {
+            "type": "integer"
+          },
+          "adb_port": {
+            "type": "integer"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ssh_adb": {
+            "type": "string"
+          },
+          "ssh_api": {
+            "type": "string"
+          },
+          "adb": {
+            "type": "string"
+          }
+        }
+      },
+      "Language": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string",
+            "enum": [
+              "system",
+              "ru",
+              "en"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/status": {
+      "get": {
+        "summary": "Full app status",
+        "responses": {
+          "200": {
+            "description": "Envelope with status data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token"
+          }
+        }
+      }
+    },
+    "/v1/tunnel": {
+      "get": {
+        "summary": "Tunnel state",
+        "responses": {
+          "200": {
+            "description": "Envelope with tunnel data"
+          }
+        }
+      },
+      "put": {
+        "summary": "Stop the tunnel; starting is not reachable while the API is off",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed or scheduled"
+          },
+          "409": {
+            "description": "Cannot start from the API"
+          }
+        }
+      }
+    },
+    "/v1/networks": {
+      "get": {
+        "summary": "Rules and current entries for all transports",
+        "responses": {
+          "200": {
+            "description": "Envelope with per-kind networks"
+          }
+        }
+      }
+    },
+    "/v1/networks/{kind}": {
+      "parameters": [
+        {
+          "name": "kind",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "wifi",
+              "mobile",
+              "bluetooth"
+            ]
+          }
+        }
+      ],
+      "get": {
+        "summary": "Rules and current entries of one transport",
+        "responses": {
+          "200": {
+            "description": "Envelope with network data"
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace rules of one transport",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "allowlist",
+                      "denylist",
+                      "disabled"
+                    ]
+                  },
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "deny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid mode or identity"
+          }
+        }
+      }
+    },
+    "/v1/networks/{kind}/allow": {
+      "parameters": [
+        {
+          "name": "kind",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "wifi",
+              "mobile",
+              "bluetooth"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "summary": "Allow one identity",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identity"
+                ],
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Allowed"
+          },
+          "400": {
+            "description": "Invalid identity"
+          }
+        }
+      }
+    },
+    "/v1/networks/{kind}/revoke": {
+      "parameters": [
+        {
+          "name": "kind",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "wifi",
+              "mobile",
+              "bluetooth"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "summary": "Revoke one identity",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identity"
+                ],
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          },
+          "400": {
+            "description": "Invalid identity"
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "get": {
+        "summary": "Trusted public keys",
+        "responses": {
+          "200": {
+            "description": "Envelope with keys"
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace trusted public keys",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid key text"
+          }
+        }
+      }
+    },
+    "/v1/usb": {
+      "get": {
+        "summary": "USB debugging state; readable=false when Android masks it",
+        "responses": {
+          "200": {
+            "description": "Envelope with USB data"
+          }
+        }
+      },
+      "put": {
+        "summary": "Switch USB debugging",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Switched"
+          },
+          "409": {
+            "description": "No backend, or the state is masked/unverifiable"
+          }
+        },
+        "description": "Refused with 409 when the state cannot be read back; use root mode or system settings."
+      }
+    },
+    "/v1/bluetooth": {
+      "get": {
+        "summary": "Bluetooth adapter and pairing state",
+        "responses": {
+          "200": {
+            "description": "Envelope with Bluetooth data"
+          }
+        }
+      },
+      "put": {
+        "summary": "Switch the Bluetooth adapter",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Switched or system dialog requested"
+          },
+          "409": {
+            "description": "Needs the app in the foreground"
+          }
+        }
+      }
+    },
+    "/v1/bluetooth/pairing": {
+      "post": {
+        "summary": "Open Android Bluetooth pairing settings",
+        "responses": {
+          "200": {
+            "description": "Opened"
+          },
+          "409": {
+            "description": "Needs the app in the foreground"
+          }
+        }
+      }
+    },
+    "/v1/adb-mode": {
+      "get": {
+        "summary": "Selected ADB mode",
+        "responses": {
+          "200": {
+            "description": "Envelope with adb mode"
+          }
+        }
+      },
+      "put": {
+        "summary": "Select wireless or root ADB",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "root"
+                ],
+                "properties": {
+                  "root": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Selected"
+          }
+        }
+      }
+    },
+    "/v1/diagnostics": {
+      "get": {
+        "summary": "Network diagnostics text",
+        "responses": {
+          "200": {
+            "description": "Envelope with diagnostics"
+          }
+        }
+      }
+    },
+    "/v1/connection": {
+      "get": {
+        "summary": "Connection parameters and host commands",
+        "responses": {
+          "200": {
+            "description": "Envelope with connection data"
+          }
+        }
+      }
+    },
+    "/v1/language": {
+      "get": {
+        "summary": "Application language",
+        "responses": {
+          "200": {
+            "description": "Envelope with language"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set application language",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tag"
+                ],
+                "properties": {
+                  "tag": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "ru",
+                      "en"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Selected"
+          },
+          "400": {
+            "description": "Invalid tag"
+          }
+        }
+      }
+    }
+  }
+}

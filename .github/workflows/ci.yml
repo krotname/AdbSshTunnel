@@ -49,6 +49,11 @@ jobs:
           else
             python3 tools/check-openspec.py --base "$SPEC_BASE_SHA"
           fi
+      - name: API contract and CLI tests
+        shell: bash
+        run: |
+          python3 tools/check-api-contract.py docs/api/openapi.json
+          python3 tools/test-adbsshctl.py
       - name: Native connection lifecycle regression
         shell: bash
         run: |

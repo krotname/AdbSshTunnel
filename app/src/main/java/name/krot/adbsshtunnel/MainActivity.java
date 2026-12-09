@@ -82,7 +82,7 @@ public final class MainActivity extends AppCompatActivity {
     private MaterialButton problemChip;
     private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
-    private TextView wifiSummary, mobileSummary, rootStatus, wirelessHoldStatus, networkNow;
+    private TextView wifiSummary, mobileSummary, btSummary, rootStatus, wirelessHoldStatus, networkNow;
     private SwitchMaterial persistentAdb, persistentUsb;
     private boolean rootRequest;
     private NetworkMonitor networkMonitor;
@@ -752,12 +752,16 @@ public final class MainActivity extends AppCompatActivity {
         final String desc;
         final int tone;
         final boolean filled, enabled;
-        final Runnable tap;
+        final Runnable tap, rowTap;
         ConnRow(int icon, int tint, int bg, String name, String state, int stateTint,
                 int button, String desc, int tone, boolean filled, boolean enabled, Runnable tap) {
+            this(icon, tint, bg, name, state, stateTint, button, desc, tone, filled, enabled, tap, null);
+        }
+        ConnRow(int icon, int tint, int bg, String name, String state, int stateTint,
+                int button, String desc, int tone, boolean filled, boolean enabled, Runnable tap, Runnable rowTap) {
             this.icon = icon; this.tint = tint; this.bg = bg; this.name = name; this.state = state;
             this.stateTint = stateTint; this.button = button; this.desc = desc; this.tone = tone;
-            this.filled = filled; this.enabled = enabled; this.tap = tap;
+            this.filled = filled; this.enabled = enabled; this.tap = tap; this.rowTap = rowTap;
         }
         /** Equal signatures mean nothing on screen would change. */
         String signature() {
@@ -768,13 +772,14 @@ public final class MainActivity extends AppCompatActivity {
     }
     private static final class ConnRowView {
         ImageView icon;
+        LinearLayout row;
         TextView name, state;
         MaterialButton button;
     }
     /** Wi-Fi, mobile, Bluetooth, USB in this order; a transport without a network keeps one quiet row so the card does not jump. */
     private List<ConnRow> connectionModel() {
         List<ConnRow> rows = new ArrayList<>();
-        for (NetworkSettings.Kind kind : NetworkSettings.Kind.values()) {
+        for (NetworkSettings.Kind kind : new NetworkSettings.Kind[]{NetworkSettings.Kind.WIFI, NetworkSettings.Kind.MOBILE}) {
             NetworkPolicy policy = NetworkSettings.read(this, kind);
             int icon = kind == NetworkSettings.Kind.WIFI ? R.drawable.ic_wifi : R.drawable.ic_cellular;
             int tint = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green : R.color.tile_blue;
@@ -826,6 +831,8 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** Bluetooth row: same anatomy as a network row, with its own single action. */
     private ConnRow bluetoothRow() {
+        for (NetworkMonitor.Entry entry : accessNetworks)
+            if (entry.kind == NetworkSettings.Kind.BLUETOOTH) return bluetoothTransportRow(entry);
         BluetoothPolicy.Action action = BluetoothPairing.action(this);
         BluetoothPolicy.Status status = BluetoothPairing.status(this);
         int paired = status == BluetoothPolicy.Status.ON ? BluetoothPairing.pairedCount(this) : -1;
@@ -855,7 +862,27 @@ public final class MainActivity extends AppCompatActivity {
         }
         return new ConnRow(R.drawable.ic_bluetooth, R.color.tile_blue, R.color.tile_blue_bg,
             s(R.string.bt_title), state, stateTint, label, desc, tone, filled,
-            action != BluetoothPolicy.Action.WAIT, this::toggleBluetooth);
+            action != BluetoothPolicy.Action.WAIT, this::toggleBluetooth, this::openBluetoothPairing);
+    }
+    /** Bluetooth PAN follows the same row anatomy as Wi-Fi and mobile; the row still opens pairing. */
+    private ConnRow bluetoothTransportRow(NetworkMonitor.Entry pan) {
+        NetworkPolicy policy = NetworkSettings.read(this, NetworkSettings.Kind.BLUETOOTH);
+        NetworkAccess.Action action = NetworkAccess.action(policy, pan.identity);
+        boolean open = policy.decide(pan.identity).allowed;
+        int label, tone;
+        boolean filled;
+        switch (action) {
+            case ALLOW: label = R.string.access_allow; tone = R.color.tone_ready; filled = true; break;
+            case REVOKE: label = R.string.access_revoke; tone = R.color.tone_attention; filled = false; break;
+            case IDENTIFY: label = R.string.access_identify; tone = R.color.tone_attention; filled = true; break;
+            default: label = R.string.access_setup; tone = R.color.ink; filled = false;
+        }
+        String identity = pan.identity;
+        return new ConnRow(R.drawable.ic_bluetooth, R.color.tile_blue, R.color.tile_blue_bg,
+            getString(R.string.bluetooth_pan_named, pan.identity), UiText.accessState(this, policy, pan),
+            open ? R.color.tone_ready : action == NetworkAccess.Action.IDENTIFY ? R.color.tone_attention : R.color.muted,
+            label, accessSpoken(action, getString(R.string.bluetooth_pan)), tone, filled, true,
+            () -> accessAction(NetworkSettings.Kind.BLUETOOTH, identity, action), this::openBluetoothPairing);
     }
     /** USB debugging row: same anatomy; destructive disable is outlined like a network revoke. */
     private ConnRow usbRow() {
@@ -902,6 +929,7 @@ public final class MainActivity extends AppCompatActivity {
     private ConnRowView connRowView(boolean withButton) {
         ConnRowView view = new ConnRowView();
         LinearLayout row = new LinearLayout(this);
+        view.row = row;
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(compact ? 48 : 64));
@@ -953,6 +981,13 @@ public final class MainActivity extends AppCompatActivity {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             if (row.tap != null) row.tap.run();
         });
+        if (view.row != null) {
+            if (row.rowTap == null) { view.row.setClickable(false); view.row.setOnClickListener(null); }
+            else {
+                view.row.setClickable(true);
+                view.row.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); row.rowTap.run(); });
+            }
+        }
     }
     /** One tap: opens or closes exactly this network in its saved rules; the mode and other entries stay. */
     private void accessAction(NetworkSettings.Kind kind, String identity, NetworkAccess.Action action) {
@@ -969,6 +1004,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** Asks Android for what reveals this kind of network; null asks for both kinds. */
     private void identify(NetworkSettings.Kind kind) {
+        if (kind == NetworkSettings.Kind.BLUETOOTH) { editNetwork(kind); return; }
         List<String> missing = new ArrayList<>();
         // Android 12+ ignores a request for precise location unless approximate location is asked with it.
         if (kind != NetworkSettings.Kind.MOBILE && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
@@ -1033,7 +1069,7 @@ public final class MainActivity extends AppCompatActivity {
         return body;
     }
     private void clearSheetViews() {
-        wifiSummary = null; mobileSummary = null; rootStatus = null; wirelessHoldStatus = null;
+        wifiSummary = null; mobileSummary = null; btSummary = null; rootStatus = null; wirelessHoldStatus = null;
         networkNow = null; persistentAdb = null; persistentUsb = null;
     }
     private void showSheet(String id) {
@@ -1058,9 +1094,9 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (addresses.isEmpty()) config.append(s(R.string.share_no_address)).append("\n");
         else for (String address : addresses) {
-            config.append(getString(R.string.share_endpoint, address)).append("\n")
+            config.append(getString(R.string.share_endpoint, address, BuildConfig.SSH_PORT)).append("\n")
                 .append("ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes")
-                .append(" -L 15555:127.0.0.1:5555 -p 19191 -i YOUR_KEY USER@")
+                .append(" -L 15555:127.0.0.1:5555 -p ").append(BuildConfig.SSH_PORT).append(" -i YOUR_KEY USER@")
                 .append(address).append("\n\n");
         }
         config.append("adb connect 127.0.0.1:15555\n\n")
@@ -1077,7 +1113,8 @@ public final class MainActivity extends AppCompatActivity {
     private void connectSheet() {
         LinearLayout body = sheetBody(SHEET_CONNECT, R.drawable.ic_link, Look.BLUE, R.string.connection_details);
         label(body, s(R.string.connect_step_title), 15, true, R.color.ink, 2);
-        TextView command = text(body, s(R.string.connect_command), 14);
+        TextView command = text(body, getString(R.string.connect_command_ssh, BuildConfig.SSH_PORT)
+            + "\nadb connect 127.0.0.1:15555", 14);
         command.setTypeface(Typeface.MONOSPACE); command.setTextIsSelectable(true);
         command.setTextColor(color(R.color.ink));
         GradientDrawable box = new GradientDrawable();
@@ -1092,6 +1129,10 @@ public final class MainActivity extends AppCompatActivity {
         label(body, s(R.string.host_key), 15, true, R.color.ink, 2);
         codeBox(body, hostKey());
         action(body, R.string.address_check, this::checkAddress);
+        label(body, s(R.string.api_title), 15, true, R.color.ink, 2);
+        text(body, getString(R.string.api_help, BuildConfig.API_PORT, BuildConfig.SSH_PORT), 14).setTextIsSelectable(true);
+        codeBox(body, name.krot.adbsshtunnel.Settings.apiToken(this));
+        text(body, s(R.string.api_token_help), 14);
     }
     private void toggleBluetooth() {
         switch (BluetoothPairing.action(this)) {
@@ -1206,7 +1247,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (entry.decision.allowed) addresses.addAll(entry.addresses);
             if (addresses.isEmpty()) config.append(s(R.string.share_no_address)).append("\n");
             for (String address : addresses)
-                config.append(getString(R.string.share_endpoint, address)).append("\n");
+                config.append(getString(R.string.share_endpoint, address, BuildConfig.SSH_PORT)).append("\n");
             config.append("\n").append(s(R.string.host_key)).append("\n").append(hostKey()).append("\n\n")
                 .append(s(R.string.share_host_help)).append("\n\n");
         }
@@ -1224,6 +1265,8 @@ public final class MainActivity extends AppCompatActivity {
         wifiSummary = text(access, "", 14);
         action(access, R.string.mobile_operators, () -> editNetwork(NetworkSettings.Kind.MOBILE));
         mobileSummary = text(access, "", 14);
+        action(access, R.string.bluetooth_transport, () -> editNetwork(NetworkSettings.Kind.BLUETOOTH));
+        btSummary = text(access, "", 14);
         action(access, R.string.trusted_keys, this::editKeys);
         action(access, R.string.permissions, this::permissions);
     }
@@ -1504,8 +1547,9 @@ public final class MainActivity extends AppCompatActivity {
         pane.show();
     }
     private void editNetwork(NetworkSettings.Kind kind) {
-        Pane pane = new Pane(R.drawable.ic_network, Look.GREEN,
-            s(kind == NetworkSettings.Kind.WIFI ? R.string.wifi_networks : R.string.mobile_operators));
+        int title = kind == NetworkSettings.Kind.WIFI ? R.string.wifi_networks
+            : kind == NetworkSettings.Kind.MOBILE ? R.string.mobile_operators : R.string.bluetooth_transport;
+        Pane pane = new Pane(R.drawable.ic_network, Look.GREEN, s(title));
         NetworkPolicyView view = new NetworkPolicyView(this, kind, this::rulesChanged, () -> identify(kind));
         editor = view; view.showNetworks(networks);
         pane.body.addView(view, new LinearLayout.LayoutParams(-1, -2));
@@ -1595,9 +1639,11 @@ public final class MainActivity extends AppCompatActivity {
             value.append(entry.identity == null ? s(R.string.identity_unknown) : entry.identity)
                 .append(" · ").append(UiText.reason(this, entry.decision.reason)).append("\n");
             for (String address : entry.addresses) value.append(entry.interfaceName).append(": ").append(address)
-                .append(entry.decision.allowed ? ":19191" : "").append("\n");
+                .append(entry.decision.allowed ? ":" + BuildConfig.SSH_PORT : "").append("\n");
         }
-        return value.length() == 0 ? s(R.string.no_network) : value.toString().trim();
+        if (value.length() == 0) return s(kind == NetworkSettings.Kind.BLUETOOTH
+            ? R.string.no_bluetooth_pan : R.string.no_network);
+        return value.toString().trim();
     }
     private String summary(NetworkSettings.Kind kind) {
         NetworkPolicy policy = NetworkSettings.read(this, kind);
@@ -1649,6 +1695,7 @@ public final class MainActivity extends AppCompatActivity {
         if (status != null) status.setText(UiText.status(this, state));
         if (wifiSummary != null) wifiSummary.setText(summary(NetworkSettings.Kind.WIFI));
         if (mobileSummary != null) mobileSummary.setText(summary(NetworkSettings.Kind.MOBILE));
+        if (btSummary != null) btSummary.setText(summary(NetworkSettings.Kind.BLUETOOTH));
         if (rootStatus != null && !rootRequest) {
             String error = name.krot.adbsshtunnel.Settings.prefs(this).getString("root_controller_error", "");
             rootStatus.setText(!error.isEmpty() ? UiText.rootError(this, error) : s(RootSettings.configured(this)

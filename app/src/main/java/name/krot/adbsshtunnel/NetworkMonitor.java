@@ -292,11 +292,12 @@ public final class NetworkMonitor implements AutoCloseable {
         }
     }
 
-    private static boolean sameEntries(List<Entry> left, List<Entry> right) {
+    static boolean sameEntries(List<Entry> left, List<Entry> right) {
         if (left.size() != right.size()) return false;
         for (int i = 0; i < left.size(); i++) {
             Entry a = left.get(i), b = right.get(i);
             if (!a.identity.equals(b.identity) || a.addresses.size() != b.addresses.size()) return false;
+            if (a.decision.allowed != b.decision.allowed || a.decision.reason != b.decision.reason) return false;
             for (int j = 0; j < a.addresses.size(); j++)
                 if (!a.addresses.get(j).equals(b.addresses.get(j))) return false;
         }

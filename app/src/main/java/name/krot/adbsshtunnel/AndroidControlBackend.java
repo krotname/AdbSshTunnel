@@ -24,7 +24,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    AndroidControlBackend(Context context) { this.context = context.getApplicationContext(); }
+    public AndroidControlBackend(Context context) { this.context = context.getApplicationContext(); }
 
     private static Map<String,Object> map() { return new LinkedHashMap<>(); }
 

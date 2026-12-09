@@ -131,7 +131,7 @@ python3 tools/adbsshctl.py --host PHONE --key YOUR_KEY --token TOKEN usb off
 ```
 
 Covered: status, tunnel stop, network rules (Wi-Fi, mobile, Bluetooth), trusted keys,
-USB debugging read/toggle, Bluetooth state/enable/disable/pairing settings, ADB mode,
+USB debugging read/toggle (Android 16+ masks the setting for apps, so the state is reported as unreadable and toggles are refused unless root mode is active), Bluetooth state/enable/disable/pairing settings, ADB mode,
 diagnostics, connection parameters and language. The API lives inside the tunnel
 service: while the tunnel is stopped it is unreachable, so starting the tunnel stays
 an app or tile action. System dialogs (pairing, root controller setup, enabling a

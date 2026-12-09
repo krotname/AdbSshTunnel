@@ -130,7 +130,8 @@
         "properties": {
           "state": {
             "type": "integer",
-            "nullable": true
+            "nullable": true,
+            "description": "0 or 1, or null when Android masks the value."
           },
           "backend": {
             "type": "string"
@@ -140,6 +141,10 @@
           },
           "checking": {
             "type": "boolean"
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when Android masks the setting and state is unknown."
           }
         }
       },
@@ -500,7 +505,7 @@
     },
     "/v1/usb": {
       "get": {
-        "summary": "USB debugging state",
+        "summary": "USB debugging state; readable=false when Android masks it",
         "responses": {
           "200": {
             "description": "Envelope with USB data"
@@ -532,9 +537,10 @@
             "description": "Switched"
           },
           "409": {
-            "description": "No backend"
+            "description": "No backend, or the state is masked/unverifiable"
           }
-        }
+        },
+        "description": "Refused with 409 when the state cannot be read back; use root mode or system settings."
       }
     },
     "/v1/bluetooth": {

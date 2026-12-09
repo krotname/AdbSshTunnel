@@ -1,7 +1,0 @@
-interface:
-  display_name: "Shriftik Font Publishing"
-  short_description: "Publish and repair fonts on Shriftik"
-  default_prompt: "Use $shriftik-mcp-publish to publish, update, or repair a font on shriftik.ru."
-
-policy:
-  allow_implicit_invocation: false

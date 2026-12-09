@@ -13,3 +13,6 @@ vendor/
 state/
 node_modules/
 __pycache__/
+.agents/
+.claude/
+.opencode/

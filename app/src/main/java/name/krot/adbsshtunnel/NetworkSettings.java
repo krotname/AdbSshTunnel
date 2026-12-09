@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class NetworkSettings {
-    public enum Kind { WIFI, MOBILE }
+    public enum Kind { WIFI, MOBILE, BLUETOOTH }
     private NetworkSettings() { }
     public static NetworkPolicy read(Context context, Kind kind) {
         String prefix = "network_" + kind.name() + "_";
@@ -32,6 +32,8 @@ public final class NetworkSettings {
             throw new IOException("Enter the exact network identity");
         if (kind == Kind.MOBILE && !id.matches("[0-9]{5,6}"))
             throw new IOException("Operator PLMN: 5 or 6 digits (MCC + MNC)");
+        if (kind == Kind.BLUETOOTH && !id.matches("(bnep[0-9]{1,2}|bt-pan[0-9]{0,2})"))
+            throw new IOException("Bluetooth PAN interface: bnep0 or bt-pan[0-9]");
     }
     public static String reason(NetworkPolicy.Reason reason) {
         switch (reason) {

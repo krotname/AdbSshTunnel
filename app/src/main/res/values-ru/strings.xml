@@ -47,7 +47,7 @@
     <string name="share_tunnel_on">Туннель включён. Доступность зависит от текущей сети и состояния ADB.</string>
     <string name="share_tunnel_off">Туннель выключен. Перед подключением включите его на телефоне.</string>
     <string name="share_no_address">Нет адреса разрешённой сети. Разрешите сеть на телефоне и отправьте конфигурацию снова.</string>
-    <string name="share_endpoint">Телефон: %1$s · порт SSH: 19191</string>
+    <string name="share_endpoint">Телефон: %1$s · порт SSH: %2$d</string>
     <string name="share_client_help">На компьютере замените YOUR_KEY путём к своему закрытому ключу SSH, а USER — своим именем пользователя SSH. Открытый ключ уже должен быть разрешён на телефоне. Сначала запустите команду SSH и оставьте её работать, затем выполните adb connect в другом терминале. Цель проброса ADB всегда 127.0.0.1:5555. Для локальных адресов телефона нужна та же сеть или маршрутизация; NAT оператора может препятствовать доступу.</string>
     <string name="share_host_help">Перед доверием проверьте отпечаток сервера через доверенный канал. Закрепите открытый ключ в known_hosts компьютера: [АДРЕС_ТЕЛЕФОНА]:19191 и открытый ключ выше через пробел. Конфигурация не содержит закрытых ключей и паролей. Адреса сети могут измениться.</string>
     <string name="legacy_adb_mode">ADB после включения через USB (Android 10)</string>
@@ -79,7 +79,6 @@
     <string name="ssh_tunnel">SSH-туннель</string>
     <string name="connect">Как подключиться</string>
     <string name="connect_help">Сначала выполните сопряжение ADB. Перед доступом из интернета проверьте SSH-ключ сервера по USB. После смены сети или порта отладки переподключите SSH и ADB. Адрес назначения клиента остаётся 127.0.0.1:5555.</string>
-    <string name="connect_command">ssh -N -L 15555:127.0.0.1:5555 -p 19191 -i YOUR_KEY USER@PHONE\nadb connect 127.0.0.1:15555</string>
     <string name="connection_details">Подключение</string>
     <string name="address_check">Проверить внешний IPv4</string>
     <string name="address_help">Будет отправлен HTTPS-запрос к api.ipify.org. Публичный адрес не доказывает входящую доступность: CGNAT, оператор или межсетевой экран могут её блокировать. При VPN может отображаться адрес его выхода.</string>
@@ -169,12 +168,12 @@
     <string name="waiting_wireless">Ожидание беспроводной отладки</string>
     <string name="checking_root">Проверка защиты root ADB</string>
     <string name="open_wifi">Откройте приложение для определения Wi-Fi</string>
-    <string name="no_internet_network">Нет доступной сети Wi-Fi или мобильного интернета</string>
+    <string name="no_internet_network">Нет доступной сети Wi-Fi, мобильной или Bluetooth</string>
     <string name="ssh_closed">SSH закрыт: нет разрешённой сети. Проверьте списки и разрешения Android</string>
     <string name="waiting_adb">Ожидание локального ADB: настройте выбранный режим</string>
     <string name="checking_adb">Проверка локального ADB %1$s</string>
     <string name="adb_unavailable">Локальный ADB недоступен; сначала настройте отладку</string>
-    <string name="ssh_ready">SSH :19191 → ADB :%1$s · адрес клиента 127.0.0.1:5555</string>
+    <string name="ssh_ready">SSH :%1$d → ADB :%2$s · адрес клиента 127.0.0.1:5555</string>
     <string name="status_details">Состояние туннеля</string>
     <string name="about">Только аутентификация по открытому ключу. SSH перенаправляет соединения только к локальному ADB.</string>
     <string name="discovery_unavailable">Поиск ADB недоступен</string>
@@ -260,7 +259,7 @@
     <string name="problem_root_what">Приложение не получило ответ от root, чтобы настроить защиту ADB.</string>
     <string name="problem_root_todo">1. Откройте «Режим ADB» и нажмите «Установить / обновить управление ADB».\n2. Разрешите root, когда телефон спросит.\n3. Нажмите «Попробовать снова».</string>
     <string name="problem_ssh_title">SSH не запустился</string>
-    <string name="problem_ssh_what">SSH-сервер остановился или не смог открыть порт 19191.</string>
+    <string name="problem_ssh_what">SSH-сервер остановился или не смог открыть свой порт.</string>
     <string name="problem_ssh_todo">1. Нажмите «Попробовать снова».\n2. Если повторится, перезагрузите телефон: порт может быть занят.</string>
     <string name="problem_unknown_title">Что-то пошло не так</string>
     <string name="problem_unknown_what">Туннель остановился с неожиданным сообщением.</string>
@@ -287,4 +286,14 @@
     <string name="hidden_mobile">Оператор не определён</string>
     <string name="identify_in_settings">Android больше не показывает запрос. Здесь откройте «Разрешения» → «Местоположение» → «Разрешить только во время использования» и включите «Точное местоположение».</string>
     <string name="identify_location_hint">Включите геолокацию, чтобы Android показал имя Wi-Fi</string>
+    <string name="bluetooth_transport">Bluetooth-транспорт</string>
+    <string name="bluetooth_help">Имя Bluetooth PAN интерфейса: bnep0 или bt-pan. Доступ закрыт, пока интерфейс не разрешён; SSH-листенер открывается только на разрешённых адресах PAN.</string>
+    <string name="pan_interface">Интерфейс: bnep0 или bt-pan</string>
+    <string name="bluetooth_pan">Bluetooth PAN</string>
+    <string name="bluetooth_pan_named">Bluetooth PAN (%1$s)</string>
+    <string name="api_title">Control API</string>
+    <string name="api_help">Loopback JSON API на 127.0.0.1:%1$d, доступен через SSH-проброс 127.0.0.1:19192 на SSH-порту %2$d. Передавайте Authorization: Bearer с токеном ниже; CLI — tools/adbsshctl.py.</string>
+    <string name="api_token_help">Токен даёт полное управление приложением, пока включён туннель; храните его в секрете.</string>
+    <string name="connect_command_ssh">ssh -N -L 15555:127.0.0.1:5555 -p %1$d -i YOUR_KEY USER@PHONE</string>
+    <string name="pan_invalid">Недопустимый Bluetooth PAN интерфейс: bnep0 или bt-pan[0-9]</string>
 </resources>

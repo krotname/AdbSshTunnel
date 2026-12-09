@@ -72,7 +72,9 @@ if '#include "../../tunnel-target.h"' not in text:
     text = '#include "../../tunnel-target.h"\n' + text.replace(
         host_needle, "    unsigned int tunnel_host_len = len;\n" + host_needle, 1,
     ).replace(needle,
-        '    destport = adb_tunnel_target(desthost, tunnel_host_len, destport, getenv("ADB_TUNNEL_PORT"));\n'
+        '    unsigned int tunnel_requested = destport;\n'
+        '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));\n'
+        '    if (!destport) destport = control_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("CONTROL_TUNNEL_PORT"));\n'
         '    if (!destport) goto out;\n' + needle, 1)
     forward.write_text(text)
 server = dropbear / "src/svr-main.c"

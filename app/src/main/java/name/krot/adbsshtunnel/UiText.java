@@ -40,6 +40,8 @@ public final class UiText {
     public static String networkName(Context context, NetworkMonitor.Entry entry) {
         if (entry.kind == NetworkSettings.Kind.WIFI)
             return NetworkAccess.known(entry.identity) ? entry.identity : context.getString(R.string.access_wifi);
+        if (entry.kind == NetworkSettings.Kind.BLUETOOTH)
+            return context.getString(R.string.bluetooth_pan_named, entry.identity);
         String label = entry.label.startsWith("Mobile · ") ? entry.label.substring("Mobile · ".length()) : "";
         if (label.isEmpty()) return NetworkAccess.known(entry.identity) ? entry.identity : context.getString(R.string.access_mobile);
         return NetworkAccess.known(entry.identity) ? label + " (" + entry.identity + ")" : label;
@@ -51,7 +53,7 @@ public final class UiText {
         if (state == null || state.equals("Starting") || state.equals("Stopped")
             || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB "))
             return Tone.WORKING;
-        if (state.startsWith("SSH :19191 → ADB :")) return Tone.READY;
+        if (state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Tone.READY;
         return Tone.ATTENTION;
     }
     public static int mode(NetworkPolicy.Mode mode) {
@@ -83,7 +85,7 @@ public final class UiText {
             case "Waiting for Wireless Debugging": id = R.string.waiting_wireless; break;
             case "Checking root ADB protection": id = R.string.checking_root; break;
             case "Open the app to identify Wi-Fi": id = R.string.open_wifi; break;
-            case "No available Wi-Fi or mobile Internet network": id = R.string.no_internet_network; break;
+            case "No available Wi-Fi, mobile or Bluetooth network": id = R.string.no_internet_network; break;
             case "SSH closed: no allowed network. Check lists and Android permissions": id = R.string.ssh_closed; break;
             case "Waiting for local ADB: configure the selected mode": id = R.string.waiting_adb; break;
             case "Local ADB unavailable; configure debugging first": id = R.string.adb_unavailable; break;
@@ -96,6 +98,7 @@ public final class UiText {
             case "Invalid Base64 public key": id = R.string.key_base64; break;
             case "Enter the exact network identity": id = R.string.network_exact; break;
             case "Operator PLMN: 5 or 6 digits (MCC + MNC)": id = R.string.plmn_invalid; break;
+            case "Bluetooth PAN interface: bnep0 or bt-pan[0-9]": id = R.string.pan_invalid; break;
             case "Key input too large": id = R.string.key_too_large; break;
             case "RSA key must be at least 2048 bits": id = R.string.key_rsa_short; break;
             case "Invalid WireGuard interface": id = R.string.wireguard_invalid; break;
@@ -110,10 +113,10 @@ public final class UiText {
         if (state.startsWith(prefix)) return context.getString(R.string.checking_adb, state.substring(prefix.length()));
         prefix = "ADB discovery unavailable: ";
         if (state.startsWith(prefix)) return context.getString(R.string.discovery_error, state.substring(prefix.length()));
-        prefix = "SSH :19191 → ADB :";
+        prefix = "SSH :" + BuildConfig.SSH_PORT + " → ADB :";
         int end = state.indexOf(" · client target 127.0.0.1:5555");
         if (state.startsWith(prefix) && end > prefix.length())
-            return context.getString(R.string.ssh_ready, state.substring(prefix.length(), end));
+            return context.getString(R.string.ssh_ready, BuildConfig.SSH_PORT, state.substring(prefix.length(), end));
         return state;
     }
     /** Key parser messages that mean the pasted text is not a usable public key. */
@@ -169,11 +172,11 @@ public final class UiText {
     public static Problem problem(String state) {
         if (state == null || state.equals("Starting") || state.equals("Stopped")
             || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB ")
-            || state.startsWith("SSH :19191 → ADB :")) return Problem.NONE;
+            || state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Problem.NONE;
         if (isSuMissing(state)) return Problem.ROOT_MISSING;
         switch (state) {
             case "Open the app to identify Wi-Fi": return Problem.WIFI_IDENTITY;
-            case "No available Wi-Fi or mobile Internet network": return Problem.NO_NETWORK;
+            case "No available Wi-Fi, mobile or Bluetooth network": return Problem.NO_NETWORK;
             case "SSH closed: no allowed network. Check lists and Android permissions": return Problem.NETWORK_BLOCKED;
             case "Waiting for Wireless Debugging":
             case "Wireless Debugging stopped; enable it in Developer options": return Problem.WIRELESS;

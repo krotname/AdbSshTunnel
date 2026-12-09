@@ -5,6 +5,7 @@ import android.util.AtomicFile;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.SecureRandom;
 import java.util.List;
 
 public final class Settings {
@@ -13,6 +14,14 @@ public final class Settings {
     public static boolean enabled(Context c) { return prefs(c).getBoolean("enabled", false); }
     public static String keys(Context c) { return prefs(c).getString("keys", ""); }
     public static int port(Context c) { return prefs(c).getInt("adb_port", 0); }
+    /** The control API bearer token; created on first use and never shown outside the app. */
+    public static synchronized String apiToken(Context c) {
+        String token = prefs(c).getString("api_token", "");
+        if (!token.isEmpty()) return token;
+        token = ApiToken.create(new SecureRandom());
+        prefs(c).edit().putString("api_token", token).commit();
+        return token;
+    }
     public static void setEnabled(Context c, boolean enabled) {
         if (!prefs(c).edit().putBoolean("enabled", enabled).commit()) throw new IllegalStateException("Cannot save SSH state");
     }

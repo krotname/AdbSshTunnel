@@ -11,6 +11,9 @@ import android.telephony.*;
 import androidx.core.content.ContextCompat;
 import java.net.*;
 import java.util.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Uses physical Internet networks, including those underneath a VPN, never IMS. */
 public final class NetworkMonitor implements AutoCloseable {
@@ -51,6 +54,8 @@ public final class NetworkMonitor implements AutoCloseable {
         PhoneWatch(TelephonyManager manager, PhoneStateListener listener) { this.manager = manager; this.listener = listener; }
     }
     private ConnectivityManager.NetworkCallback callback;
+    private ScheduledExecutorService bluetoothScanner;
+    private volatile List<Entry> bluetoothEntries = Collections.emptyList();
     private final BroadcastReceiver location = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { refresh(); }
     };
@@ -90,6 +95,7 @@ public final class NetworkMonitor implements AutoCloseable {
                 new IntentFilter(LocationManager.MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED);
             receiverRegistered = true;
             registerNetworks();
+            startBluetoothScan();
             subscriptions = context.getSystemService(SubscriptionManager.class);
             if (subscriptions != null && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
                 if (Build.VERSION.SDK_INT >= 30)
@@ -204,11 +210,15 @@ public final class NetworkMonitor implements AutoCloseable {
             entries.add(new Entry(kind, id, label, links.getInterfaceName(), item.getKey().getNetworkHandle(),
                 addresses, NetworkSettings.read(context, kind).decide(id)));
         }
-        entries.sort(Comparator.comparingLong(entry -> entry.handle));
+        entries.addAll(bluetoothEntries);
+        entries.sort(Comparator.comparingLong((Entry entry) -> entry.handle)
+            .thenComparing(entry -> entry.kind.name())
+            .thenComparing(entry -> entry.identity == null ? "" : entry.identity));
         listener.onNetworks(Collections.unmodifiableList(entries));
     }
     @Override public void close() {
         closed = true;
+        synchronized (this) { if (bluetoothScanner != null) { bluetoothScanner.shutdownNow(); bluetoothScanner = null; } }
         if (registered) { manager.unregisterNetworkCallback(callback); registered = false; }
         if (receiverRegistered) { context.unregisterReceiver(location); receiverRegistered = false; }
         if (subscriptionsRegistered) { subscriptions.removeOnSubscriptionsChangedListener(subscriptionChanges); subscriptionsRegistered = false; }
@@ -222,5 +232,74 @@ public final class NetworkMonitor implements AutoCloseable {
             catch (RuntimeException ignored) { }
         }
         phones.clear();
+    }
+
+    /** Bluetooth PAN interfaces appear and vanish without a ConnectivityManager callback. */
+    private synchronized void startBluetoothScan() {
+        if (closed || bluetoothScanner != null) return;
+        ScheduledExecutorService scanner = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "bluetooth-pan");
+            thread.setDaemon(true);
+            return thread;
+        });
+        bluetoothScanner = scanner;
+        scanner.scheduleWithFixedDelay(() -> {
+            if (!closed) scanBluetooth();
+        }, 0, 2, TimeUnit.SECONDS);
+    }
+
+    /** Re-reads saved policies and reports again without waiting for a system event. */
+    public void refreshPolicies() {
+        if (closed) return;
+        main.post(() -> { emit(); scanBluetooth(); });
+    }
+
+    private void scanBluetooth() {
+        List<BluetoothTransport.RawIface> raw = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface networkInterface = interfaces.nextElement();
+                if (networkInterface == null) continue;
+                String name = networkInterface.getName();
+                if (!BluetoothTransport.isPanInterface(name)) continue;
+                boolean up;
+                try { up = networkInterface.isUp(); } catch (SocketException error) { up = false; }
+                List<String> addresses = new ArrayList<>();
+                try {
+                    for (InterfaceAddress link : networkInterface.getInterfaceAddresses()) {
+                        InetAddress address = link.getAddress();
+                        if (address instanceof Inet4Address && !address.isAnyLocalAddress()
+                            && !address.isLoopbackAddress() && !address.isMulticastAddress())
+                            addresses.add(address.getHostAddress());
+                    }
+                } catch (RuntimeException ignored) { }
+                raw.add(new BluetoothTransport.RawIface(name, up, addresses));
+            }
+        } catch (SocketException | RuntimeException error) {
+            raw.clear();
+        }
+        NetworkPolicy policy = NetworkSettings.read(context, NetworkSettings.Kind.BLUETOOTH);
+        List<Entry> updated = new ArrayList<>();
+        for (BluetoothTransport.Pan pan : BluetoothTransport.discover(raw)) {
+            updated.add(new Entry(NetworkSettings.Kind.BLUETOOTH, pan.name, "Bluetooth PAN", pan.name,
+                pan.name.hashCode() & 0xffffffffL, pan.addresses, policy.decide(pan.name)));
+        }
+        List<Entry> previous = bluetoothEntries;
+        if (!sameEntries(previous, updated)) {
+            bluetoothEntries = Collections.unmodifiableList(updated);
+            main.post(this::emit);
+        }
+    }
+
+    private static boolean sameEntries(List<Entry> left, List<Entry> right) {
+        if (left.size() != right.size()) return false;
+        for (int i = 0; i < left.size(); i++) {
+            Entry a = left.get(i), b = right.get(i);
+            if (!a.identity.equals(b.identity) || a.addresses.size() != b.addresses.size()) return false;
+            for (int j = 0; j < a.addresses.size(); j++)
+                if (!a.addresses.get(j).equals(b.addresses.get(j))) return false;
+        }
+        return true;
     }
 }

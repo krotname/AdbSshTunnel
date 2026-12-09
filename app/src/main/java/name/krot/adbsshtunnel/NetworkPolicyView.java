@@ -72,11 +72,14 @@ public final class NetworkPolicyView extends LinearLayout {
         TextView help = new TextView(context);
         help.setText(kind == NetworkSettings.Kind.WIFI
             ? context.getString(R.string.wifi_help)
-            : context.getString(R.string.mobile_help));
+            : kind == NetworkSettings.Kind.MOBILE
+                ? context.getString(R.string.mobile_help)
+                : context.getString(R.string.bluetooth_help));
         help.setTextSize(14); help.setTextColor(color(R.color.muted)); help.setLineSpacing(0, 1.15f);
         addView(help, spaced(8, 4));
         TextInputLayout input = new TextInputLayout(context);
-        input.setHint(context.getString(kind == NetworkSettings.Kind.WIFI ? R.string.ssid : R.string.plmn));
+        input.setHint(context.getString(kind == NetworkSettings.Kind.WIFI ? R.string.ssid
+            : kind == NetworkSettings.Kind.MOBILE ? R.string.plmn : R.string.pan_interface));
         input.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
         float radius = dp(14);
         input.setBoxCornerRadii(radius, radius, radius, radius);
@@ -128,7 +131,7 @@ public final class NetworkPolicyView extends LinearLayout {
                 .append("\n").append(entry.decision.allowed && entry.addresses.isEmpty() ? getContext().getString(R.string.no_ipv4) : UiText.reason(getContext(), entry.decision.reason));
             for (String address : entry.addresses) {
                 value.append("\n").append(entry.interfaceName).append(": ").append(address);
-                if (entry.decision.allowed) value.append(":19191");
+                if (entry.decision.allowed) value.append(":").append(BuildConfig.SSH_PORT);
             }
             value.append("\n");
         }

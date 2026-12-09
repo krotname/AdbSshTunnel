@@ -27,6 +27,8 @@ public final class SshdService extends Service {
     private int activePort;
     private int desiredPort, pendingPort;
     private NetworkMonitor networkMonitor;
+    private ControlServer controlServer;
+    private static volatile SshdService instance;
     public static volatile List<NetworkMonitor.Entry> networks = Collections.emptyList();
     private String networkSignature = "";
     private CountDownLatch serverStopped = new CountDownLatch(0);
@@ -73,10 +75,29 @@ public final class SshdService extends Service {
     }
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
+        startControlApi();
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("tunnel", "ADB SSH Tunnel", NotificationManager.IMPORTANCE_LOW));
         state = "Starting";
         startForeground(19191, notification(), Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
     }
+    private void startControlApi() {
+        if (controlServer != null) return;
+        try {
+            ControlServer server = new ControlServer();
+            server.start(name.krot.adbsshtunnel.BuildConfig.API_PORT, name.krot.adbsshtunnel.Settings.apiToken(this),
+                new AndroidControlBackend(this));
+            controlServer = server;
+        } catch (java.io.IOException error) {
+            android.util.Log.w("AdbSshTunnel", "Control API unavailable: " + error.getMessage());
+        }
+    }
+    /** Re-evaluates saved network rules without restarting the SSH server. */
+    public static void refreshNetworkPolicies() {
+        SshdService service = instance;
+        if (service != null && service.networkMonitor != null) service.networkMonitor.refreshPolicies();
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (!Settings.enabled(this)) { stopSelf(); return START_NOT_STICKY; }
         // Retry a pending guard check or failed ADB probe after the controller
@@ -174,7 +195,7 @@ public final class SshdService extends Service {
         if (!updated.equals(networkSignature)) { stopNative(); networkSignature = updated; }
         if (addresses.isEmpty()) {
             stopNative();
-            publish(networks.isEmpty() ? "No available Wi-Fi or mobile Internet network"
+            publish(networks.isEmpty() ? "No available Wi-Fi, mobile or Bluetooth network"
                 : "SSH closed: no allowed network. Check lists and Android permissions");
             return;
         }
@@ -205,12 +226,13 @@ public final class SshdService extends Service {
                     Settings.writePolicy(this, 5555);
                     File config = Settings.config(this);
                     List<String> arguments = new ArrayList<>(Arrays.asList("sshd", "-e", "-R", "-F", "-s", "-k", "-T", "3", "-c", "/system/bin/false"));
-                    arguments.add("-p"); arguments.add("127.0.0.1:19191");
-                    for (String address : addresses) { arguments.add("-p"); arguments.add(address + ":19191"); }
+                    arguments.add("-p"); arguments.add("127.0.0.1:" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT);
+                    for (String address : addresses) { arguments.add("-p"); arguments.add(address + ":" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT); }
                     List<String> command = new ArrayList<>(Arrays.asList(
                         new File(getApplicationInfo().nativeLibraryDir, "libtunnel-server.so").getPath(),
                         Integer.toString(android.os.Process.myPid()), getApplicationInfo().nativeLibraryDir,
-                        config.getPath(), getFilesDir().getPath(), Integer.toString(port)));
+                        config.getPath(), getFilesDir().getPath(), Integer.toString(port),
+                        Integer.toString(name.krot.adbsshtunnel.BuildConfig.API_PORT)));
                     command.addAll(arguments);
                     java.lang.Process startedProcess = new ProcessBuilder(command)
                         .redirectInput(new File("/dev/null")).redirectOutput(new File("/dev/null"))
@@ -231,7 +253,7 @@ public final class SshdService extends Service {
                         boolean ready = false;
                         for (int attempt = 0; attempt < 10 && token == generation; attempt++) {
                             try (Socket socket = new Socket()) {
-                                socket.connect(new InetSocketAddress("127.0.0.1", 19191), 300); socket.setSoTimeout(300);
+                                socket.connect(new InetSocketAddress("127.0.0.1", name.krot.adbsshtunnel.BuildConfig.SSH_PORT), 300); socket.setSoTimeout(300);
                                 String banner = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
                                 ready = banner != null && banner.startsWith("SSH-2.0-dropbear");
                                 if (ready) break;
@@ -244,7 +266,7 @@ public final class SshdService extends Service {
                             if (!listening) { failAndStop("SSH listener failed"); return; }
                             running = true;
                             pendingPort = 0;
-                            publish("SSH :19191 → ADB :" + port + " · client target 127.0.0.1:5555");
+                            publish("SSH :" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT + " → ADB :" + port + " · client target 127.0.0.1:5555");
                         });
                     });
                 } catch (IOException e) { failAndStop(e.getMessage()); }
@@ -266,6 +288,8 @@ public final class SshdService extends Service {
     }
     @Override public void onDestroy() {
         readsWifi = false;
+        if (controlServer != null) { controlServer.close(); controlServer = null; }
+        if (instance == this) instance = null;
         ++discoveryGeneration;
         if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
         cancelRootCheck();

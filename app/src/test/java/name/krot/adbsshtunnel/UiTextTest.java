@@ -4,6 +4,9 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class UiTextTest {
+    private static final String READY_STATE = "SSH :" + BuildConfig.SSH_PORT + " → ADB :5555 · client target 127.0.0.1:5555";
+    private static final String READY_ADB_STATE = "SSH :" + BuildConfig.SSH_PORT + " → ADB :37211 · client target 127.0.0.1:5555";
+    private static final String NO_NETWORK = "No available Wi-Fi, mobile or Bluetooth network";
     @Test public void identifiesMissingSuIncludingPreviouslySavedErrors() {
         assertTrue(UiText.isSuMissing("Cannot run program \"su\": error=2, No such file or directory"));
         assertTrue(UiText.isSuMissing("Cannot run program \"su\": error=2"));
@@ -18,9 +21,9 @@ public final class UiTextTest {
     }
 
     @Test public void mapsBackendStatesToMainScreenTone() {
-        assertEquals(UiText.Tone.OFF, UiText.tone(false, "SSH :19191 → ADB :5555 · client target 127.0.0.1:5555"));
+        assertEquals(UiText.Tone.OFF, UiText.tone(false, READY_STATE));
         assertEquals(UiText.Tone.OFF, UiText.tone(false, "Import between 1 and 32 public keys"));
-        assertEquals(UiText.Tone.READY, UiText.tone(true, "SSH :19191 → ADB :37211 · client target 127.0.0.1:5555"));
+        assertEquals(UiText.Tone.READY, UiText.tone(true, READY_ADB_STATE));
         assertEquals(UiText.Tone.WORKING, UiText.tone(true, "Starting"));
         assertEquals(UiText.Tone.WORKING, UiText.tone(true, "Stopped"));
         assertEquals(UiText.Tone.WORKING, UiText.tone(true, "Checking local ADB 127.0.0.1:5555"));
@@ -33,7 +36,7 @@ public final class UiTextTest {
         null, "Starting", "Stopped", "Checking root ADB protection", "Checking local ADB 127.0.0.1:5555",
         "SSH :19191 → ADB :37211 · client target 127.0.0.1:5555",
         "Waiting for Wireless Debugging", "Open the app to identify Wi-Fi",
-        "No available Wi-Fi or mobile Internet network",
+        NO_NETWORK,
         "SSH closed: no allowed network. Check lists and Android permissions",
         "Waiting for local ADB: configure the selected mode", "Local ADB unavailable; configure debugging first",
         "ADB discovery unavailable", "ADB discovery unavailable: timeout",

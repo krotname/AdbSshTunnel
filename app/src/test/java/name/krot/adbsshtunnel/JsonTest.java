@@ -56,7 +56,9 @@ public final class JsonTest {
                 "\"\\u00\"", "{\"a\":01}"}) {
             assertThrows("input: " + bad, IllegalArgumentException.class, () -> Json.parse(bad));
         }
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("{\"1\":2}"));
+        Map<?,?> numericKey = (Map<?,?>) Json.parse("{\"1\":2}");
+        assertEquals(2L, numericKey.get("1"));
+        assertThrows(IllegalArgumentException.class, () -> Json.parse("{1:2}"));
         assertThrows(IllegalArgumentException.class, () -> Json.parse(null));
     }
     @Test public void rejectsDeepNesting() {

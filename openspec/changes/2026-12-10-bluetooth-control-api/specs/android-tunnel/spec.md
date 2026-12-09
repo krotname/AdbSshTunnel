@@ -7,6 +7,11 @@
 - **THEN** the USB resource returns `readable: false` and `state: null`
 - **AND** a toggle request answers 409 instead of claiming an unverified change
 
+#### Scenario: Root mode needs the in-app controller
+- **WHEN** a client selects root ADB before the root controller was installed in the app
+- **THEN** the request is refused with 409 and `configured: false`
+- **AND** the running tunnel mode does not change
+
 ### Requirement: Ограниченное назначение
 Android SHALL принимать локальный TCP forwarding только к двум виртуальным адресам: `127.0.0.1:5555` для локального adbd и `127.0.0.1:19192` для control API приложения. Назначение 5555 SHALL перенаправляться на проверенный локальный endpoint adbd, назначение 19192 — на фактический loopback-порт control API. Порт SSH по умолчанию SHALL быть `19191`. Любой другой host/port, shell, exec, PTY, SFTP и reverse forwarding SHALL отклоняться.
 

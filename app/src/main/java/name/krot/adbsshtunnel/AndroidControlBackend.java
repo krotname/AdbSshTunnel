@@ -219,10 +219,14 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     @Override public Map<String,Object> adbMode() {
         Map<String,Object> result = map();
         result.put("root", rootMode());
+        result.put("configured", RootSettings.configured(context));
         return result;
     }
 
-    @Override public Map<String,Object> setAdbMode(boolean root) {
+    @Override public Map<String,Object> setAdbMode(boolean root) throws ControlApi.ApiException {
+        if (root && !RootSettings.configured(context))
+            throw new ControlApi.ApiException(409, "conflict",
+                "Root ADB controller is not installed; set it up in the app");
         Settings.prefs(context).edit().putBoolean("root_mode", root).commit();
         if (Settings.enabled(context)) main.post(() -> SshdService.select(context, true));
         return adbMode();

@@ -52,6 +52,18 @@ public final class RootHelper {
             context.startForegroundService(new Intent(context, SshdService.class).putExtra("root_guard_ready", true));
     }
     public static void verifyGuard() throws IOException, InterruptedException { run(CONTROLLER, Operation.CHECK, null); }
+    static String repairBluetoothPan(Context context, java.util.List<String> allowed) throws IOException, InterruptedException {
+        String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
+        StringBuilder command = new StringBuilder("CLASSPATH='").append(apk.replace("'", "'\\''"))
+            .append("' /system/bin/app_process /system/bin name.krot.adbsshtunnel.BluetoothPanRecoveryRoot");
+        for (String iface : allowed) {
+            if (!BluetoothTransport.isPanInterface(iface)) throw new IOException("Invalid PAN identity");
+            command.append(" '").append(iface).append("'");
+        }
+        Process process = new ProcessBuilder("su", "-c", command.toString()).redirectErrorStream(true).start();
+        process.getOutputStream().close();
+        return awaitResult(process);
+    }
     private static File extract(Context context) throws IOException {
         String abi = controllerAbi(Build.SUPPORTED_ABIS);
         File binary = File.createTempFile("root-controller-", ".bin", context.getCacheDir());

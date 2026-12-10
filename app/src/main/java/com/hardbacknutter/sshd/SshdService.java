@@ -27,6 +27,7 @@ public final class SshdService extends Service {
     private int activePort;
     private int desiredPort, pendingPort;
     private NetworkMonitor networkMonitor;
+    private BluetoothPanRecovery panRecovery;
     private ControlServer controlServer;
     private static volatile SshdService instance;
     public static volatile List<NetworkMonitor.Entry> networks = Collections.emptyList();
@@ -129,6 +130,7 @@ public final class SshdService extends Service {
             reconcile();
         });
         networkMonitor.start();
+        if (panRecovery == null) panRecovery = new BluetoothPanRecovery(this);
         startupFailed = false;
         try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
         boolean rootMode = Settings.prefs(this).getBoolean("root_mode", false);
@@ -287,6 +289,7 @@ public final class SshdService extends Service {
         // Other app-owned processes can be active root-helper requests.
     }
     @Override public void onDestroy() {
+        if (panRecovery != null) { panRecovery.close(); panRecovery = null; }
         readsWifi = false;
         if (controlServer != null) { controlServer.close(); controlServer = null; }
         if (instance == this) instance = null;
@@ -307,5 +310,6 @@ public final class SshdService extends Service {
             + " root_mode=" + Settings.prefs(this).getBoolean("root_mode", false));
         if (wirelessHold != null) wirelessHold.dump(writer);
         else writer.println("wireless_hold: inactive");
+        if (panRecovery != null) writer.println("bluetooth_pan_recovery=" + panRecovery.state());
     }
 }

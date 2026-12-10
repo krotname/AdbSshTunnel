@@ -261,6 +261,8 @@ class ConnectionRecoveryTest(unittest.IsolatedAsyncioTestCase):
             ('listening', 1),
             ('listening', 0),
         ], observed)
+        print('recovery states:', observed, 'ports: free',
+              'client exit codes:', [client.process.returncode for client in self.clients])
 
 
 if __name__ == '__main__':

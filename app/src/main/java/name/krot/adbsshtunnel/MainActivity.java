@@ -1212,6 +1212,11 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void cdpSheet() {
         LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title, false);
+        boolean compact = getResources().getConfiguration().screenHeightDp < 560;
+        if (compact) {
+            body.setPadding(dp(16), dp(8), dp(16), dp(12));
+            ((LinearLayout.LayoutParams) body.getChildAt(0).getLayoutParams()).bottomMargin = dp(8);
+        }
         MaterialButtonToggleGroup mode = new MaterialButtonToggleGroup(this);
         mode.setSingleSelection(true); mode.setSelectionRequired(true);
         mode.setContentDescription(s(R.string.cdp_transport));
@@ -1224,10 +1229,28 @@ public final class MainActivity extends AppCompatActivity {
         mode.addOnButtonCheckedListener((group, id, checked) -> {
             if (checked) cdpUsb = id == usb.getId();
         });
-        primary(body, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
-        action(body, R.string.cdp_commands, this::cdpCommands);
-        action(body, R.string.cdp_help, this::cdpHelp);
-        secondary(body, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
+        LinearLayout first = compact ? cdpActionRow(body) : body;
+        MaterialButton open = primary(first, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
+        MaterialButton commands = action(first, R.string.cdp_commands, this::cdpCommands);
+        LinearLayout second = compact ? cdpActionRow(body) : body;
+        MaterialButton help = action(second, R.string.cdp_help, this::cdpHelp);
+        MaterialButton share = secondary(second, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
+        if (compact) {
+            for (MaterialButton button : new MaterialButton[] {open, commands, help, share}) {
+                button.setMinHeight(dp(48));
+                button.setPadding(dp(12), dp(6), dp(12), dp(6));
+                button.setMaxLines(2);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+                params.setMargins(dp(4), dp(2), dp(4), dp(2));
+                button.setLayoutParams(params);
+            }
+        }
+    }
+    private LinearLayout cdpActionRow(LinearLayout body) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
     private void cdpCommands() {
         Pane pane = new Pane(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_commands));

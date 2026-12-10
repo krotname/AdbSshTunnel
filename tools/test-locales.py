@@ -34,6 +34,17 @@ class LocaleTest(unittest.TestCase):
                 self.assertIn(token, strings['cdp_security'])
             for token in ('PHONE_ADDRESS', 'USER', 'YOUR_KEY', 'known_hosts'):
                 self.assertIn(token, strings['cdp_wifi_help'])
+            for key in ('wireless_manual_help', 'wireless_help'):
+                self.assertIn('adb pair PHONE:PAIR_PORT', strings[key])
+            commands = {
+                'cdp_usb_help': ('adb devices -l',),
+                'share_client_help': ('adb connect',),
+                'android10_legacy_setup': ('adb -d tcpip 5555', 'adb usb'),
+                'wireless_hold_setup': ('adb shell pm grant name.krot.adbsshtunnel android.permission.WRITE_SECURE_SETTINGS',),
+            }
+            for key, tokens in commands.items():
+                for token in tokens:
+                    self.assertIn(token, strings[key])
 
     def test_linux_complete_problem_texts_and_spacing(self):
         sources = set()
@@ -50,6 +61,17 @@ class LocaleTest(unittest.TestCase):
                     self.assertEqual(placeholders(en), placeholders(translated[en]))
             self.assertTrue(translate('Keys: ', 'Ключей: ', lang).endswith(' '))
             self.assertEqual(translate('More', 'Дополнительно', 'system', lang.replace('-', '_')), translated['More'])
+
+    def test_linux_state_and_policy_meanings(self):
+        # Guard the opposite states and permissions against positional catalog shifts.
+        expected = {
+            'de': ('Der Tunnel ist ausgeschaltet', 'Der Tunnel ist eingeschaltet', 'erlaubt', 'blockiert'),
+            'es': ('El túnel está apagado.', 'El túnel está encendido.', 'permitido', 'bloqueado'),
+            'zh-Hans': ('隧道已关闭', '隧道已开启', '允许', '被阻止'),
+        }
+        for lang, values in expected.items():
+            translated = catalog(lang)
+            self.assertEqual(tuple(translated[key] for key in ('Tunnel is off', 'Tunnel is on', 'allowed', 'blocked')), values)
 
 
 if __name__ == '__main__':

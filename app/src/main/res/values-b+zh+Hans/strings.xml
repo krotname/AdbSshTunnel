@@ -136,8 +136,8 @@
     <string name="wireless_title">Wireless Debugging</string>
     <string name="wireless_short">无需 root：将此手机与受信任的计算机配对。</string>
     <string name="wireless_manual">在 Android Developer options 中手动启用 Wireless Debugging。如果 Android 将其关闭，请再次启用它。自动发现当前连接端口。</string>
-    <string name="wireless_manual_help">在 Wi-Fi 上启用 Wireless Debugging，然后使用配对代码对设备进行配对。在受信任的计算机上运行 adb 对 PHONE:PAIR_PORT。应用程序发现连接端口。如果 Android 在重新启动或网络更改后关闭调试，请在 Developer options 中再次启用它。仍然需要配对和 Android 网络确认。</string>
-    <string name="wireless_help">在 Wi-Fi 上启用 Wireless Debugging，然后使用配对代码对设备进行配对。在受信任的计算机上运行 adb 对 PHONE:PAIR_PORT。应用程序发现连接端口。 Keep-enabled 可以在 Android 关闭允许的 Wi-Fi 后恢复调试。</string>
+    <string name="wireless_manual_help">在 Wi-Fi 上启用 Wireless Debugging，然后使用配对代码对设备进行配对。在受信任的计算机上运行 adb pair PHONE:PAIR_PORT。应用程序发现连接端口。如果 Android 在重新启动或网络更改后关闭调试，请在 Developer options 中再次启用它。仍然需要配对和 Android 网络确认。</string>
+    <string name="wireless_help">在 Wi-Fi 上启用 Wireless Debugging，然后使用配对代码对设备进行配对。在受信任的计算机上运行 adb pair PHONE:PAIR_PORT。应用程序发现连接端口。 Keep-enabled 可以在 Android 关闭允许的 Wi-Fi 后恢复调试。</string>
     <string name="wireless_hold">保持 Wireless Debugging 启用</string>
     <string name="wireless_hold_setup_title">设置保持启用权限</string>
     <string name="wireless_hold_setup">在受信任的计算机上，运行一次：\n\nadb shell pm grant name.krot.adbsshtunnel android.permission.WRITE_SECURE_SETTINGS\n\n然后启用此开关和Wireless Debugging。当在非 root 模式下启用 SSH 时，应用程序仅在允许的 Wi-Fi 上恢复调试。在自行禁用调试之前请关闭此开关。仍然需要配对和 Android 网络确认。</string>

@@ -428,8 +428,8 @@ class Gateway:
                         password_auth=False, kbdint_auth=False, host_based_auth=False,
                         public_key_auth=True, allow_pty=False, x11_forwarding=False,
                         agent_forwarding=False, allow_scp=False, login_timeout=15,
-                         kex_algs=['mlkem768x25519-sha256'],
-                         compression_algs=['none'],
+                        kex_algs=['mlkem768x25519-sha256'],
+                        compression_algs=['none'],
                         config=None)
                     self.signature = signature
                     self.active = True

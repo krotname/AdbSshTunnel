@@ -427,6 +427,8 @@ class Gateway:
                     self.signature = signature
                     self.active = True
             state['state'] = reason
+            # Publish the count after any close above, never the pre-close value.
+            state['connections'] = len(self.connections)
             self.state = state
         except Exception as exc:
             await self.close()

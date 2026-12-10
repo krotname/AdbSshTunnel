@@ -137,3 +137,10 @@ python3 linux/build-deb.py --arch amd64 --output dist
 The tests use real SSH connections and a separate ADB-protocol fixture; the
 hardware acceptance additionally uses the actual local SDK server. GTK layout
 must be checked at 360 logical pixels in Phosh and in a desktop session.
+
+The recovery integration test (`tests/test_recovery.py`) starts a local SDK ADB
+wire fixture and the real gateway, connects a real OpenSSH `ssh -N -L` client,
+stops ADB at a controlled point, restarts it and verifies exactly one session
+after the retry. It then ends the session and checks that the SSH, ADB-fixture
+and local-forward ports are free and both client processes have exited. The
+test uses an ephemeral ADB port and no fixed waits for state changes.

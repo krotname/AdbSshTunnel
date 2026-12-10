@@ -7,12 +7,11 @@ import importlib.util
 import io
 import json
 import os
-import socket
-import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 OPENAPI = ROOT / "docs" / "api" / "openapi.json"
@@ -198,6 +197,42 @@ class MainTest(unittest.TestCase):
             code = cli.main(["--token", "tok", "status"])
         self.assertEqual(1, code)
         self.assertIn("--host", errors.getvalue())
+
+
+class RetryTest(unittest.TestCase):
+    def test_transport_failure_retries_and_closes_each_forward(self) -> None:
+        events = []
+        attempts = []
+
+        class Forward:
+            def __init__(self, *args: object) -> None:
+                events.append("forward")
+
+            def __enter__(self) -> int:
+                events.append("enter")
+                return 15000
+
+            def __exit__(self, *exc: object) -> None:
+                events.append("exit")
+
+        def request(_port, method, path, _token, _payload, _timeout):
+            attempts.append((method, path))
+            if len(attempts) == 1:
+                raise cli.TransportError("tunnel is restarting")
+            return {"ok": True, "api_version": "1", "data": {"state": "ready"}}
+
+        with patch.object(cli, "SshForward", Forward), \
+                patch.object(cli, "request", request), \
+                patch.object(cli.time, "sleep") as sleep, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            code = cli.main(["--host", "phone", "--token", "tok",
+                             "--retry-delay", "0", "status"])
+
+        self.assertEqual(0, code)
+        self.assertEqual([("GET", "/v1/status")] * 2, attempts)
+        self.assertEqual(["forward", "enter", "exit", "forward", "enter", "exit"], events)
+        sleep.assert_called_once_with(0.0)
+        self.assertIn("ready", output.getvalue())
 
 
 if __name__ == "__main__":

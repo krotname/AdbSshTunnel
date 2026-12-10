@@ -143,4 +143,5 @@ wire fixture and the real gateway, connects a real OpenSSH `ssh -N -L` client,
 stops ADB at a controlled point, restarts it and verifies exactly one session
 after the retry. It then ends the session and checks that the SSH, ADB-fixture
 and local-forward ports are free and both client processes have exited. The
-test uses an ephemeral ADB port and no fixed waits for state changes.
+test uses an ephemeral ADB port and no fixed waits for state changes. It needs
+the OpenSSH client (`ssh`) and is skipped on hosts without it.

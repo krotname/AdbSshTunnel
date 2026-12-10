@@ -14,9 +14,10 @@ public final class BluetoothPanRecovery implements AutoCloseable {
     private Set<String> previous = Collections.emptySet();
     private volatile boolean closed;
     private volatile String state = "waiting";
+    private final ScheduledFuture<?> task;
     public BluetoothPanRecovery(Context context) {
         this.context = context.getApplicationContext();
-        worker.scheduleWithFixedDelay(this::tick, 0, 3, TimeUnit.SECONDS);
+        task = worker.scheduleWithFixedDelay(this::tick, 0, 3, TimeUnit.SECONDS);
     }
     private void tick() {
         try {
@@ -47,5 +48,10 @@ public final class BluetoothPanRecovery implements AutoCloseable {
         }
     }
     public String state() { return state; }
-    @Override public void close() { closed = true; worker.shutdownNow(); }
+    @Override public void close() {
+        closed = true;
+        // Do not kill a bounded stop/start request between its two API calls.
+        task.cancel(false);
+        worker.shutdown();
+    }
 }

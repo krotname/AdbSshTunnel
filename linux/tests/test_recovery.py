@@ -53,7 +53,10 @@ class FakeAdbServer:
             pass
         finally:
             writer.close()
-            await writer.wait_closed()
+            try:
+                await writer.wait_closed()
+            except ConnectionError:
+                pass
 
 
 class SshForward:
@@ -172,9 +175,9 @@ class ConnectionRecoveryTest(unittest.IsolatedAsyncioTestCase):
 
     async def connect_client(self):
         client = SshForward(self.ssh_port, self.adb_port, self.key_path, self.known_hosts)
-        await client.start()
         self.clients.append(client)
         self.addAsyncCleanup(client.stop)
+        await client.start()
         return client
 
     async def adb_version(self, local_port):

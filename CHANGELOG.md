@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.0
+
+- Root mode identifies the connected Wi-Fi without Android location permissions or enabled system location. Non-root mode keeps the Android permission flow.
+- Trusted-network rules still apply to the exact active physical network. Missing, expired or mismatched root identities deny access.
+- Routine Wi-Fi broadcasts and changes to DNS or routes preserve established connections; explicit revocation still closes them.
+
 ## 2.10.0
 
 - Bluetooth PAN is a network transport: the app detects the kernel PAN interface, lists it in the Connections card, applies an independent allowlist/denylist and opens the SSH listener on allowed PAN IPv4 addresses.

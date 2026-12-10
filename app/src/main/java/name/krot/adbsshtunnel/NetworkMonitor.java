@@ -62,8 +62,22 @@ public final class NetworkMonitor implements AutoCloseable {
     private boolean rootWifiReading, rootRegistration;
     private volatile List<Entry> bluetoothEntries = Collections.emptyList();
     private final BroadcastReceiver location = new BroadcastReceiver() {
+        @SuppressWarnings("deprecation")
         @Override public void onReceive(Context c, Intent i) {
-            if (!usesRootWifi(context) || !LocationManager.MODE_CHANGED_ACTION.equals(i.getAction())) refresh();
+            if (LocationManager.MODE_CHANGED_ACTION.equals(i.getAction())) {
+                if (!usesRootWifi(context)) refresh();
+                return;
+            }
+            if (!usesRootWifi(context)) return;
+            // Discard an in-flight read, but keep a live binding during routine Wi-Fi events.
+            ++rootWifiGeneration;
+            NetworkInfo info = i.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
+            if ((WifiManager.WIFI_STATE_CHANGED_ACTION.equals(i.getAction())
+                    && i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN) != WifiManager.WIFI_STATE_ENABLED)
+                    || (info != null && !info.isConnected())) {
+                rootWifi = null; emit();
+            }
+            requestRootWifi(true);
         }
     };
     public static boolean usesRootWifi(Context context) { return Settings.prefs(context).getBoolean("root_mode", false); }
@@ -87,7 +101,9 @@ public final class NetworkMonitor implements AutoCloseable {
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
                 if (!current()) return;
                 Observed previous = observed.get(network);
-                if (previous == null || !Objects.equals(previous.links, links)) invalidateRootWifi();
+                if ((previous == null || previous.capabilities == null
+                        || previous.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+                        && (previous == null || !sameWifiBinding(previous.links, links))) invalidateRootWifi();
                 observed.computeIfAbsent(network, n -> new Observed()).links = links; emit();
                 requestRootWifi();
             }
@@ -259,6 +275,15 @@ public final class NetworkMonitor implements AutoCloseable {
     }
 
     private void invalidateRootWifi() { ++rootWifiGeneration; rootWifi = null; }
+    private static boolean sameWifiBinding(LinkProperties before, LinkProperties after) {
+        if (before == null || after == null || !Objects.equals(before.getInterfaceName(), after.getInterfaceName())) return false;
+        Set<String> left = new HashSet<>(), right = new HashSet<>();
+        for (LinkAddress address : before.getLinkAddresses())
+            if (address.getAddress() instanceof Inet4Address) left.add(address.getAddress().getHostAddress());
+        for (LinkAddress address : after.getLinkAddresses())
+            if (address.getAddress() instanceof Inet4Address) right.add(address.getAddress().getHostAddress());
+        return left.equals(right);
+    }
     private void startRootWifiScan() {
         if (rootWifiScanner != null) return;
         rootWifiScanner = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -267,12 +292,15 @@ public final class NetworkMonitor implements AutoCloseable {
         rootWifiScanner.scheduleWithFixedDelay(() -> main.post(this::requestRootWifi), 0, 3, TimeUnit.SECONDS);
     }
     private void requestRootWifi() {
+        requestRootWifi(false);
+    }
+    private void requestRootWifi(boolean force) {
         if (closed || rootWifiReading || rootWifiScanner == null) return;
         if (!usesRootWifi(context)) {
             if (rootWifi != null) { invalidateRootWifi(); emit(); }
             return;
         }
-        if (rootWifi != null && SystemClock.elapsedRealtime() - rootWifi.readAt < 2500) return;
+        if (!force && rootWifi != null && SystemClock.elapsedRealtime() - rootWifi.readAt < 2500) return;
         boolean wifiPresent = false;
         for (Observed entry : observed.values())
             if (entry.capabilities != null && entry.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifiPresent = true;
@@ -288,7 +316,7 @@ public final class NetworkMonitor implements AutoCloseable {
             main.post(() -> {
                 rootWifiReading = false;
                 if (closed) return;
-                if (generation != rootWifiGeneration) { requestRootWifi(); return; }
+                if (generation != rootWifiGeneration) { requestRootWifi(true); return; }
                 rootWifi = usesRootWifi(context) ? reply : null;
                 emit();
                 if (rootWifi != null) {

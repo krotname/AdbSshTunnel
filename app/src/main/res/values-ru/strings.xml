@@ -284,6 +284,7 @@
     <string name="hidden_wifi_permission">Имя скрыто: нужна точная геолокация</string>
     <string name="hidden_wifi_location">Имя скрыто: геолокация выключена</string>
     <string name="hidden_wifi">Имя сети недоступно</string>
+    <string name="hidden_wifi_root">Имя скрыто: проверьте root и подключение Wi-Fi</string>
     <string name="hidden_mobile_permission">Оператор скрыт: нужен доступ к телефону</string>
     <string name="hidden_mobile">Оператор не определён</string>
     <string name="identify_in_settings">Android больше не показывает запрос. Здесь откройте «Разрешения» → «Местоположение» → «Разрешить только во время использования» и включите «Точное местоположение».</string>

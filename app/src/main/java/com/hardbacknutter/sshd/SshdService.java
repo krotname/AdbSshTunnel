@@ -116,8 +116,10 @@ public final class SshdService extends Service {
         if (discovery != null) { discovery.close(); discovery = null; }
         if (networkMonitor != null) networkMonitor.close();
         desiredPort = 0; networks = Collections.emptyList(); networkSignature = "";
-        readsWifi = false;
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        readsWifi = NetworkMonitor.usesRootWifi(this);
+        if (readsWifi) startForeground(19191, notification(),
+            Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
+        if (!readsWifi && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             && ((intent != null && intent.getBooleanExtra("from_activity", false))
                 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)) {
             try { startForeground(19191, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION

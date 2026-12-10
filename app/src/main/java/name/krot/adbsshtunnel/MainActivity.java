@@ -1020,14 +1020,15 @@ public final class MainActivity extends AppCompatActivity {
         if (kind == NetworkSettings.Kind.BLUETOOTH) { editNetwork(kind); return; }
         List<String> missing = new ArrayList<>();
         // Android 12+ ignores a request for precise location unless approximate location is asked with it.
-        if (kind != NetworkSettings.Kind.MOBILE && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (kind != NetworkSettings.Kind.MOBILE && !NetworkMonitor.usesRootWifi(this)
+            && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
             missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
             missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         }
         if (kind != NetworkSettings.Kind.WIFI && !UiText.granted(this, Manifest.permission.READ_PHONE_STATE))
             missing.add(Manifest.permission.READ_PHONE_STATE);
         if (missing.isEmpty()) {
-            if (kind != NetworkSettings.Kind.MOBILE && !UiText.locationOn(this))
+            if (kind != NetworkSettings.Kind.MOBILE && !NetworkMonitor.usesRootWifi(this) && !UiText.locationOn(this))
                 openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
             else { watchNetworks(); refresh(); }
             return;
@@ -1038,7 +1039,7 @@ public final class MainActivity extends AppCompatActivity {
     /** Permissions and system location that decide whether the current networks can be named. */
     private String identityAccess() {
         return UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) + "|" + UiText.locationOn(this)
-            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE);
+            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE) + "|" + NetworkMonitor.usesRootWifi(this);
     }
     private void openSettings(Intent intent, int hint) {
         try {
@@ -1048,7 +1049,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** A tunnel started without location access cannot read the Wi-Fi name; one restart from the open app can. */
     private void reviveIdentity() {
-        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi
+        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi || NetworkMonitor.usesRootWifi(this)
             || !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) || !UiText.locationOn(this)) return;
         boolean named = false, blind = false;
         for (NetworkMonitor.Entry entry : networks)

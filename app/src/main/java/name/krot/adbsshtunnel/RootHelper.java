@@ -52,6 +52,14 @@ public final class RootHelper {
             context.startForegroundService(new Intent(context, SshdService.class).putExtra("root_guard_ready", true));
     }
     public static void verifyGuard() throws IOException, InterruptedException { run(CONTROLLER, Operation.CHECK, null); }
+    static String readWifiIdentity(Context context) throws IOException, InterruptedException {
+        String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
+        String command = "CLASSPATH='" + apk.replace("'", "'\\''")
+            + "' /system/bin/app_process /system/bin name.krot.adbsshtunnel.RootWifiIdentityRoot";
+        Process process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+        process.getOutputStream().close();
+        return awaitResult(process, 4);
+    }
     static String repairBluetoothPan(Context context, java.util.List<String> allowed) throws IOException, InterruptedException {
         String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
         StringBuilder command = new StringBuilder("CLASSPATH='").append(apk.replace("'", "'\\''"))
@@ -91,6 +99,9 @@ public final class RootHelper {
         return awaitResult(process);
     }
     static String awaitResult(Process process) throws IOException, InterruptedException {
+        return awaitResult(process, 25);
+    }
+    private static String awaitResult(Process process, int seconds) throws IOException, InterruptedException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> {
             try (InputStream input = process.getInputStream()) {
@@ -104,7 +115,7 @@ public final class RootHelper {
         }, "root-result");
         reader.setDaemon(true); reader.start();
         try {
-            if (!process.waitFor(25, TimeUnit.SECONDS)) throw new IOException("Root request timed out");
+            if (!process.waitFor(seconds, TimeUnit.SECONDS)) throw new IOException("Root request timed out");
             reader.join(1000);
             if (reader.isAlive()) throw new IOException("Root controller left its output pipe open");
             String output;

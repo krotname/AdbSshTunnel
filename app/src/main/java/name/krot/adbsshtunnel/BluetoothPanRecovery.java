@@ -10,7 +10,8 @@ import java.util.concurrent.*;
 public final class BluetoothPanRecovery implements AutoCloseable {
     private final Context context;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
-    private final PanRecoveryBudget budget = new PanRecoveryBudget();
+    private static final Object REPAIR_LOCK = new Object();
+    private static final PanRecoveryBudget budget = new PanRecoveryBudget();
     private Set<String> previous = Collections.emptySet();
     private volatile boolean closed;
     private volatile String state = "waiting";
@@ -20,6 +21,9 @@ public final class BluetoothPanRecovery implements AutoCloseable {
         task = worker.scheduleWithFixedDelay(this::tick, 0, 3, TimeUnit.SECONDS);
     }
     private void tick() {
+        synchronized (REPAIR_LOCK) { tickLocked(); }
+    }
+    private void tickLocked() {
         try {
             if (closed || !Settings.enabled(context) || !Settings.prefs(context).getBoolean("root_mode", false)) { state = "inactive"; return; }
             NetworkPolicy policy = NetworkSettings.read(context, NetworkSettings.Kind.BLUETOOTH);

@@ -1,6 +1,7 @@
 package name.krot.adbsshtunnel;
 
 import java.lang.reflect.*;
+import java.io.*;
 import java.net.NetworkInterface;
 import java.util.*;
 import java.util.concurrent.*;
@@ -25,7 +26,7 @@ public final class BluetoothPanRecoveryRoot {
         Object manager = Class.forName("android.content.Context").getMethod("getSystemService", String.class).invoke(context, "tethering");
         new Thread(() -> {
             int result = 1;
-            try { repair(manager, allowed); result = 0; }
+            try { repair(context, manager, allowed); result = 0; }
             catch (Throwable error) { error.printStackTrace(); }
             finally { System.exit(result); }
         }, "pan-repair").start();
@@ -37,12 +38,38 @@ public final class BluetoothPanRecoveryRoot {
             if (allowed.contains(iface) && NetworkInterface.getByName(iface) == null) stale.add(iface);
         return stale;
     }
-    private static void repair(Object manager, Set<String> allowed) throws Exception {
+    static boolean panEnabled(String dump) {
+        boolean pan = false;
+        for (String line : dump.split("\\r?\\n")) {
+            String value = line.trim();
+            if (value.startsWith("Profile:")) pan = value.equals("Profile: PanService");
+            if (pan && value.startsWith("mTetherOn:")) return value.equals("mTetherOn: true");
+        }
+        return false;
+    }
+    private static boolean tetheringOn() throws Exception {
+        // A fresh app_process BluetoothPan proxy can report false while PanService is on.
+        // Read the root-only native state instead; unknown/vendor formats fail closed.
+        Process process = new ProcessBuilder("/system/bin/dumpsys", "-t", "3", "bluetooth_manager")
+            .redirectErrorStream(true).start();
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = process.getInputStream().read(buffer)) != -1) {
+                if (bytes.size() + count > 1024 * 1024) throw new IOException("Bluetooth state too large");
+                bytes.write(buffer, 0, count);
+            }
+            return process.waitFor(1, TimeUnit.SECONDS) && process.exitValue() == 0
+                && panEnabled(bytes.toString("UTF-8"));
+        } finally { process.destroy(); }
+    }
+    private static void repair(Object context, Object manager, Set<String> allowed) throws Exception {
         Set<String> stale = missing(manager, allowed);
-        if (stale.isEmpty()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        if (stale.isEmpty() || !tetheringOn()) { System.out.println("OFF_OR_HEALTHY"); return; }
         Thread.sleep(750);
         stale.retainAll(missing(manager, allowed));
-        if (stale.isEmpty()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        if (stale.isEmpty() || !tetheringOn()) { System.out.println("OFF_OR_HEALTHY"); return; }
         manager.getClass().getMethod("stopTethering", int.class).invoke(manager, 2);
         Thread.sleep(1500);
         Class<?> builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");

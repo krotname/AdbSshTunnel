@@ -329,7 +329,12 @@ class RestrictedSSH(asyncssh.SSHServer):
 
     def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
         # Exact numeric loopback only: do not resolve arbitrary names or map Android ports.
-        return dest_host == ADB_HOST and dest_port == ADB_PORT and self.gateway.active
+        if not (dest_host == ADB_HOST and dest_port == ADB_PORT and self.gateway.active):
+            return False
+        # Server session options do not apply to direct-tcpip channels in AsyncSSH.
+        return (self.connection.create_tcp_channel(window=4 * 1024 * 1024,
+                                                   max_pktsize=128 * 1024),
+                self.connection.forward_connection(dest_host, dest_port))
 
     def server_requested(self, listen_host, listen_port):
         return False
@@ -423,6 +428,8 @@ class Gateway:
                         password_auth=False, kbdint_auth=False, host_based_auth=False,
                         public_key_auth=True, allow_pty=False, x11_forwarding=False,
                         agent_forwarding=False, allow_scp=False, login_timeout=15,
+                         kex_algs=['mlkem768x25519-sha256'],
+                         compression_algs=['none'],
                         config=None)
                     self.signature = signature
                     self.active = True

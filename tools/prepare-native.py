@@ -5,7 +5,7 @@ import subprocess
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "897f9064a7279bff89538ec87729c43888f3b83d"
+PIN = "bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82"
 source = ROOT / "vendor" / "Sshd4a"
 if subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip() != PIN:
     raise SystemExit("Unexpected upstream revision")
@@ -25,9 +25,37 @@ if guarded == defaults:
 cmake = (source / "app/CMakeLists.txt").read_text()
 cmake = cmake.replace("cmake_minimum_required(VERSION 4.1.2)", "cmake_minimum_required(VERSION 3.22.1)")
 cmake = cmake[:cmake.index("# build scp executable")]
+# dev also builds rsync compression libraries. They are outside this product's
+# forwarding-only backend and must not pull unused submodules into our build.
+start = cmake.index('add_library(zstd_lib ')
+end = cmake.index('# build dropbear', start)
+cmake = cmake[:start] + cmake[end:]
 cmake = cmake.replace("src/main/cpp", "${CMAKE_CURRENT_LIST_DIR}/Sshd4a/app/src/main/cpp")
 cmake += "\ntarget_compile_definitions(dropbear PRIVATE DROPBEAR_SVR_REMOTETCPFWD=0 DROPBEAR_SVR_LOCALSTREAMFWD=0 DROPBEAR_SVR_REMOTESTREAMFWD=0 DROPBEAR_SVR_AGENTFWD=0 DROPBEAR_X11FWD=0)\n"
 (ROOT / "vendor/native.cmake").write_text(cmake)
+# Keep Curve25519 compiled for the hybrid implementations, but advertise only
+# hybrid KEX. Disabling DROPBEAR_CURVE25519 would also break their primitives.
+algorithms = dropbear / 'src/common-algo.c'
+text = algorithms.read_text()
+prefix = 'algo_type sshkex[] = {\n'
+start = text.index(prefix) + len(prefix)
+end = text.index('#if DROPBEAR_KEXGUESS2', start)
+hybrids = '''#if !DROPBEAR_MLKEM768 || !DROPBEAR_SNTRUP761
+#error ADB SSH Tunnel requires hybrid post-quantum key exchange
+#endif
+\t{"mlkem768x25519-sha256", 0, &kex_mlkem768, 1, NULL},
+\t{"sntrup761x25519-sha512", 0, &kex_sntrup761, 1, NULL},
+\t{"sntrup761x25519-sha512@openssh.com", 0, &kex_sntrup761, 1, NULL},
+'''
+algorithms.write_text(text[:start] + hybrids + text[end:])
+options = dropbear / 'src/localoptions.h'
+text = options.read_text()
+text, count = re.subn(r'^#define DEFAULT_RECV_WINDOW .*$',
+                      '#define DEFAULT_RECV_WINDOW (4*1024*1024)', text,
+                      flags=re.MULTILINE)
+if count != 1:
+    raise SystemExit('Dropbear receive window changed upstream')
+options.write_text(text)
 # Only direct TCP channels are registered. Session requests are rejected by
 # Dropbear's existing unknown-channel path, before allocating session state.
 channel = source / "app/src/main/cpp/dropbear/src/svr-session.c"

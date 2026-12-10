@@ -2,9 +2,9 @@
 
 ## Linux
 
-- Версия Linux: `linux/adb_ssh_tunnel/__init__.py`, **2.6.0**; Android 2.10.0.
+- Версия Linux: `linux/adb_ssh_tunnel/__init__.py`, **3.0.0**; Android 3.0.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
-- Артефакты: `adb-ssh-tunnel_2.6.0_arm64.deb` и `adb-ssh-tunnel_2.6.0_amd64.deb`,
+- Артефакты: `adb-ssh-tunnel_3.0.0_arm64.deb` и `adb-ssh-tunnel_3.0.0_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
 - Snap: строгое confinement, `adb-ssh-tunnel`, core24, arm64+amd64, каналы
   `latest/stable`. Резидентный GUI вместо systemd-юнита, hidden-автозапуск,
@@ -25,7 +25,7 @@
   GUI RU/EN на Phosh 360 логических пикселей и обычном desktop.
 - ARM64 устанавливается и проверяется на Linux-телефоне по прямому поручению.
   Пустой `adb devices` подтверждает серверный путь, не команды на Android.
-- Канал — GitHub Release `linux-v2.6.0`, отдельный от Android и `latest` APK.
+- Канал — GitHub Release `linux-v3.0.0`, отдельный от Android и `latest` APK.
   Не делать Linux-only release latest для Android-ссылок.
 - Перед выпуском — Reversa 1.3.6, внешний review с проверкой SSH/auth, CI точного head,
   самостоятельный diff, merge и main CI. Затем публичный readback/download,
@@ -39,13 +39,13 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Публичная версия | `app/build.gradle`: 2.10.0 (SemVer 2.0.0) |
-| Android versionCode | 22; отдельное техническое поле |
+| Публичная версия | `app/build.gradle`: 3.0.0 (SemVer 2.0.0) |
+| Android versionCode | 23; отдельное техническое поле |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Два варианта `full` и `rustore`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
 | Сборка | Red / Linux, изолированный непривилегированный ARC job с постоянным кэшем; Windows-сборки только White |
 | Toolchain | SDK 36 / JDK 21 / Java 17 / AGP 8.10.1 / Gradle 8.11.1 |
-| Native | Sshd4a `897f9064a7279bff89538ec87729c43888f3b83d`, NDK 27.2.12479018, CMake 3.22.1 |
+| Native | Sshd4a `bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82`, NDK 27.2.12479018, CMake 3.22.1 |
 | Проверки | testFullReleaseUnitTest, testRustoreReleaseUnitTest, lintFullRelease, lintRustoreRelease, assembleFullRelease, assembleRustoreRelease, check-release-apks.py, native restrictions, root-controller host tests, signature, devices |
 | Подпись | Один постоянный RSA release key, PKCS12 в Vaultwarden |
 | Сертификат SHA-256 | `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0` |

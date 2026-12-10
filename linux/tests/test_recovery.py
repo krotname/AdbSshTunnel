@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -59,10 +60,17 @@ class FakeAdbServer:
                 pass
 
 
-class SshForward:
-    """The documented OpenSSH client command, one owned process per attempt."""
+def openssh_has_mlkem():
+    if not shutil.which('ssh'):
+        return False
+    result = subprocess.run(['ssh', '-Q', 'kex'], capture_output=True, text=True, timeout=5)
+    return result.returncode == 0 and 'mlkem768x25519-sha256' in result.stdout.splitlines()
 
-    def __init__(self, ssh_port, target_port, key, known_hosts):
+
+class SshForward:
+    """One owned SSH process per attempt, with independently pinned host keys."""
+
+    def __init__(self, ssh_port, target_port, key, known_hosts, backend='openssh'):
         self.ssh_port = ssh_port
         self.target_port = target_port
         self.key = key
@@ -71,6 +79,7 @@ class SshForward:
         while self.local_port in (self.ssh_port, self.target_port):
             self.local_port = free_port()
         self.process = None
+        self.backend = backend
 
     async def start(self):
         command = [
@@ -81,6 +90,7 @@ class SshForward:
             '-o', 'ExitOnForwardFailure=yes',
             '-o', 'ConnectTimeout=5',
             '-o', 'LogLevel=ERROR',
+            '-o', 'KexAlgorithms=mlkem768x25519-sha256',
             '-o', f'UserKnownHostsFile={self.known_hosts}',
             '-o', f'GlobalKnownHostsFile={os.devnull}',
             '-i', str(self.key),
@@ -89,6 +99,10 @@ class SshForward:
             '-L', f'127.0.0.1:{self.local_port}:127.0.0.1:{self.target_port}',
             'adb@127.0.0.1',
         ]
+        if self.backend == 'asyncssh':
+            command = [sys.executable, str(Path(__file__).with_name('forward_client.py')),
+                       str(self.ssh_port), str(self.target_port), str(self.local_port),
+                       str(self.key), str(self.known_hosts)]
         self.process = await asyncio.create_subprocess_exec(
             *command, stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
@@ -101,7 +115,8 @@ class SshForward:
                 message = ''
                 if self.process.stderr is not None:
                     message = (await self.process.stderr.read()).decode('utf-8', 'replace').strip()
-                raise AssertionError('SSH client exited before the forward: ' + message)
+                raise AssertionError(f'{self.backend} exited {self.process.returncode} '
+                                     'before the forward: ' + message)
             try:
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection('127.0.0.1', self.local_port), 0.5)
@@ -129,8 +144,7 @@ class SshForward:
                 await self.process.wait()
 
 
-@unittest.skipUnless(os.name == 'posix' and shutil.which('ssh'),
-                     'POSIX OpenSSH client is required')
+@unittest.skipUnless(os.name == 'posix', 'POSIX process teardown is required')
 class ConnectionRecoveryTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -174,7 +188,8 @@ class ConnectionRecoveryTest(unittest.IsolatedAsyncioTestCase):
         self.clients = []
 
     async def connect_client(self):
-        client = SshForward(self.ssh_port, self.adb_port, self.key_path, self.known_hosts)
+        client = SshForward(self.ssh_port, self.adb_port, self.key_path, self.known_hosts,
+                            self.backend)
         self.clients.append(client)
         self.addAsyncCleanup(client.stop)
         await client.start()
@@ -198,6 +213,16 @@ class ConnectionRecoveryTest(unittest.IsolatedAsyncioTestCase):
             probe.bind(('127.0.0.1', port))
 
     async def test_adb_outage_and_retry_keep_one_session_then_release_ports(self):
+        if not openssh_has_mlkem():
+            self.skipTest('OpenSSH 9.9+ with ML-KEM is required; AsyncSSH recovery still runs')
+        self.backend = 'openssh'
+        await self.exercise_recovery()
+
+    async def test_asyncssh_adb_outage_and_retry(self):
+        self.backend = 'asyncssh'
+        await self.exercise_recovery()
+
+    async def exercise_recovery(self):
         observed = [('listening', 0)]
 
         first = await self.connect_client()

@@ -48,7 +48,8 @@ def build(architecture: str, output: Path):
         (control / 'control').write_text(
             f'Package: adb-ssh-tunnel\nVersion: {__version__}\nArchitecture: {architecture}\n'
             'Maintainer: krotname <kreout@gmail.com>\nSection: devel\nPriority: optional\n'
-            'Depends: python3 (>= 3.11), python3-asyncssh (>= 2.24), python3-gi, '
+            'Depends: python3 (>= 3.11), python3-asyncssh (>= 2.24), '
+            'python3-cryptography (>= 49), python3-gi, '
             'gir1.2-gtk-4.0 (>= 4.12), gir1.2-adw-1 (>= 1.4), librsvg2-common, '
             'network-manager, iproute2, adb\n'
             'Homepage: https://github.com/krotname/AdbSshTunnel\n'

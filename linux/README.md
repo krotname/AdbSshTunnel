@@ -1,6 +1,6 @@
 # ADB SSH Tunnel for Linux
 
-Version **2.6.0**. A native, adaptive GTK 4 / Libadwaita application for Linux
+Version **3.0.0**. A native, adaptive GTK 4 / Libadwaita application for Linux
 phones and desktops, with the same look as the Android app: a large round
 power button with an animated glow, four colour tiles and plain-language
 problem screens that say what happened and what to do. ARM64 and amd64 Debian packages are published separately
@@ -9,12 +9,13 @@ from the Android APKs. Kali/Phosh ARM64 is the mobile test platform.
 ## Install and connect
 
 Download the package for your architecture from the
-[Linux release](https://github.com/krotname/AdbSshTunnel/releases/tag/linux-v2.6.0).
+[Linux release](https://github.com/krotname/AdbSshTunnel/releases/tag/linux-v3.0.0).
 On Kali or a Debian-based system providing GTK >= 4.12, Libadwaita >= 1.4,
-Python >= 3.11 and `python3-asyncssh` >= 2.24 in its configured repositories:
+Python >= 3.11, `python3-asyncssh` >= 2.24 and `python3-cryptography` >= 49
+with ML-KEM support in its configured repositories:
 
 ```sh
-sudo apt install ./adb-ssh-tunnel_2.6.0_arm64.deb
+sudo apt install ./adb-ssh-tunnel_3.0.0_arm64.deb
 adb start-server
 adb-ssh-tunnel
 ```
@@ -95,7 +96,7 @@ English and Russian are available in **More**.
 
 ## Snap package (strict confinement)
 
-The Snap release carries the same 2.6.0 code under strict confinement.
+The Snap release carries the same 3.0.0 code under strict confinement.
 Install it from the Snap Store (`latest/stable` channel, published as
 `adb-ssh-tunnel` by Kreout):
 

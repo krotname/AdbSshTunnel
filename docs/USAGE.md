@@ -156,11 +156,11 @@ an interface address or open TCP socket alone does not establish reachability.
 
 Java 17, Gradle 8.11.1, AGP 8.10.1, SDK 36, NDK 27.2.12479018,
 CMake 3.22.1. JNI/Dropbear is compiled from Sshd4a commit
-`897f9064a7279bff89538ec87729c43888f3b83d`.
+`bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82`.
 
 ```sh
 git clone https://github.com/tfonteyn/Sshd4a.git vendor/Sshd4a
-git -C vendor/Sshd4a checkout --detach 897f9064a7279bff89538ec87729c43888f3b83d
+git -C vendor/Sshd4a checkout --detach bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82
 python3 tools/prepare-native.py
 gradle --offline --no-daemon testFullReleaseUnitTest testRustoreReleaseUnitTest lintFullRelease lintRustoreRelease assembleFullRelease assembleRustoreRelease
 python3 tools/check-release-apks.py --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt"
@@ -177,6 +177,6 @@ contains arm64-v8a and x86_64; CI checks both manifests and native payloads.
 ## Licenses
 
 Application code: GPL-3.0. Native code originates from
-[Sshd4a](https://github.com/tfonteyn/Sshd4a/tree/897f9064a7279bff89538ec87729c43888f3b83d).
+[Sshd4a](https://github.com/tfonteyn/Sshd4a/tree/bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82).
 Its Dropbear, libtommath and libtomcrypt notices remain in the pinned source.
 No upstream SCP, SFTP or rsync executable is built or packaged.

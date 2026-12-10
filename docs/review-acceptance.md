@@ -62,7 +62,7 @@ arc-cache check-workflow --file .github/workflows/ci.yml --job "$GITHUB_JOB"
 cc -std=c11 -Wall -Wextra -Werror tools/test-tunnel-parent.c -o "$RUNNER_TEMP/tunnel-parent-test"
 "$RUNNER_TEMP/tunnel-parent-test"
 git clone --no-checkout https://github.com/tfonteyn/Sshd4a.git vendor/Sshd4a
-git -C vendor/Sshd4a checkout --detach 897f9064a7279bff89538ec87729c43888f3b83d
+git -C vendor/Sshd4a checkout --detach bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82
 python3 tools/prepare-native.py
 python3 tools/check-source.py
 mkdir -p "$RUNNER_TEMP/host-key-check"

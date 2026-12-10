@@ -68,6 +68,18 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         options.update(changes)
         return await asyncio.wait_for(asyncssh.connect('127.0.0.1', **options), 5)
 
+    async def test_hybrid_kex_required(self):
+        connection = await self.connect(kex_algs=['mlkem768x25519-sha256'])
+        async with connection:
+            reader, writer = await connection.open_connection('127.0.0.1', 5037)
+            writer.write(b'000chost:version')
+            await writer.drain()
+            self.assertEqual(await reader.readexactly(12), b'OKAY00040029')
+            writer.close()
+            await writer.wait_closed()
+        with self.assertRaises(asyncssh.KeyExchangeFailed):
+            await self.connect(kex_algs=['curve25519-sha256'])
+
     async def test_policy_change_precedes_stalled_adb_diagnostics(self):
         connection = await self.connect()
         entered = asyncio.Event()

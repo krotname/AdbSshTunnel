@@ -8,30 +8,30 @@ import org.junit.Test;
 
 public final class RootWifiSnapshotTest {
     private RootWifiSnapshot home() {
-        return RootWifiSnapshot.parse(RootWifiSnapshot.encode(123456789L, "wlan0", "192.168.1.2", "Home"), 1000);
+        return RootWifiSnapshot.parse(RootWifiSnapshot.encode(123456789L, "wlan0", "192.0.2.2", "Home"), 1000);
     }
     @Test public void identityRequiresTheCurrentHandleInterfaceAndAddress() {
         RootWifiSnapshot snapshot = home();
         assertNotNull(snapshot);
-        assertEquals("Home", snapshot.identity(123456789L, "wlan0", List.of("192.168.1.2"), 1100));
-        assertNull(snapshot.identity(123456790L, "wlan0", List.of("192.168.1.2"), 1100));
-        assertNull(snapshot.identity(123456789L, "wlan1", List.of("192.168.1.2"), 1100));
-        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.168.1.3"), 1100));
+        assertEquals("Home", snapshot.identity(123456789L, "wlan0", List.of("192.0.2.2"), 1100));
+        assertNull(snapshot.identity(123456790L, "wlan0", List.of("192.0.2.2"), 1100));
+        assertNull(snapshot.identity(123456789L, "wlan1", List.of("192.0.2.2"), 1100));
+        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.0.2.3"), 1100));
         assertNull(snapshot.identity(123456789L, null, List.of(), 1100));
     }
     @Test public void expiryAndClockReversalCloseAccess() {
         RootWifiSnapshot snapshot = home();
-        assertEquals("Home", snapshot.identity(123456789L, "wlan0", List.of("192.168.1.2"), 8000));
-        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.168.1.2"), 8001));
-        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.168.1.2"), 999));
+        assertEquals("Home", snapshot.identity(123456789L, "wlan0", List.of("192.0.2.2"), 8000));
+        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.0.2.2"), 8001));
+        assertNull(snapshot.identity(123456789L, "wlan0", List.of("192.0.2.2"), 999));
     }
     @Test public void rootIdentityStillRequiresAnExplicitTrustedRule() {
-        String identity = home().identity(123456789L, "wlan0", List.of("192.168.1.2"), 1100);
+        String identity = home().identity(123456789L, "wlan0", List.of("192.0.2.2"), 1100);
         assertFalse(new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of(), Set.of()).decide(identity).allowed);
         assertTrue(new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("Home"), Set.of()).decide(identity).allowed);
         assertFalse(new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("Home"), Set.of("Home")).decide(identity).allowed);
         assertFalse(new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("Other"), Set.of()).decide(identity).allowed);
-        assertFalse(new NetworkPolicy(NetworkPolicy.Mode.DENYLIST, Set.of(), Set.of()).decide(null).allowed);
+        assertFalse(new NetworkPolicy(NetworkPolicy.Mode.BLOCKLIST, Set.of(), Set.of()).decide(null).allowed);
     }
     @Test public void exactUtf8SsidSurvivesProtocolWithoutShellInterpretation() {
         String ssid = " Сеть \"дом\" $x ";

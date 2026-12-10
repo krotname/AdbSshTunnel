@@ -78,6 +78,12 @@ are ignored in RuStore; the full APK can use them again.
 
 ## Network rules
 
+In Root ADB mode the app reads the current Wi-Fi SSID through a bounded,
+read-only root helper. Location permissions and the Android location toggle
+are not needed in this mode. The reply must match the current physical network,
+interface and IP address; a failed or expired read closes Wi-Fi access.
+Allowlist and blocklist rules still apply, including immediate revocation.
+
 Wi-Fi SSIDs and mobile operator PLMN codes (MCC + MNC) have independent allowlists
 and blocklists. Matching is exact, including SSID case and spaces. A blocklist
 entry always wins. Choose listed networks only, known networks except blocked,

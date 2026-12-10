@@ -189,7 +189,7 @@ See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabl
 ## Know the boundaries
 
 - New installations start with empty network allowlists. Explicitly allow a network before expecting an SSH listener.
-- Android needs location permission and its location toggle to identify a Wi-Fi SSID; background location is needed for Wi-Fi access after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
+- Root ADB mode reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle; background location is needed after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
 - Android may disable Wireless Debugging after reboot or a network change and may require network confirmation or pairing again.
 - This is an ADB-only SSH tunnel. SSH shell, PTY, SSH file transfer, SSH agent/X11 and reverse forwarding are disabled; other forwarding targets are rejected. Authorized ADB commands, including `adb shell`, remain available.
 - Mobile access needs a reachable route to the phone. Carrier NAT can prevent incoming connections; the app does not provide a relay or configure a VPN.

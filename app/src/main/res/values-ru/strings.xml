@@ -29,6 +29,8 @@
     <string name="bt_pair_desc">Открыть настройки сопряжения Bluetooth</string>
     <string name="bt_in_settings">Android больше не показывает запрос. Здесь откройте «Разрешения» → «Устройства рядом» → «Разрешить».</string>
     <string name="cdp_title">Chrome CDP</string>
+    <string name="cdp_commands">Команды подключения</string>
+    <string name="cdp_help">Справка и безопасность</string>
     <string name="cdp_summary">DevTools по USB или SSH / Wi-Fi</string>
     <string name="cdp_intro">Управляйте вкладками Chrome с компьютера через Chrome DevTools Protocol. Откройте Chrome на этом телефоне с обычной вкладкой и оставьте браузер на экране на время CDP: Android может заморозить его в фоне. На компьютере нужны Android SDK Platform-Tools. Для CDP root не требуется; авторизация Android ADB остаётся обязательной.</string>
     <string name="cdp_transport">Подключение CDP</string>

@@ -1,0 +1,56 @@
+"""Check complete translations and prevent damaged command/format placeholders."""
+from collections import Counter
+import ast
+import json
+from pathlib import Path
+import re
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'linux'))
+from adb_ssh_tunnel.i18n import catalog, translate
+
+
+def placeholders(text):
+    return Counter(re.findall(r'%\d+\$[sdf]|%[sdf]|\{[^{}]+\}', text))
+
+
+class LocaleTest(unittest.TestCase):
+    def test_android_complete_and_format_safe(self):
+        base = {n.attrib['name']: n.text or '' for n in ET.parse(ROOT / 'app/src/main/res/values/strings.xml').getroot()}
+        for folder in ('values-ru', 'values-de', 'values-es', 'values-b+zh+Hans'):
+            entries = list(ET.parse(ROOT / 'app/src/main/res' / folder / 'strings.xml').getroot())
+            strings = {n.attrib['name']: n.text or '' for n in entries}
+            self.assertEqual(len(entries), len(strings), folder)
+            self.assertEqual(set(base), set(strings), folder)
+            for key, text in strings.items():
+                with self.subTest(locale=folder, key=key):
+                    self.assertTrue(text.strip())
+                    self.assertEqual(placeholders(base[key]), placeholders(text))
+                    self.assertNotRegex(text, r'@@\d+@@|__98765\d+__|__CODE_')
+            for token in ('9222', 'adb -a'):
+                self.assertIn(token, strings['cdp_security'])
+            for token in ('PHONE_ADDRESS', 'USER', 'YOUR_KEY', 'known_hosts'):
+                self.assertIn(token, strings['cdp_wifi_help'])
+
+    def test_linux_complete_problem_texts_and_spacing(self):
+        sources = set()
+        for file in (ROOT / 'linux/adb_ssh_tunnel').glob('*.py'):
+            for node in ast.walk(ast.parse(file.read_text('utf-8'))):
+                seq = node.args if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 't' else node.elts if isinstance(node, (ast.Tuple, ast.List)) else []
+                if len(seq) == 2 and all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in seq) and re.search('[А-Яа-я]', seq[1].value):
+                    sources.add(seq[0].value)
+        for lang in ('de', 'es', 'zh-Hans'):
+            translated = catalog(lang)
+            self.assertEqual(sources - translated.keys(), set(), lang)
+            for en in sources:
+                with self.subTest(locale=lang, text=en):
+                    self.assertEqual(placeholders(en), placeholders(translated[en]))
+            self.assertTrue(translate('Keys: ', 'Ключей: ', lang).endswith(' '))
+            self.assertEqual(translate('More', 'Дополнительно', 'system', lang.replace('-', '_')), translated['More'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -75,6 +75,11 @@ public final class BluetoothPanRecoveryRoot {
         Class<?> builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
         Object request = builder.getMethod("build").invoke(builder.getConstructor(int.class).newInstance(2));
         Class<?> callback = Class.forName("android.net.TetheringManager$StartTetheringCallback");
+        PanStartRetry.run(() -> start(manager, request, callback), () -> Thread.sleep(500));
+        // API success is not proof of DHCP or client reachability.
+        System.out.println("RESTARTED " + String.join(",", stale));
+    }
+    private static int start(Object manager, Object request, Class<?> callback) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         int[] result = {-1};
         Object cb = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback}, (proxy, method, values) -> {
@@ -89,9 +94,6 @@ public final class BluetoothPanRecoveryRoot {
         });
         manager.getClass().getMethod("startTethering", Class.forName("android.net.TetheringManager$TetheringRequest"), Executor.class, callback)
             .invoke(manager, request, (Executor)Runnable::run, cb);
-        if (!done.await(10, TimeUnit.SECONDS) || result[0] != 0)
-            throw new IllegalStateException("Bluetooth tethering callback: " + result[0]);
-        // API success is not proof of DHCP or client reachability.
-        System.out.println("RESTARTED " + String.join(",", stale));
+        return done.await(4, TimeUnit.SECONDS) ? result[0] : -1;
     }
 }

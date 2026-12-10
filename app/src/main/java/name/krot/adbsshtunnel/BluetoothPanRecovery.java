@@ -34,9 +34,10 @@ public final class BluetoothPanRecovery implements AutoCloseable {
             if (allowed.isEmpty()) { state = "policy_disabled"; return; }
             Set<String> present = new HashSet<>();
             for (String iface : allowed) if (NetworkInterface.getByName(iface) != null) present.add(iface);
-            boolean removed = !present.containsAll(previous);
+            if (!present.equals(previous)) budget.interfacesChanged();
             previous = present;
-            if (!present.isEmpty() && !removed) { budget.healthy(); state = "interface_present"; return; }
+            // An existing PAN must not hide another stale PAN. Periodic root probes
+            // also cover stale interfaces already missing when this service starts.
             long now = SystemClock.elapsedRealtime();
             if (!budget.mayProbe(now)) return;
             if (closed || Thread.currentThread().isInterrupted()) return;

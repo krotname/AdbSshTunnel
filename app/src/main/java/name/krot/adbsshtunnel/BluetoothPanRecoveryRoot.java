@@ -1,0 +1,70 @@
+package name.krot.adbsshtunnel;
+
+import java.lang.reflect.*;
+import java.net.NetworkInterface;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** One bounded root request, loaded from the installed APK by app_process. */
+public final class BluetoothPanRecoveryRoot {
+    private BluetoothPanRecoveryRoot() { }
+    public static void main(String[] args) throws Exception {
+        if (Class.forName("android.os.Process").getMethod("myUid").invoke(null).equals(0) == false)
+            throw new SecurityException("Root required");
+        Set<String> allowed = new HashSet<>();
+        for (String arg : args) {
+            if (!arg.matches("(bnep[0-9]{1,2}|bt-pan[0-9]{0,2})")) throw new IllegalArgumentException("PAN identity");
+            allowed.add(arg);
+        }
+        if (allowed.isEmpty()) { System.out.println("OFF"); return; }
+        Class<?> looper = Class.forName("android.os.Looper");
+        looper.getMethod("prepareMainLooper").invoke(null);
+        Class<?> activity = Class.forName("android.app.ActivityThread");
+        Object thread = activity.getMethod("systemMain").invoke(null);
+        Object context = activity.getMethod("getSystemContext").invoke(thread);
+        Object manager = Class.forName("android.content.Context").getMethod("getSystemService", String.class).invoke(context, "tethering");
+        new Thread(() -> {
+            int result = 1;
+            try { repair(manager, allowed); result = 0; }
+            catch (Throwable error) { error.printStackTrace(); }
+            finally { System.exit(result); }
+        }, "pan-repair").start();
+        looper.getMethod("loop").invoke(null);
+    }
+    private static Set<String> missing(Object manager, Set<String> allowed) throws Exception {
+        Set<String> stale = new HashSet<>();
+        for (String iface : (String[])manager.getClass().getMethod("getTetheredIfaces").invoke(manager))
+            if (allowed.contains(iface) && NetworkInterface.getByName(iface) == null) stale.add(iface);
+        return stale;
+    }
+    private static void repair(Object manager, Set<String> allowed) throws Exception {
+        Set<String> stale = missing(manager, allowed);
+        if (stale.isEmpty()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        Thread.sleep(750);
+        stale.retainAll(missing(manager, allowed));
+        if (stale.isEmpty()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        manager.getClass().getMethod("stopTethering", int.class).invoke(manager, 2);
+        Thread.sleep(1500);
+        Class<?> builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+        Object request = builder.getMethod("build").invoke(builder.getConstructor(int.class).newInstance(2));
+        Class<?> callback = Class.forName("android.net.TetheringManager$StartTetheringCallback");
+        CountDownLatch done = new CountDownLatch(1);
+        int[] result = {-1};
+        Object cb = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback}, (proxy, method, values) -> {
+            switch (method.getName()) {
+                case "onTetheringStarted": result[0] = 0; done.countDown(); return null;
+                case "onTetheringFailed": result[0] = (Integer)values[0]; done.countDown(); return null;
+                case "hashCode": return System.identityHashCode(proxy);
+                case "equals": return proxy == values[0];
+                case "toString": return "BluetoothPanRecovery";
+                default: return null;
+            }
+        });
+        manager.getClass().getMethod("startTethering", Class.forName("android.net.TetheringManager$TetheringRequest"), Executor.class, callback)
+            .invoke(manager, request, (Executor)Runnable::run, cb);
+        if (!done.await(10, TimeUnit.SECONDS) || result[0] != 0)
+            throw new IllegalStateException("Bluetooth tethering callback: " + result[0]);
+        // API success is not proof of DHCP or client reachability.
+        System.out.println("RESTARTED " + String.join(",", stale));
+    }
+}

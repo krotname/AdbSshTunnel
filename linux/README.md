@@ -11,7 +11,8 @@ from the Android APKs. Kali/Phosh ARM64 is the mobile test platform.
 Download the package for your architecture from the
 [Linux release](https://github.com/krotname/AdbSshTunnel/releases/tag/linux-v3.0.0).
 On Kali or a Debian-based system providing GTK >= 4.12, Libadwaita >= 1.4,
-Python >= 3.11 and `python3-asyncssh` >= 2.24 in its configured repositories:
+Python >= 3.11, `python3-asyncssh` >= 2.24 and `python3-cryptography` >= 49
+with ML-KEM support in its configured repositories:
 
 ```sh
 sudo apt install ./adb-ssh-tunnel_3.0.0_arm64.deb

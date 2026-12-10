@@ -1359,6 +1359,7 @@ public final class MainActivity extends AppCompatActivity {
             boolean selected = checkedId == rootChoice.getId();
             if (selected != rootMode()) {
                 name.krot.adbsshtunnel.Settings.prefs(MainActivity.this).edit().putBoolean("root_mode", selected).commit();
+                if (networkMonitor != null) networkMonitor.refreshPolicies();
                 if (name.krot.adbsshtunnel.Settings.enabled(MainActivity.this)) SshdService.select(MainActivity.this, true);
             }
             displayMode.run(); refresh();

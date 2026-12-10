@@ -29,6 +29,8 @@
     <string name="bt_pair_desc">Open Bluetooth pairing settings</string>
     <string name="bt_in_settings">Android no longer shows the request. Here open Permissions → Nearby devices → Allow.</string>
     <string name="cdp_title">Chrome CDP</string>
+    <string name="cdp_commands">Connection commands</string>
+    <string name="cdp_help">Help and safety</string>
     <string name="cdp_summary">DevTools over USB or SSH / Wi-Fi</string>
     <string name="cdp_intro">Inspect Chrome tabs from your computer using the Chrome DevTools Protocol. Open Chrome on this phone with a regular tab and keep Chrome visible while using CDP; Android may freeze a background browser. Install Android SDK Platform-Tools on the computer. CDP does not require root; Android still requires its own ADB authorization.</string>
     <string name="cdp_transport">CDP connection</string>

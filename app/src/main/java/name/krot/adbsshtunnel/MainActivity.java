@@ -270,6 +270,9 @@ public final class MainActivity extends AppCompatActivity {
 
     /** Rounded sheet with a coloured header; long content scrolls inside the sheet only. */
     private LinearLayout frame(BottomSheetDialog dialog, int icon, Look look, CharSequence title) {
+        return frame(dialog, icon, look, title, true);
+    }
+    private LinearLayout frame(BottomSheetDialog dialog, int icon, Look look, CharSequence title, boolean scrollable) {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(20), dp(8), dp(20), dp(24));
@@ -286,9 +289,13 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
         headerParams.bottomMargin = dp(16);
         body.addView(header, headerParams);
-        NestedScrollView scroll = new NestedScrollView(this);
-        scroll.addView(body);
-        dialog.setContentView(scroll);
+        if (scrollable) {
+            NestedScrollView scroll = new NestedScrollView(this);
+            scroll.addView(body);
+            dialog.setContentView(scroll);
+        } else {
+            dialog.setContentView(body);
+        }
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         dialog.getBehavior().setSkipCollapsed(true);
         return body;
@@ -949,7 +956,13 @@ public final class MainActivity extends AppCompatActivity {
         view.button.setAllCaps(false); view.button.setTextSize(15);
         view.button.setCornerRadius(dp(16)); view.button.setMinHeight(dp(48));
         view.button.setElevation(0);
-        row.addView(view.button, new LinearLayout.LayoutParams(-2, -2));
+        view.button.setMinWidth(0); view.button.setMaxLines(2);
+        view.button.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
+        // Every state uses the same column; translated labels may wrap within it.
+        int available = getResources().getConfiguration().screenWidthDp - 64;
+        float fontScale = getResources().getConfiguration().fontScale;
+        int width = Math.min(Math.round(128 * Math.max(1f, fontScale)), Math.round(available * .46f));
+        row.addView(view.button, new LinearLayout.LayoutParams(dp(width), -2));
         return view;
     }
     private void bindConn(ConnRowView view, ConnRow row) {
@@ -1057,10 +1070,13 @@ public final class MainActivity extends AppCompatActivity {
 
     /** One of the four main bottom sheets; it is restored after rotation. */
     private LinearLayout sheetBody(String id, int icon, Look look, int title) {
+        return sheetBody(id, icon, look, title, true);
+    }
+    private LinearLayout sheetBody(String id, int icon, Look look, int title, boolean scrollable) {
         if (sheet != null) { sheet.setOnDismissListener(null); sheet.dismiss(); }
         clearSheetViews();
         BottomSheetDialog dialog = new BottomSheetDialog(this);
-        LinearLayout body = frame(dialog, icon, look, s(title));
+        LinearLayout body = frame(dialog, icon, look, s(title), scrollable);
         dialog.setOnDismissListener(d -> {
             if (sheet != dialog) return;
             sheet = null; openSheet = null; clearSheetViews();
@@ -1195,8 +1211,12 @@ public final class MainActivity extends AppCompatActivity {
         label(labels, s(R.string.cdp_summary), 13, false, R.color.muted, 2);
     }
     private void cdpSheet() {
-        LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title);
-        para(body, s(R.string.cdp_intro));
+        LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title, false);
+        boolean compact = getResources().getConfiguration().screenHeightDp < 560;
+        if (compact) {
+            body.setPadding(dp(16), dp(8), dp(16), dp(12));
+            ((LinearLayout.LayoutParams) body.getChildAt(0).getLayoutParams()).bottomMargin = dp(8);
+        }
         MaterialButtonToggleGroup mode = new MaterialButtonToggleGroup(this);
         mode.setSingleSelection(true); mode.setSelectionRequired(true);
         mode.setContentDescription(s(R.string.cdp_transport));
@@ -1206,25 +1226,54 @@ public final class MainActivity extends AppCompatActivity {
         wifi.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         mode.check(cdpUsb ? usb.getId() : wifi.getId());
         body.addView(mode, new LinearLayout.LayoutParams(-1, -2));
-        TextView help = para(body, "");
-        TextView ssh = codeBox(body, CdpCommands.ssh());
-        TextView commands = codeBox(body, "");
-        para(body, s(R.string.cdp_inspect));
-        label(body, s(R.string.cdp_cleanup), 15, true, R.color.ink, 2);
-        TextView cleanup = codeBox(body, "");
-        Runnable display = () -> {
-            help.setText(cdpUsb ? R.string.cdp_usb_help : R.string.cdp_wifi_help);
-            ssh.setVisibility(cdpUsb ? View.GONE : View.VISIBLE);
-            commands.setText(CdpCommands.setup(cdpUsb));
-            cleanup.setText(CdpCommands.cleanup(cdpUsb));
-        };
         mode.addOnButtonCheckedListener((group, id, checked) -> {
-            if (checked) { cdpUsb = id == usb.getId(); display.run(); }
+            if (checked) cdpUsb = id == usb.getId();
         });
-        display.run();
-        primary(body, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
-        secondary(body, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
-        para(body, s(R.string.cdp_security));
+        LinearLayout first = compact ? cdpActionRow(body) : body;
+        MaterialButton open = primary(first, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
+        MaterialButton commands = action(first, R.string.cdp_commands, this::cdpCommands);
+        LinearLayout second = compact ? cdpActionRow(body) : body;
+        MaterialButton help = action(second, R.string.cdp_help, this::cdpHelp);
+        MaterialButton share = secondary(second, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
+        if (compact) {
+            for (MaterialButton button : new MaterialButton[] {open, commands, help, share}) {
+                button.setMinHeight(dp(48));
+                button.setPadding(dp(12), dp(6), dp(12), dp(6));
+                button.setMaxLines(2);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+                params.setMargins(dp(4), dp(2), dp(4), dp(2));
+                button.setLayoutParams(params);
+            }
+        }
+    }
+    private LinearLayout cdpActionRow(LinearLayout body) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+    private void cdpCommands() {
+        Pane pane = new Pane(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_commands));
+        para(pane.body, s(cdpUsb ? R.string.cdp_usb_help : R.string.cdp_wifi_help));
+        if (!cdpUsb) codeBox(pane.body, CdpCommands.ssh());
+        codeBox(pane.body, CdpCommands.setup(cdpUsb));
+        action(pane.body, R.string.cdp_cleanup, () -> {
+            Pane cleanup = new Pane(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_cleanup));
+            codeBox(cleanup.body, CdpCommands.cleanup(cdpUsb));
+            para(cleanup.body, s(R.string.cdp_security));
+            primary(cleanup.body, Look.BLUE, s(R.string.close), cleanup::close);
+            cleanup.show();
+        });
+        primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
+        pane.show();
+    }
+    private void cdpHelp() {
+        Pane pane = new Pane(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_help));
+        para(pane.body, s(R.string.cdp_intro));
+        para(pane.body, s(R.string.cdp_inspect));
+        para(pane.body, s(R.string.cdp_security));
+        primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
+        pane.show();
     }
     private void openChrome() {
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.android.chrome");
@@ -1484,7 +1533,12 @@ public final class MainActivity extends AppCompatActivity {
     }
     private String languageName() {
         String selected = AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        return selected.isEmpty() ? s(R.string.system_language) : ("ru".equals(selected) ? "Русский" : "English");
+        return selected.isEmpty() ? s(R.string.system_language) : nativeLanguageName(selected.split(",")[0]);
+    }
+    private static final String[] LANGUAGE_TAGS = {"", "ru", "en", "zh-Hans", "es", "de"};
+    private static String nativeLanguageName(String tag) {
+        java.util.Locale locale = java.util.Locale.forLanguageTag(tag);
+        return locale.getDisplayName(locale);
     }
     private String versionName() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
@@ -1492,8 +1546,10 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void language() {
         String tags = AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        int selected = tags.isEmpty() ? 0 : ("ru".equals(tags) ? 1 : 2);
-        String[] labels = {s(R.string.system_language), "Русский", "English"};
+        int selected = Math.max(0, Arrays.asList(LANGUAGE_TAGS).indexOf(tags));
+        String[] labels = new String[LANGUAGE_TAGS.length];
+        labels[0] = s(R.string.system_language);
+        for (int i = 1; i < labels.length; i++) labels[i] = nativeLanguageName(LANGUAGE_TAGS[i]);
         Pane pane = new Pane(R.drawable.ic_language, Look.ORANGE, s(R.string.language));
         for (int i = 0; i < labels.length; i++) {
             int choice = i;
@@ -1501,7 +1557,7 @@ public final class MainActivity extends AppCompatActivity {
             MaterialButton row = action(pane.body, labels[i], () -> {
                 pane.close();
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(
-                    choice == 0 ? "" : choice == 1 ? "ru" : "en"));
+                    LANGUAGE_TAGS[choice]));
             });
             if (checked) {
                 row.setBackgroundTintList(ColorStateList.valueOf(color(Look.ORANGE.soft)));

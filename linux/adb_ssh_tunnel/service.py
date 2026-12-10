@@ -152,6 +152,8 @@ def nm_connection_identity(kind: str, uuid: str, ssid: str) -> str:
         return 'ethernet:' + uuid
     if kind == 'gsm' and uuid:
         return 'mobile:' + uuid
+    if kind == 'bluetooth' and uuid:
+        return 'bluetooth:' + uuid
     return ''
 
 

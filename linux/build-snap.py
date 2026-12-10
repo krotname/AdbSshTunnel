@@ -70,6 +70,7 @@ def build(architecture: str, version: str, source: Path, wheels: Path, output: P
     shutil.copyfile(snapdir / 'snap_main.py', root / 'lib' / 'snap_main.py')
     for file in sorted((source / 'linux' / 'adb_ssh_tunnel').glob('*.py')):
         shutil.copyfile(file, pkg / file.name)
+    shutil.copytree(source / 'linux' / 'adb_ssh_tunnel' / 'locales', pkg / 'locales')
     icons = source / 'linux' / 'adb_ssh_tunnel' / 'icons'
     for file in sorted(icons.rglob('*-symbolic.svg')):
         target = pkg / 'icons' / file.relative_to(icons)

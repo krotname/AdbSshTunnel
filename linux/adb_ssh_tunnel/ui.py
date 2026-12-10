@@ -368,12 +368,16 @@ class Application(Adw.Application):
     # Small builders ---------------------------------------------------------
 
     def t(self, en, ru):
-        lang = self.cfg.get('language', 'system')
-        russian = lang == 'ru' or (lang == 'system' and (locale.getlocale()[0] or '').startswith('ru'))
-        return ru if russian else en
+        from .i18n import translate
+        return translate(en, ru, self.cfg.get('language', 'system'))
 
     def pick(self, pair):
         return self.t(*pair)
+
+    def language_name(self):
+        from .i18n import LANGUAGE_NAMES
+        language = self.cfg['language']
+        return self.t('Language: system', 'Язык: системный') if language == 'system' else LANGUAGE_NAMES[language]
 
     def label(self, text='', css=None, selectable=False, center=False):
         item = Gtk.Label(label=text, xalign=0.5 if center else 0, wrap=True, selectable=selectable)
@@ -864,8 +868,10 @@ class Application(Adw.Application):
                   self.t('Language, safety and help', 'Язык, безопасность и помощь'))
         group = self.group(column, self.t('Language', 'Язык'))
         language = Adw.ComboRow(title=self.t('Interface language', 'Язык интерфейса'),
-                                model=Gtk.StringList.new(['System / Системный', 'English', 'Русский']))
-        language.set_selected(('system', 'en', 'ru').index(self.cfg['language']))
+                                model=Gtk.StringList.new([self.t('System', 'Системный'), 'English', 'Русский',
+                                                          '简体中文', 'Español', 'Deutsch']))
+        from .i18n import LANGUAGES
+        language.set_selected(LANGUAGES.index(self.cfg['language']))
         language.connect('notify::selected', self.change_language)
         group.add(language)
         group = self.group(column, self.t('About', 'О приложении'))
@@ -1057,7 +1063,8 @@ class Application(Adw.Application):
         self.persist()
 
     def change_language(self, row, _):
-        self.cfg['language'] = ('system', 'en', 'ru')[row.get_selected()]
+        from .i18n import LANGUAGES
+        self.cfg['language'] = LANGUAGES[row.get_selected()]
         if self.persist():
             # Rebuild with the new language and come back to the same screen.
             GLib.idle_add(self.rebuild_more)
@@ -1257,8 +1264,7 @@ class Application(Adw.Application):
             'networks': (self.t('Keys: ', 'Ключей: ') + str(keys) +
                          (' · ' + identity.split(':', 1)[-1] if identity else '')),
             'port': self.t('Port ', 'Порт ') + str(self.cfg['port']),
-            'more': {'system': self.t('Language: system', 'Язык: системный'), 'en': 'English',
-                     'ru': 'Русский'}[self.cfg['language']] + ' · ' + self.t('About', 'О приложении'),
+            'more': self.language_name() + ' · ' + self.t('About', 'О приложении'),
         }
         for key, text in summaries.items():
             self.set_once('tile-' + key, text, self.tiles[key].set_text)

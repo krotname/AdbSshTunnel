@@ -5,6 +5,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from adb_ssh_tunnel import service
@@ -157,6 +158,21 @@ class NmBuildTest(unittest.TestCase):
     def test_wired(self):
         net = nm_build_network('802-3-ethernet', 'uuid-2', '', '10.0.0.5', 'eth0')
         self.assertEqual(net.identity, 'ethernet:uuid-2')
+
+    def test_pan_profiles_are_distinct_and_fail_closed_without_uuid(self):
+        net = nm_build_network('bluetooth', 'pan-1', '', '192.0.2.50', 'bnep0')
+        other = nm_build_network('bluetooth', 'pan-2', '', '192.0.2.50', 'bnep0')
+        self.assertEqual(net.identity, 'bluetooth:pan-1')
+        self.assertNotEqual(net.identity, other.identity)
+        self.assertEqual(nm_build_network('bluetooth', '', '', '192.0.2.50', 'bnep0').identity, '')
+
+    def test_nm_bluetooth_mac_device_resolves_to_ip_interface(self):
+        from adb_ssh_tunnel.core import current_network
+        answers = ['[{"dev":"bnep0","prefsrc":"192.0.2.50"}]',
+                   'pan-1:bluetooth:DC\\:E5\\:5B\\:EA\\:9C\\:D8', 'bnep0']
+        with patch.dict(os.environ, {}, clear=True), patch('adb_ssh_tunnel.core._command', side_effect=answers) as command:
+            self.assertEqual(current_network().identity, 'bluetooth:pan-1')
+        self.assertEqual(command.call_args.args[-1], 'DC:E5:5B:EA:9C:D8')
 
     def test_rejects_bad_inputs(self):
         self.assertEqual(nm_build_network('vpn', 'u', '', '10.0.0.5', 'tun0').identity, '')

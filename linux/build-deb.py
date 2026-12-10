@@ -21,6 +21,7 @@ def build(architecture: str, output: Path):
         lib.mkdir(parents=True)
         for file in (source / 'adb_ssh_tunnel').glob('*.py'):
             shutil.copyfile(file, lib / file.name)
+        shutil.copytree(source / 'adb_ssh_tunnel' / 'locales', lib / 'locales')
         # Own symbolic icons in a hicolor layout, so GTK recolours them; newer Adwaita
         # themes dropped several legacy names.
         icons = source / 'adb_ssh_tunnel' / 'icons'

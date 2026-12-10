@@ -119,7 +119,7 @@ def validate_config(value: dict) -> dict:
         if any(not isinstance(x, str) or len(x) > 16384 for x in result[field]):
             raise ValueError('Invalid list entry')
     result['keys'] = list(dict.fromkeys(normalize_key(k) for k in result['keys']))
-    if result['language'] not in ('system', 'en', 'ru'):
+    if result['language'] not in ('system', 'en', 'ru', 'zh-Hans', 'es', 'de'):
         raise ValueError('Invalid language')
     return result
 
@@ -174,6 +174,9 @@ def current_network() -> Network:
         for line in _command('nmcli', '-t', '--escape', 'yes', '-f',
                              'UUID,TYPE,DEVICE', 'connection', 'show', '--active').splitlines():
             uuid, kind, device = _fields(line)
+            if kind == 'bluetooth':
+                # NM names Bluetooth devices by peer MAC; the IP interface is bnepN.
+                device = _command('nmcli', '-g', 'GENERAL.IP-IFACE', 'device', 'show', device).strip()
             if device != iface:
                 continue
             if kind == '802-11-wireless':
@@ -183,9 +186,8 @@ def current_network() -> Network:
                     active, ssid = _fields(wifi)
                     if active == 'yes' and ssid:
                         return Network('wifi:' + ssid, address, iface)
-            elif kind in ('802-3-ethernet', 'gsm'):
-                prefix = 'ethernet:' if kind == '802-3-ethernet' else 'mobile:'
-                return Network(prefix + uuid, address, iface)
+            else:
+                return nm_build_network(kind, uuid, '', address, iface)
         return Network()
     except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
         return Network()
@@ -239,7 +241,8 @@ def snap_network() -> Network:
         connection = data.get('connection', {})
         kind = str(value(connection.get('type', '')))
         uuid = str(value(connection.get('uuid', '')))
-        iface = str(get(devices[0], 'org.freedesktop.NetworkManager.Device', 'Interface'))
+        iface = str(get(devices[0], 'org.freedesktop.NetworkManager.Device',
+                        'IpInterface' if kind == 'bluetooth' else 'Interface'))
         ssid = ''
         if kind == '802-11-wireless':
             ap_path = get(devices[0], 'org.freedesktop.NetworkManager.Device.Wireless',

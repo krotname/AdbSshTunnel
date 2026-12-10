@@ -12,7 +12,7 @@
     <string name="usb_turn_off_desc">Deshabilitar la depuración USB</string>
     <string name="usb_settings_desc">Abra la configuración de depuración USB de Android</string>
     <string name="usb_failed">No se pudo cambiar la depuración USB. El estado mostrado se lee desde Android. Verifique la raíz o la concesión de configuración del sistema, o use Developer options. Deshabilitar el USB también detiene su retención de root; La carga y la configuración de la red SSH no se modifican.</string>
-    <string name="bt_title">bluetooth</string>
+    <string name="bt_title">Bluetooth</string>
     <string name="bt_on">encendido</string>
     <string name="bt_on_paired">El · %1$d</string>
     <string name="bt_off">Apagado</string>
@@ -28,7 +28,7 @@
     <string name="bt_settings_desc">Abra la configuración de emparejamiento de Bluetooth</string>
     <string name="bt_pair_desc">Abra la configuración de emparejamiento de Bluetooth</string>
     <string name="bt_in_settings">Android ya no muestra la solicitud. Aquí abra Permisos → Nearby devices → Permitir.</string>
-    <string name="cdp_title">CDP de cromo</string>
+    <string name="cdp_title">Chrome CDP</string>
     <string name="cdp_commands">Comandos de conexión</string>
     <string name="cdp_help">Ayuda y seguridad</string>
     <string name="cdp_summary">DevTools a través de USB o SSH/Wi-Fi</string>
@@ -58,7 +58,7 @@
     <string name="persistent_usb_help">Root mantiene habilitada la depuración de USB y evita que caduquen las claves ADB aprobadas. Las computadoras nuevas aún requieren la confirmación RSA de Android. Después de reiniciar, la recuperación necesita root y es posible que necesite el primer desbloqueo. Desactivar esto restaura el tiempo de espera de la clave anterior y deja la depuración de USB como está.</string>
     <string name="root_su_missing">su no fue encontrado. La raíz no está disponible: puede estar deshabilitada, oculta de esta aplicación o no instalada. Para usar SSH sin root, elija Wireless Debugging en modo ADB.</string>
     <string name="access_settings">Acceso: redes y claves</string>
-    <string name="adb_mode">Modo BAD</string>
+    <string name="adb_mode">Modo ADB</string>
     <string name="wireless_mode">Wireless Debugging (sin raíz)</string>
     <string name="advanced_settings">Más</string>
     <string name="advanced_summary">Idioma, mosaico de Configuración rápida y diagnóstico</string>
@@ -75,7 +75,7 @@
     <string name="app_name">ADB SSH Tunnel</string>
     <string name="tab_tunnel">Túnel</string>
     <string name="tab_networks">Redes</string>
-    <string name="tab_adb">BAsD</string>
+    <string name="tab_adb">ADB</string>
     <string name="tab_settings">Configuración</string>
     <string name="tunnel_intro">Acceso de clave privada al ADB local</string>
     <string name="ssh_tunnel">túnel SSH</string>
@@ -124,7 +124,7 @@
     <string name="root_helper">Instalar/actualizar el controlador ADB</string>
     <string name="root_help">La aplicación instala su propio controlador raíz y protector de arranque temprano. ADB persistente es independiente de SSH. TCP ADB requiere protección verificada; Se conservan la depuración USB y las claves confiables. SSH se ejecuta como usuario de la aplicación.</string>
     <string name="persistent_adb">ADB protegido persistente :5555</string>
-    <string name="root_status">Estado de protección del BAD</string>
+    <string name="root_status">Estado de protección de ADB</string>
     <string name="root_unconfigured">El controlador ADB no ha sido configurado</string>
     <string name="root_configured">Controlador ADB configurado · estado de protección del grifo para una verificación en vivo</string>
     <string name="root_guard_verified">Protección ADB verificada</string>
@@ -174,7 +174,7 @@
     <string name="ssh_closed">SSH cerrado: no hay red permitida. Listas de verificación y permisos de Android</string>
     <string name="waiting_adb">Esperando ADB local: configure el modo seleccionado</string>
     <string name="checking_adb">Comprobando ADB local %1$s</string>
-    <string name="adb_unavailable">BAD local no disponible; configurar la depuración primero</string>
+    <string name="adb_unavailable">ADB local no disponible; configura primero la depuración</string>
     <string name="ssh_ready">SSH :%1$d → ADB :%2$s · destino del cliente 127.0.0.1:5555</string>
     <string name="status_details">Estado del túnel</string>
     <string name="about">Solo autenticación de clave pública. SSH reenvía únicamente al ADB local.</string>
@@ -248,7 +248,7 @@
     <string name="problem_wireless_title">Enciende Wireless Debugging</string>
     <string name="problem_wireless_what">Sin root, el túnel funciona a través de Android Wireless Debugging y ahora mismo está apagado.</string>
     <string name="problem_wireless_todo">1. Toque el botón a continuación para abrir Developer options.\n2. Encienda Wireless Debugging y confirme la red.\n3. Vuelve aquí.</string>
-    <string name="problem_adb_title">El BAD aún no está listo</string>
+    <string name="problem_adb_title">ADB aún no está listo</string>
     <string name="problem_adb_what">El túnel está funcionando, pero el ADB del teléfono aún no responde.</string>
     <string name="problem_adb_todo">1. Abra el modo ADB y verifique el modo elegido.\n2. Sin root: activa Wireless Debugging.\n3. Con root: toque Instalar/actualizar controlador ADB.\n4. Luego toque Intentar de nuevo.</string>
     <string name="problem_discovery_title">No puedo encontrar Wireless Debugging</string>
@@ -291,7 +291,7 @@
     <string name="bluetooth_transport">Transporte Bluetooth</string>
     <string name="bluetooth_help">Nombre de la interfaz Bluetooth PAN: bnep0 o bt-pan. El acceso está cerrado hasta que se permita esta interfaz; el oyente SSH aparece solo en direcciones PAN permitidas.</string>
     <string name="pan_interface">Interfaz: bnep0 o bt-pan</string>
-    <string name="bluetooth_pan">Panorámica Bluetooth</string>
+    <string name="bluetooth_pan">Bluetooth PAN</string>
     <string name="bluetooth_pan_named">Bluetooth PAN (%1$s)</string>
     <string name="api_title">API de control</string>
     <string name="api_help">API JSON de bucle invertido en 127.0.0.1:%1$d, accesible a través del reenvío SSH 127.0.0.1:19192 en el puerto SSH %2$d. Autorización de envío: Portador con el token a continuación; la CLI es herramientas/adbsshctl.py.</string>

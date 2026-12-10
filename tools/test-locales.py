@@ -30,6 +30,9 @@ class LocaleTest(unittest.TestCase):
                     self.assertTrue(text.strip())
                     self.assertEqual(placeholders(base[key]), placeholders(text))
                     self.assertNotRegex(text, r'@@\d+@@|__98765\d+__|__CODE_')
+                    for token in ('ADB', 'SSH', 'Chrome', 'PAN', 'USB', 'CDP'):
+                        if token in base[key]:
+                            self.assertIn(token, text)
             for token in ('9222', 'adb -a'):
                 self.assertIn(token, strings['cdp_security'])
             for token in ('PHONE_ADDRESS', 'USER', 'YOUR_KEY', 'known_hosts'):
@@ -59,6 +62,9 @@ class LocaleTest(unittest.TestCase):
             for en in sources:
                 with self.subTest(locale=lang, text=en):
                     self.assertEqual(placeholders(en), placeholders(translated[en]))
+                    for token in ('ADB', 'SSH', 'Chrome', 'PAN', 'USB', 'CDP'):
+                        if token in en:
+                            self.assertIn(token, translated[en])
             self.assertTrue(translate('Keys: ', 'Ключей: ', lang).endswith(' '))
             self.assertEqual(translate('More', 'Дополнительно', 'system', lang.replace('-', '_')), translated['More'])
 

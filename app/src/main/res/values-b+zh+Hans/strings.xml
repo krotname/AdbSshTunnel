@@ -58,7 +58,7 @@
     <string name="persistent_usb_help">Root 使 USB 调试保持启用状态并防止批准的 ADB 密钥过期。新电脑仍需要 Android RSA 确认。重启后，恢复需要root，并且可能需要第一次解锁。关闭此功能将恢复之前的按键超时并保持 USB 调试不变。</string>
     <string name="root_su_missing">没有找到su。 Root 不可用：它可能已被禁用、对此应用程序隐藏或未安装。要在没有 root 的情况下使用 SSH，请在 ADB 模式下选择 Wireless Debugging。</string>
     <string name="access_settings">访问：网络和密钥</string>
-    <string name="adb_mode">亚行模式</string>
+    <string name="adb_mode">ADB 模式</string>
     <string name="wireless_mode">Wireless Debugging（无根）</string>
     <string name="advanced_settings">更多</string>
     <string name="advanced_summary">语言、快速设置图块和诊断</string>
@@ -75,7 +75,7 @@
     <string name="app_name">ADB SSH Tunnel</string>
     <string name="tab_tunnel">隧道</string>
     <string name="tab_networks">网络</string>
-    <string name="tab_adb">亚洲开发银行</string>
+    <string name="tab_adb">ADB</string>
     <string name="tab_settings">设置</string>
     <string name="tunnel_intro">私钥访问本地ADB</string>
     <string name="ssh_tunnel">SSH隧道</string>
@@ -124,7 +124,7 @@
     <string name="root_helper">安装/更新 ADB 控制器</string>
     <string name="root_help">该应用程序安装自己的根控制器和早期启动防护。持久 ADB 独立于 SSH。 TCP ADB 需要经过验证的保护； USB 调试和可信密钥被保留。 SSH 以应用程序用户身份运行。</string>
     <string name="persistent_adb">持久受保护的 ADB :5555</string>
-    <string name="root_status">亚行保护状态</string>
+    <string name="root_status">ADB 保护状态</string>
     <string name="root_unconfigured">ADB控制器尚未配置</string>
     <string name="root_configured">ADB 控制器已配置·实时检查分接保护状态</string>
     <string name="root_guard_verified">ADB 保护已验证</string>
@@ -248,7 +248,7 @@
     <string name="problem_wireless_title">打开Wireless Debugging</string>
     <string name="problem_wireless_what">无需 root，隧道可通过 Android Wireless Debugging 运行，但现在已关闭。</string>
     <string name="problem_wireless_todo">1. 点击下面的按钮打开Developer options.\n2。打开Wireless Debugging并确认网络.\n3.回到这里吧。</string>
-    <string name="problem_adb_title">亚行尚未准备好</string>
+    <string name="problem_adb_title">ADB 尚未就绪</string>
     <string name="problem_adb_what">隧道正在运行，但手机的 ADB 尚未应答。</string>
     <string name="problem_adb_todo">1. 打开ADB模式并检查所选模式.\n2.无需root：开启Wireless Debugging.\n3。使用 root：点击安装/更新 ADB 控制器.\n4。然后点击重试。</string>
     <string name="problem_discovery_title">找不到Wireless Debugging</string>

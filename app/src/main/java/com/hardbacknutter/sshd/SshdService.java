@@ -18,7 +18,7 @@ public final class SshdService extends Service {
     static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;
     public static volatile String state = "Stopped";
-    /** True while the service runs as a location service and can therefore read the Wi-Fi name in the background. */
+    /** True when root mode or a location foreground service supports background Wi-Fi identity reads. */
     public static volatile boolean readsWifi;
     private java.lang.Process serverProcess;
     private volatile int generation;
@@ -116,8 +116,10 @@ public final class SshdService extends Service {
         if (discovery != null) { discovery.close(); discovery = null; }
         if (networkMonitor != null) networkMonitor.close();
         desiredPort = 0; networks = Collections.emptyList(); listenerNetworks = Collections.emptyList();
-        readsWifi = false;
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        readsWifi = NetworkMonitor.usesRootWifi(this);
+        if (readsWifi) startForeground(19191, notification(),
+            Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
+        if (!readsWifi && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             && ((intent != null && intent.getBooleanExtra("from_activity", false))
                 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)) {
             try { startForeground(19191, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION

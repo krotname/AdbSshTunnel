@@ -5,6 +5,7 @@
 - Root mode identifies the connected Wi-Fi without Android location permissions or enabled system location. Non-root mode keeps the Android permission flow.
 - Trusted-network rules still apply to the exact active physical network. Missing, expired or mismatched root identities deny access.
 - Routine Wi-Fi broadcasts and changes to DNS or routes preserve established connections; explicit revocation still closes them.
+- Changes to denied networks preserve transfers on unchanged allowed networks. Expired root identities still revoke listeners.
 
 ## 2.10.0
 

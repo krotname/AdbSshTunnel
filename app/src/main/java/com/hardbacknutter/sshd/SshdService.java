@@ -31,7 +31,7 @@ public final class SshdService extends Service {
     private ControlServer controlServer;
     private static volatile SshdService instance;
     public static volatile List<NetworkMonitor.Entry> networks = Collections.emptyList();
-    private String networkSignature = "";
+    private List<NetworkMonitor.Entry> listenerNetworks = Collections.emptyList();
     private CountDownLatch serverStopped = new CountDownLatch(0);
     private AdbDiscovery discovery;
     private WirelessDebuggingHold wirelessHold;
@@ -115,7 +115,7 @@ public final class SshdService extends Service {
         if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
         if (discovery != null) { discovery.close(); discovery = null; }
         if (networkMonitor != null) networkMonitor.close();
-        desiredPort = 0; networks = Collections.emptyList(); networkSignature = "";
+        desiredPort = 0; networks = Collections.emptyList(); listenerNetworks = Collections.emptyList();
         readsWifi = NetworkMonitor.usesRootWifi(this);
         if (readsWifi) startForeground(19191, notification(),
             Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
@@ -187,18 +187,12 @@ public final class SshdService extends Service {
     }
     private void reconcile() {
         if (!Settings.enabled(this)) return;
-        SortedSet<String> addresses = new TreeSet<>();
-        StringBuilder signature = new StringBuilder();
-        for (NetworkMonitor.Entry entry : networks) {
-            signature.append(entry.handle).append('/').append(entry.kind).append('/')
-                .append(entry.identity == null ? -1 : entry.identity.length()).append(':').append(entry.identity)
-                .append('/').append(entry.decision.allowed).append('/').append(entry.addresses).append(';');
-            if (entry.decision.allowed) addresses.addAll(entry.addresses);
-        }
-        String updated = signature.toString();
-        if (!updated.equals(networkSignature)) { stopNative(); networkSignature = updated; }
-        if (addresses.isEmpty()) {
+        List<NetworkMonitor.Entry> allowed = NetworkMonitor.listenerNetworks(networks);
+        if (!NetworkMonitor.sameListenerNetworks(listenerNetworks, allowed)) {
             stopNative();
+            listenerNetworks = allowed;
+        }
+        if (allowed.isEmpty()) {
             publish(networks.isEmpty() ? "No available Wi-Fi, mobile or Bluetooth network"
                 : "SSH closed: no allowed network. Check lists and Android permissions");
             return;
@@ -206,6 +200,8 @@ public final class SshdService extends Service {
         if (desiredPort == 0) { publish("Waiting for local ADB: configure the selected mode"); return; }
         if (activePort == desiredPort && (running || pendingPort == desiredPort)) return;
         if (pendingPort == desiredPort) return;
+        SortedSet<String> addresses = new TreeSet<>();
+        for (NetworkMonitor.Entry entry : allowed) addresses.addAll(entry.addresses);
         startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 && !Settings.prefs(this).getBoolean("root_mode", false), addresses);
     }
     private void startForPort(int port, boolean wireless, SortedSet<String> addresses) {

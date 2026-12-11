@@ -19,6 +19,41 @@ public final class NetworkMonitorTest {
         assertFalse(NetworkMonitor.sameEntries(List.of(blocked), List.of(allowed)));
     }
 
+    private static NetworkMonitor.Entry wifi(String identity, long handle, String address, NetworkPolicy policy) {
+        return new NetworkMonitor.Entry(NetworkSettings.Kind.WIFI, identity, identity, "wlan0", handle,
+            List.of(address), policy.decide(identity));
+    }
+
+    @Test public void ignoresDeniedNetworksWhenSelectingListeners() {
+        NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("home"), Set.of());
+        NetworkMonitor.Entry home = wifi("home", 5L, "192.0.2.5", policy);
+        NetworkMonitor.Entry denied = entry("bnep0", policy);
+        NetworkMonitor.Entry otherDenied = entry("bnep1", policy);
+        List<NetworkMonitor.Entry> listeners = NetworkMonitor.listenerNetworks(List.of(home));
+        assertTrue(NetworkMonitor.sameListenerNetworks(listeners,
+            NetworkMonitor.listenerNetworks(List.of(denied, home))));
+        assertTrue(NetworkMonitor.sameListenerNetworks(listeners,
+            NetworkMonitor.listenerNetworks(List.of(otherDenied, home))));
+    }
+
+    @Test public void replacesListenersAfterHandoffWithTheSameAddress() {
+        NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("home", "guest"), Set.of());
+        List<NetworkMonitor.Entry> before = List.of(wifi("home", 5L, "192.0.2.5", policy));
+        List<NetworkMonitor.Entry> after = List.of(wifi("guest", 5L, "192.0.2.5", policy));
+        assertFalse(NetworkMonitor.sameListenerNetworks(
+            NetworkMonitor.listenerNetworks(before), NetworkMonitor.listenerNetworks(after)));
+    }
+
+    @Test public void removesListenerWhenPolicyRevokesAnActiveNetwork() {
+        NetworkPolicy allowed = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("home"), Set.of());
+        NetworkPolicy revoked = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("home"), Set.of("home"));
+        List<NetworkMonitor.Entry> before = List.of(wifi("home", 5L, "192.0.2.5", allowed));
+        List<NetworkMonitor.Entry> after = List.of(wifi("home", 5L, "192.0.2.5", revoked));
+        assertTrue(NetworkMonitor.listenerNetworks(after).isEmpty());
+        assertFalse(NetworkMonitor.sameListenerNetworks(
+            NetworkMonitor.listenerNetworks(before), NetworkMonitor.listenerNetworks(after)));
+    }
+
     @Test public void keepsIdenticalEntries() {
         NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("bnep0"), Set.of());
         assertTrue(NetworkMonitor.sameEntries(List.of(entry("bnep0", policy)), List.of(entry("bnep0", policy))));

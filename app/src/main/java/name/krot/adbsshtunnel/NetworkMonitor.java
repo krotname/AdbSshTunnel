@@ -391,6 +391,27 @@ public final class NetworkMonitor implements AutoCloseable {
         }
     }
 
+    public static List<Entry> listenerNetworks(List<Entry> entries) {
+        List<Entry> listeners = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (entry.decision.allowed && !entry.addresses.isEmpty()) listeners.add(entry);
+        }
+        return listeners;
+    }
+
+    public static boolean sameListenerNetworks(List<Entry> left, List<Entry> right) {
+        if (left.size() != right.size()) return false;
+        for (int index = 0; index < left.size(); index++) {
+            Entry old = left.get(index), current = right.get(index);
+            // The same address can belong to a different network after a handoff.
+            if (old.handle != current.handle || old.kind != current.kind
+                || !Objects.equals(old.identity, current.identity)
+                || !Objects.equals(old.interfaceName, current.interfaceName)
+                || !old.addresses.equals(current.addresses)) return false;
+        }
+        return true;
+    }
+
     static boolean sameEntries(List<Entry> left, List<Entry> right) {
         if (left.size() != right.size()) return false;
         for (int i = 0; i < left.size(); i++) {

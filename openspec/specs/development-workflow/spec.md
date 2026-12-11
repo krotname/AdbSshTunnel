@@ -114,3 +114,14 @@ Android CI SHALL получать Sshd4a по точному SHA
 #### Scenario: Подготовка нового dev
 - **WHEN** CI подготавливает закреплённый backend
 - **THEN** собирается ограниченный Dropbear без SFTP, rsync и их submodules
+
+### Requirement: Подготовленный Android SDK на ARC
+Android CI SHALL использовать приватный корень SDK задания, подготовленный
+из общего неизменяемого образа ARC. Обычное задание SHALL NOT загружать
+Android SDK через setup-android или заменять ANDROID_HOME общим writable-кэшем.
+Существующие runner, пределы, параллелизм и обязательные проверки сохраняются.
+
+#### Scenario: Обычная Android-сборка
+- **WHEN** Android CI работает на штатном ARC runner
+- **THEN** обе переменные SDK указывают на подготовленный корень задания,
+  setup-android пропущен, а отсутствие подготовленного SDK завершает шаг ошибкой

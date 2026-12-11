@@ -66,13 +66,14 @@ jobs:
       - name: Configure toolchain paths
         shell: bash
         run: |
-          echo "ANDROID_HOME=$ARC_CACHE_DIR/android-sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ARC_CACHE_DIR/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=${ANDROID_HOME:?Prepared Android SDK is missing}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?Prepared Android SDK is missing}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        if: ${{ !startsWith(runner.name, 'arc-prod-adler-') }}
         with:
           packages: platform-tools
       - name: Prepare pinned native source

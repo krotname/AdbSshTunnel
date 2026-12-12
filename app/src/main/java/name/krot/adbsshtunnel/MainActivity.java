@@ -22,6 +22,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.*;
@@ -1594,7 +1595,15 @@ public final class MainActivity extends AppCompatActivity {
         for (LanguageOption option : LanguageOption.values()) {
             boolean checked = option == selected;
             String label = languageLabel(option);
-            MaterialButton flag = new MaterialButton(this);
+            MaterialButton flag = new MaterialButton(this) {
+                @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(info);
+                    // MaterialButton sets its own role and state after calling the delegate.
+                    info.setClassName(RadioButton.class.getName());
+                    info.setCheckable(true);
+                    info.setChecked(isSelected());
+                }
+            };
             flag.setAllCaps(false);
             flag.setText(option.flag);
             flag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 24);
@@ -1618,14 +1627,6 @@ public final class MainActivity extends AppCompatActivity {
             flag.setOnClickListener(v -> {
                 if (option != languageOption())
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(option.tag));
-            });
-            ViewCompat.setAccessibilityDelegate(flag, new AccessibilityDelegateCompat() {
-                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfoCompat info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.setClassName(RadioButton.class.getName());
-                    info.setCheckable(true);
-                    info.setChecked(checked);
-                }
             });
             row.addView(flag, new LinearLayout.LayoutParams(-2, -2, 1));
         }

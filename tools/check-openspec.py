@@ -21,6 +21,7 @@ DOC_SUFFIXES = frozenset((
 BEHAVIORAL_TEXT = frozenset(('AGENTS.md', 'CLAUDE.md', 'SKILL.md', 'CMakeLists.txt'))
 ANDROID_TOOLS = frozenset((
     'tools/tunnel-target.h', 'tools/tunnel-parent.h', 'tools/prepare-native.py',
+    'tools/tunnel-forward.h',
     'tools/test-tunnel-parent.c', 'tools/test-root-controller.c',
     'tools/TestHostKeyPublic.java',
 ))

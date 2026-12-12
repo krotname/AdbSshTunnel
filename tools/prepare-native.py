@@ -92,6 +92,7 @@ if "/* Tunnel target environment */" not in text:
 forward = dropbear / "src/svr-tcpfwd.c"
 text = forward.read_text()
 shutil.copyfile(ROOT / "tools/tunnel-target.h", jni.parent / "tunnel-target.h")
+shutil.copyfile(ROOT / "tools/tunnel-forward.h", jni.parent / "tunnel-forward.h")
 if '#include "../../tunnel-target.h"' not in text:
     needle = "    snprintf(portstring, sizeof(portstring), \"%u\", destport);"
     host_needle = "    destport = buf_getint(ses.payload);"
@@ -104,6 +105,13 @@ if '#include "../../tunnel-target.h"' not in text:
         '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));\n'
         '    if (!destport) destport = control_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("CONTROL_TUNNEL_PORT"));\n'
         '    if (!destport) goto out;\n' + needle, 1)
+    forward.write_text(text)
+if '#include "../../tunnel-forward.h"' not in text:
+    target = '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));'
+    if text.count(target) != 1:
+        raise SystemExit("Forwarding activity hook no longer matches")
+    text = '#include "../../tunnel-forward.h"\n' + text.replace(
+        target, target + '\n    if (destport) adb_forward_started();', 1)
     forward.write_text(text)
 server = dropbear / "src/svr-main.c"
 text = server.read_text()

@@ -37,6 +37,7 @@ public final class SshdService extends Service {
     private CountDownLatch serverStopped = new CountDownLatch(0);
     private AdbDiscovery discovery;
     private WirelessDebuggingHold wirelessHold;
+    private ForwardPower forwardPower;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
     private Future<?> rootCheck;
@@ -292,9 +293,11 @@ public final class SshdService extends Service {
                         config.getPath(), getFilesDir().getPath(), Integer.toString(port),
                         Integer.toString(name.krot.adbsshtunnel.BuildConfig.API_PORT)));
                     command.addAll(arguments);
-                    java.lang.Process startedProcess = new ProcessBuilder(command)
+                    ProcessBuilder builder = new ProcessBuilder(command)
                         .redirectInput(new File("/dev/null")).redirectOutput(new File("/dev/null"))
-                        .redirectError(new File(config, "dropbear.err")).start();
+                        .redirectError(new File(config, "dropbear.err"));
+                    forwardPower = new ForwardPower(this, main, builder);
+                    java.lang.Process startedProcess = builder.start();
                     serverProcess = startedProcess;
                     CountDownLatch stopped = new CountDownLatch(1); serverStopped = stopped;
                     activePort = port;
@@ -349,6 +352,7 @@ public final class SshdService extends Service {
         stopProcess();
     }
     private void stopProcess() {
+        if (forwardPower != null) { forwardPower.close(); forwardPower = null; }
         ++generation; running = false; activePort = 0; pendingPort = 0;
         if (serverProcess != null) {
             serverProcess.destroyForcibly(); serverProcess = null;
@@ -375,6 +379,7 @@ public final class SshdService extends Service {
     }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
+        writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
         writer.println("ssh_enabled=" + Settings.enabled(this)
             + " root_mode=" + Settings.prefs(this).getBoolean("root_mode", false));
         if (wirelessHold != null) wirelessHold.dump(writer);

@@ -23,6 +23,9 @@ class GateTest(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding='utf-8')
 
+    def test_forwarding_header_requires_android_spec(self):
+        self.assertEqual(gate.scope('tools/tunnel-forward.h'), gate.ANDROID)
+
     def test_missing_or_empty_baseline_fails_even_without_code(self):
         for content in (None, ''):
             with self.subTest(content=content):

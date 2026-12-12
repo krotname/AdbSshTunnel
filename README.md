@@ -95,6 +95,7 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Control API and CLI | Loopback JSON API described by OpenAPI, with a host CLI for status, rules, keys, USB, Bluetooth, ADB mode, diagnostics and language. |
 | Status at a glance | One Connections card for Wi-Fi, mobile, Bluetooth and USB, a tunnel switch, connection details, diagnostics and a Quick Settings tile. |
 | Five languages | In More, tap a flag for English, Russian, German, Spanish or Simplified Chinese. Tap the globe to follow the system language. |
+| Background scripts on Android | An SSH connection that forwards ADB keeps the CPU awake with the screen off. Close the connection after use to save battery. |
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
 rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).

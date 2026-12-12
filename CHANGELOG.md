@@ -4,6 +4,7 @@
 
 - Choose a language directly from a row of flags in More. The globe restores the system language.
 - Android removes unused library code and resources from release builds.
+- Android uses the WAKE_LOCK permission to keep scripts running with the screen off while an SSH connection forwards ADB. Close idle connections to save battery.
 - Root mode identifies the connected Wi-Fi without Android location permissions or enabled system location. Non-root mode keeps the Android permission flow.
 - Trusted-network rules still apply to the exact active physical network. Missing, expired or mismatched root identities deny access.
 - Routine Wi-Fi broadcasts and changes to DNS or routes preserve established connections; explicit revocation still closes them.

@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "tunnel-parent.h"
 #include "tunnel-target.h"
+#include "tunnel-forward.h"
+#include <assert.h>
 #include <errno.h>
 #include <poll.h>
 #include <stdio.h>
@@ -9,6 +11,51 @@
 #include <time.h>
 
 static int report_fd;
+
+static int forwarding(int fd) {
+    struct flock lock = {0};
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    lock.l_len = 1;
+    assert(fcntl(fd, F_GETLK, &lock) == 0);
+    return lock.l_type == F_RDLCK;
+}
+
+static void check_forward_lifetime(void) {
+    char path[] = "/tmp/adb-forward-XXXXXX";
+    int fd = mkstemp(path);
+    assert(fd >= 0 && setenv("ADB_FORWARD_MARKER", path, 1) == 0);
+    assert(!forwarding(fd));
+    int ready[2];
+    assert(pipe(ready) == 0);
+    pid_t workers[2];
+    for (int i = 0; i < 2; ++i) {
+        workers[i] = fork();
+        assert(workers[i] >= 0);
+        if (workers[i] == 0) {
+            close(fd);
+            adb_forward_started();
+            adb_forward_started();
+            assert(write(ready[1], "R", 1) == 1);
+            for (;;) pause();
+        }
+        struct pollfd p = { .fd = ready[0], .events = POLLIN };
+        char response;
+        assert(poll(&p, 1, 3000) == 1 && read(ready[0], &response, 1) == 1);
+        assert(forwarding(fd));
+    }
+    for (int i = 0; i < 2; ++i) {
+        assert(kill(workers[i], i == 0 ? SIGTERM : SIGKILL) == 0);
+        assert(waitpid(workers[i], NULL, 0) == workers[i]);
+        assert(forwarding(fd) == (i == 0));
+    }
+    close(ready[0]);
+    close(ready[1]);
+    close(fd);
+    assert(unlink(path) == 0);
+    unsetenv("ADB_FORWARD_MARKER");
+    puts("Concurrent ADB forwarding lock and last worker exit passed");
+}
 
 static void report(pid_t pid) {
     if (write(report_fd, &pid, sizeof(pid)) != sizeof(pid)) _exit(2);
@@ -110,6 +157,7 @@ static int check_targets(void) {
 
 int main(void) {
     if (check_targets() != 0) return 3;
+    check_forward_lifetime();
     if (prctl(PR_SET_CHILD_SUBREAPER, 1) != 0) return 2;
     if (!check_tree(0)) { fputs("Server stop left a connection alive\n", stderr); return 1; }
     if (!check_tree(1)) { fputs("App death left a server or connection alive\n", stderr); return 1; }

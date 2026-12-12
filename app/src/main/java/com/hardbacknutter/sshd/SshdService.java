@@ -27,6 +27,8 @@ public final class SshdService extends Service {
     private int activePort;
     private int desiredPort, pendingPort;
     private NetworkMonitor networkMonitor;
+    private GuestSession guest;
+    private int guestMessage;
     private BluetoothPanRecovery panRecovery;
     private ControlServer controlServer;
     private static volatile SshdService instance;
@@ -97,6 +99,42 @@ public final class SshdService extends Service {
     public static void refreshNetworkPolicies() {
         SshdService service = instance;
         if (service != null && service.networkMonitor != null) service.networkMonitor.refreshPolicies();
+    }
+
+    // In-process UI only. Never accept a destination via an intent or the control API.
+    public static boolean guestRunning() { return instance != null && instance.guest != null; }
+    public static int guestStatus() { return instance == null ? 0 : instance.guestMessage; }
+    public static int startGuest(String address) {
+        SshdService service = instance;
+        if (service == null || !Settings.enabled(service) || service.desiredPort == 0)
+            return R.string.guest_start_tunnel;
+        if (service.guest != null) return 0;
+        NetworkMonitor.Entry wifi = GuestSession.guest(networks);
+        if (wifi == null) return R.string.guest_network;
+        HandoffTransport transport;
+        try { transport = new HandoffTransport(address); }
+        catch (IllegalArgumentException e) { return R.string.guest_format; }
+        service.stopNative();
+        service.listenerNetworks = Collections.emptyList();
+        service.guest = new GuestSession(service, transport, wifi, service::guestProgress, service::endGuest);
+        service.guest.start();
+        service.reconcile();
+        return 0;
+    }
+    public static void cancelGuest() {
+        if (guestRunning()) instance.endGuest(R.string.guest_ended);
+    }
+    private void guestProgress(int message) {
+        guestMessage = message;
+        if (message == R.string.guest_active) publish("Guest Wi-Fi connected");
+        else if (message == R.string.guest_switch) publish("Guest Wi-Fi switching");
+        else if (message == R.string.guest_mobile) publish("Guest Wi-Fi key exchange");
+        else publish("Guest Wi-Fi requesting mobile");
+    }
+    private void endGuest(int message) {
+        stopNative();
+        guestMessage = message;
+        reconcile();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -185,6 +223,21 @@ public final class SshdService extends Service {
     }
     private void reconcile() {
         if (!Settings.enabled(this)) return;
+        if (guest != null) {
+            if (!guest.update(networks, running && activePort == desiredPort)) {
+                endGuest(R.string.guest_changed);
+                return;
+            }
+            if (guest == null || desiredPort == 0 || pendingPort == desiredPort ||
+                    (running && activePort == desiredPort)) return;
+            if (running || pendingPort != 0) {
+                endGuest(R.string.guest_changed);
+                return;
+            }
+            startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 &&
+                    !Settings.prefs(this).getBoolean("root_mode", false), new TreeSet<>());
+            return;
+        }
         List<NetworkMonitor.Entry> allowed = NetworkMonitor.listenerNetworks(networks);
         if (!NetworkMonitor.sameListenerNetworks(listenerNetworks, allowed)) {
             stopNative();
@@ -204,7 +257,7 @@ public final class SshdService extends Service {
     }
     private void startForPort(int port, boolean wireless, SortedSet<String> addresses) {
         boolean rootMode = Settings.prefs(this).getBoolean("root_mode", false);
-        stopNative();
+        stopProcess();
         int token = ++generation;
         pendingPort = port;
         publish("Checking local ADB " + port);
@@ -219,7 +272,12 @@ public final class SshdService extends Service {
             final String error = failure;
             main.post(() -> {
                 if (token != generation || !Settings.enabled(this) || rootMode != Settings.prefs(this).getBoolean("root_mode", false)) return;
-                if (error != null) { pendingPort = 0; publish(error); return; }
+                if (error != null) {
+                    pendingPort = 0;
+                    if (guest != null) stopNative();
+                    publish(error);
+                    return;
+                }
                 try {
                     Settings.writePolicy(this, 5555);
                     File config = Settings.config(this);
@@ -264,6 +322,11 @@ public final class SshdService extends Service {
                             if (!listening) { failAndStop("SSH listener failed"); return; }
                             running = true;
                             pendingPort = 0;
+                            if (guest != null) {
+                                guestProgress(R.string.guest_request);
+                                reconcile();
+                                return;
+                            }
                             publish("SSH :" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT + " → ADB :" + port + " · client target 127.0.0.1:5555");
                         });
                     });
@@ -276,6 +339,14 @@ public final class SshdService extends Service {
         stopNative(); publish(message); stopSelf();
     }
     private void stopNative() {
+        if (guest != null) {
+            guest.close();
+            guest = null;
+            guestMessage = R.string.guest_ended;
+        }
+        stopProcess();
+    }
+    private void stopProcess() {
         ++generation; running = false; activePort = 0; pendingPort = 0;
         if (serverProcess != null) {
             serverProcess.destroyForcibly(); serverProcess = null;

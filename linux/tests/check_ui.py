@@ -93,6 +93,12 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'XDG_CONFIG_H
                 opener()
                 settle()
                 assert app.window.get_width() <= width, (opener.__name__, language, width, app.window.get_width())
+                if opener == app.open_more:
+                    flags = app.language_buttons
+                    assert len(flags) == 6
+                    assert [tag for tag, flag in flags.items() if flag.get_active()] == [language]
+                    assert all(flag.get_width() >= 40 and flag.get_tooltip_text() for flag in flags.values())
+                    assert {flag.get_parent().get_orientation() for flag in flags.values()} == {Gtk.Orientation.HORIZONTAL}
                 app.nav.pop_to_tag('main')
             settle()
             print(f'GTK {language} {width}px: layout, controls and deeper pages OK')
@@ -106,6 +112,20 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'XDG_CONFIG_H
         settle()
         assert not app.compact, 'A tall window must leave the compact main screen'
         print(f'GTK {language} 360x680: compact main screen fits without scrolling')
+    app.open_more()
+    settle()
+    with patch('adb_ssh_tunnel.ui.save_config', side_effect=OSError('No space left on device')):
+        app.language_buttons['en'].set_active(True)
+    assert app.cfg['language'] == 'ru' and app.language_buttons['ru'].get_active()
+    before = app.cfg.copy()
+    for tag in ('es', 'de', 'zh-Hans', 'en', 'system', 'ru'):
+        app.language_buttons[tag].set_active(True)
+        settle()
+        assert app.cfg == before | {'language': tag}
+        assert app.language_buttons[tag].get_active()
+    app.nav.pop_to_tag('main')
+    settle()
+    print('GTK language flags, failed write and system reset OK')
     # A failed write must show its own reason, not the port-range hint.
     app.open_port()
     settle()

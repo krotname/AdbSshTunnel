@@ -61,9 +61,10 @@ public final class WirelessDebuggingHold implements AutoCloseable {
     private String trustedWifiState() {
         try {
             LocationManager location = context.getSystemService(LocationManager.class);
-            if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            if (!NetworkMonitor.usesRootWifi(context)
+                && context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
                 return "location_permission_missing";
-            if (location == null || !location.isLocationEnabled()) return "location_disabled";
+            if (!NetworkMonitor.usesRootWifi(context) && (location == null || !location.isLocationEnabled())) return "location_disabled";
             ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
             if (manager == null) return "connectivity_unavailable";
             String reason = "no_wifi_entry";

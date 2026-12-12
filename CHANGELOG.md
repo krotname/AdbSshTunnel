@@ -1,5 +1,14 @@
 # Changelog
 
+## Android 3.4.0 and Linux 3.2.0
+
+- Choose a language directly from a row of flags in More. The globe restores the system language.
+- Android removes unused library code and resources from release builds.
+- Root mode identifies the connected Wi-Fi without Android location permissions or enabled system location. Non-root mode keeps the Android permission flow.
+- Trusted-network rules still apply to the exact active physical network. Missing, expired or mismatched root identities deny access.
+- Routine Wi-Fi broadcasts and changes to DNS or routes preserve established connections; explicit revocation still closes them.
+- Changes to denied networks preserve transfers on unchanged allowed networks. Expired root identities still revoke listeners.
+
 ## 3.3.0
 
 - Android can start an SSH session over mobile data and continue it on an unlisted Wi-Fi network. The optional [desktop helper](tools/guest_wifi.py) must be reachable over both networks. The phone opens no incoming guest port and saves no new trust rule.

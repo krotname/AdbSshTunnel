@@ -1020,14 +1020,15 @@ public final class MainActivity extends AppCompatActivity {
         if (kind == NetworkSettings.Kind.BLUETOOTH) { editNetwork(kind); return; }
         List<String> missing = new ArrayList<>();
         // Android 12+ ignores a request for precise location unless approximate location is asked with it.
-        if (kind != NetworkSettings.Kind.MOBILE && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
+        if (kind != NetworkSettings.Kind.MOBILE && !NetworkMonitor.usesRootWifi(this)
+            && !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
             missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
             missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         }
         if (kind != NetworkSettings.Kind.WIFI && !UiText.granted(this, Manifest.permission.READ_PHONE_STATE))
             missing.add(Manifest.permission.READ_PHONE_STATE);
         if (missing.isEmpty()) {
-            if (kind != NetworkSettings.Kind.MOBILE && !UiText.locationOn(this))
+            if (kind != NetworkSettings.Kind.MOBILE && !NetworkMonitor.usesRootWifi(this) && !UiText.locationOn(this))
                 openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
             else { watchNetworks(); refresh(); }
             return;
@@ -1038,7 +1039,7 @@ public final class MainActivity extends AppCompatActivity {
     /** Permissions and system location that decide whether the current networks can be named. */
     private String identityAccess() {
         return UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) + "|" + UiText.locationOn(this)
-            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE);
+            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE) + "|" + NetworkMonitor.usesRootWifi(this);
     }
     private void openSettings(Intent intent, int hint) {
         try {
@@ -1048,7 +1049,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** A tunnel started without location access cannot read the Wi-Fi name; one restart from the open app can. */
     private void reviveIdentity() {
-        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi
+        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi || NetworkMonitor.usesRootWifi(this)
             || !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) || !UiText.locationOn(this)) return;
         boolean named = false, blind = false;
         for (NetworkMonitor.Entry entry : networks)
@@ -1393,6 +1394,7 @@ public final class MainActivity extends AppCompatActivity {
             boolean selected = checkedId == rootChoice.getId();
             if (selected != rootMode()) {
                 name.krot.adbsshtunnel.Settings.prefs(MainActivity.this).edit().putBoolean("root_mode", selected).commit();
+                if (networkMonitor != null) networkMonitor.refreshPolicies();
                 if (name.krot.adbsshtunnel.Settings.enabled(MainActivity.this)) SshdService.select(MainActivity.this, true);
             }
             displayMode.run(); refresh();
@@ -1552,8 +1554,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void advancedSettings() {
         LinearLayout preferences = sheetBody(SHEET_MORE, R.drawable.ic_settings, Look.ORANGE, R.string.advanced_settings);
-        action(preferences, R.string.language, this::language);
-        text(preferences, languageName(), 15);
+        languageRow(preferences);
         action(preferences, R.string.quick_settings, this::addTile);
         action(preferences, R.string.host_key, this::showHostKey);
         action(preferences, R.string.status_details, this::showStatus);
@@ -1566,41 +1567,59 @@ public final class MainActivity extends AppCompatActivity {
         primary(pane.body, Look.ORANGE, s(R.string.close), pane::close);
         pane.show();
     }
-    private String languageName() {
-        String selected = AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        return selected.isEmpty() ? s(R.string.system_language) : nativeLanguageName(selected.split(",")[0]);
+    private LanguageOption languageOption() {
+        return LanguageOption.current(AppCompatDelegate.getApplicationLocales().toLanguageTags());
     }
-    private static final String[] LANGUAGE_TAGS = {"", "ru", "en", "zh-Hans", "es", "de"};
-    private static String nativeLanguageName(String tag) {
-        java.util.Locale locale = java.util.Locale.forLanguageTag(tag);
+    private String languageLabel(LanguageOption option) {
+        if (option == LanguageOption.SYSTEM) return s(R.string.system_language);
+        java.util.Locale locale = java.util.Locale.forLanguageTag(option.tag);
         return locale.getDisplayName(locale);
+    }
+    private String languageName() {
+        return languageLabel(languageOption());
     }
     private String versionName() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
         catch (PackageManager.NameNotFoundException e) { return ""; }
     }
-    private void language() {
-        String tags = AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        int selected = Math.max(0, Arrays.asList(LANGUAGE_TAGS).indexOf(tags));
-        String[] labels = new String[LANGUAGE_TAGS.length];
-        labels[0] = s(R.string.system_language);
-        for (int i = 1; i < labels.length; i++) labels[i] = nativeLanguageName(LANGUAGE_TAGS[i]);
-        Pane pane = new Pane(R.drawable.ic_language, Look.ORANGE, s(R.string.language));
-        for (int i = 0; i < labels.length; i++) {
-            int choice = i;
-            boolean checked = i == selected;
-            MaterialButton row = action(pane.body, labels[i], () -> {
-                pane.close();
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(
-                    LANGUAGE_TAGS[choice]));
-            });
+    private void languageRow(LinearLayout parent) {
+        LanguageOption selected = languageOption();
+        text(parent, s(R.string.language) + " · " + languageLabel(selected), 15);
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        scroll.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        parent.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        for (LanguageOption option : LanguageOption.values()) {
+            boolean checked = option == selected;
+            String label = languageLabel(option);
+            MaterialButton flag = new MaterialButton(this);
+            flag.setAllCaps(false);
+            flag.setText(option.flag);
+            flag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 24);
+            flag.setSingleLine();
+            flag.setContentDescription(label);
+            flag.setTooltipText(label);
+            flag.setPadding(0, 0, 0, 0);
+            flag.setMinWidth(dp(48));
+            flag.setMinimumWidth(dp(48));
+            flag.setMinHeight(dp(52));
+            flag.setCornerRadius(dp(14));
+            flag.setBackgroundTintList(ColorStateList.valueOf(
+                color(checked ? Look.ORANGE.soft : R.color.row)));
+            flag.setSelected(checked);
             if (checked) {
-                row.setBackgroundTintList(ColorStateList.valueOf(color(Look.ORANGE.soft)));
-                row.setIconResource(R.drawable.ic_check);
-                row.setIconTint(ColorStateList.valueOf(color(Look.ORANGE.strong)));
-                row.setIconGravity(MaterialButton.ICON_GRAVITY_END);
+                flag.setStrokeWidth(dp(2));
+                flag.setStrokeColor(ColorStateList.valueOf(color(Look.ORANGE.strong)));
+                scroll.post(() -> scroll.scrollTo(Math.max(0,
+                    flag.getLeft() - (scroll.getWidth() - flag.getWidth()) / 2), 0));
             }
-            ViewCompat.setAccessibilityDelegate(row, new AccessibilityDelegateCompat() {
+            flag.setOnClickListener(v -> {
+                if (option != languageOption())
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(option.tag));
+            });
+            ViewCompat.setAccessibilityDelegate(flag, new AccessibilityDelegateCompat() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfoCompat info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
                     info.setClassName(RadioButton.class.getName());
@@ -1608,9 +1627,8 @@ public final class MainActivity extends AppCompatActivity {
                     info.setChecked(checked);
                 }
             });
+            row.addView(flag, new LinearLayout.LayoutParams(-2, -2, 1));
         }
-        secondary(pane.body, Look.ORANGE, s(R.string.cancel), pane::close);
-        pane.show();
     }
     private void editKeys() {
         Pane pane = new Pane(R.drawable.ic_key, Look.GREEN, s(R.string.trusted_keys));

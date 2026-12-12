@@ -20,6 +20,7 @@ public final class UiText {
     /** Why Android hides the name of the current network of this kind, worded as what restores it. */
     public static String hiddenReason(Context context, NetworkSettings.Kind kind) {
         if (kind == NetworkSettings.Kind.WIFI) {
+            if (NetworkMonitor.usesRootWifi(context)) return context.getString(R.string.hidden_wifi_root);
             if (!granted(context, Manifest.permission.ACCESS_FINE_LOCATION))
                 return context.getString(R.string.hidden_wifi_permission);
             return context.getString(locationOn(context) ? R.string.hidden_wifi : R.string.hidden_wifi_location);

@@ -116,6 +116,8 @@ CSS = """
 .btn-green {{ background-color: #16A34A; color: white; }}
 .btn-green:hover {{ background-color: #15803D; }}
 .note {{ color: {muted}; font-size: 13px; }}
+.language-flag {{ padding: 2px; font-size: 21px; border-radius: 12px; }}
+.language-flag:checked {{ box-shadow: inset 0 0 0 2px {ink}; }}
 .mono {{ font-family: monospace; }}
 """
 
@@ -866,14 +868,27 @@ class Application(Adw.Application):
         page.set_tag('more')
         self.hero(column, 'emblem-system-symbolic', 'orange', self.t('More', 'Дополнительно'),
                   self.t('Language, safety and help', 'Язык, безопасность и помощь'))
-        group = self.group(column, self.t('Language', 'Язык'))
-        language = Adw.ComboRow(title=self.t('Interface language', 'Язык интерфейса'),
-                                model=Gtk.StringList.new([self.t('System', 'Системный'), 'English', 'Русский',
-                                                          '简体中文', 'Español', 'Deutsch']))
-        from .i18n import LANGUAGES
-        language.set_selected(LANGUAGES.index(self.cfg['language']))
-        language.connect('notify::selected', self.change_language)
-        group.add(language)
+        from .i18n import LANGUAGES, LANGUAGE_NAMES
+        group = self.group(column, self.t('Language', 'Язык'), self.language_name())
+        symbols = {'system': '🌐', 'ru': '🇷🇺', 'en': '🇬🇧', 'zh-Hans': '🇨🇳', 'es': '🇪🇸', 'de': '🇩🇪'}
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, homogeneous=True)
+        self.language_buttons = {}
+        for tag in LANGUAGES:
+            name = self.t('System', 'Системный') if tag == 'system' else LANGUAGE_NAMES[tag]
+            flag = Gtk.ToggleButton(tooltip_text=name, width_request=44, height_request=48, hexpand=True)
+            flag.add_css_class('flat')
+            flag.add_css_class('language-flag')
+            flag.set_child(Gtk.Label(label=symbols[tag]))
+            flag.update_property([Gtk.AccessibleProperty.LABEL], [name])
+            if self.language_buttons:
+                flag.set_group(self.language_buttons['system'])
+            flag.set_active(tag == self.cfg['language'])
+            self.language_buttons[tag] = flag
+            row.append(flag)
+        for tag, flag in self.language_buttons.items():
+            flag.connect('toggled', self.change_language, tag)
+        group.add(Gtk.ScrolledWindow(child=row, vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                     hscrollbar_policy=Gtk.PolicyType.AUTOMATIC))
         group = self.group(column, self.t('About', 'О приложении'))
         group.add(Adw.ActionRow(title=self.t('Version', 'Версия'), subtitle=f'Linux {__version__}'))
         security = Adw.ActionRow(title=self.t('Security', 'Безопасность'), subtitle=self.t(
@@ -1062,12 +1077,14 @@ class Application(Adw.Application):
         self.cfg['mode'] = ('allowlist', 'blocklist', 'disabled')[row.get_selected()]
         self.persist()
 
-    def change_language(self, row, _):
-        from .i18n import LANGUAGES
-        self.cfg['language'] = LANGUAGES[row.get_selected()]
+    def change_language(self, flag, tag):
+        if not flag.get_active() or self.cfg['language'] == tag:
+            return
+        self.cfg['language'] = tag
         if self.persist():
-            # Rebuild with the new language and come back to the same screen.
             GLib.idle_add(self.rebuild_more)
+        else:
+            self.language_buttons[self.cfg['language']].set_active(True)
 
     def rebuild_more(self):
         self.build()

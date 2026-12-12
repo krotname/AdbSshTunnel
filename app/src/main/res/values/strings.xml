@@ -284,6 +284,7 @@
     <string name="hidden_wifi_permission">Name hidden: precise location is needed</string>
     <string name="hidden_wifi_location">Name hidden: Android location is off</string>
     <string name="hidden_wifi">Network name is unavailable</string>
+    <string name="hidden_wifi_root">Name hidden: check root access and reconnect Wi-Fi</string>
     <string name="hidden_mobile_permission">Operator hidden: Phone permission is needed</string>
     <string name="hidden_mobile">Operator not identified</string>
     <string name="identify_in_settings">Android no longer shows the request. Here open Permissions → Location → Allow only while using the app and turn on Use precise location.</string>

@@ -318,4 +318,5 @@
     <string name="guest_failed">Connection failed. Check the helper, OpenSSH and both network routes.</string>
     <string name="guest_certificate">TLS verification failed. Check the certificate and fingerprint on your computer.</string>
     <string name="guest_ended">Guest session ended.</string>
+    <string name="hidden_wifi_root">Name hidden: check root access and reconnect Wi-Fi</string>
 </resources>

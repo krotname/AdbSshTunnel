@@ -2,9 +2,9 @@
 
 ## Linux
 
-- Версия Linux: `linux/adb_ssh_tunnel/__init__.py`, **3.1.0**; Android 3.1.0.
+- Версия Linux: `linux/adb_ssh_tunnel/__init__.py`, **3.2.0**; Android 3.4.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
-- Артефакты: `adb-ssh-tunnel_3.1.0_arm64.deb` и `adb-ssh-tunnel_3.1.0_amd64.deb`,
+- Артефакты: `adb-ssh-tunnel_3.2.0_arm64.deb` и `adb-ssh-tunnel_3.2.0_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
 - Snap: строгое confinement, `adb-ssh-tunnel`, core24, arm64+amd64, каналы
   `latest/stable`. Резидентный GUI вместо systemd-юнита, hidden-автозапуск,
@@ -25,7 +25,7 @@
   GUI RU/EN/ZH/ES/DE на Phosh 360 логических пикселей и обычном desktop.
 - ARM64 устанавливается и проверяется на Linux-телефоне по прямому поручению.
   Пустой `adb devices` подтверждает серверный путь, не команды на Android.
-- Канал — GitHub Release `linux-v3.1.0`, отдельный от Android и `latest` APK.
+- Канал — GitHub Release `linux-v3.2.0`, отдельный от Android и `latest` APK.
   Не делать Linux-only release latest для Android-ссылок.
 - Перед выпуском — Reversa 1.3.6, внешний review с проверкой SSH/auth, CI точного head,
   самостоятельный diff, merge и main CI. Затем публичный readback/download,
@@ -39,8 +39,8 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 3.3.0 (SemVer 2.0.0) |
-| Android versionCode | 28, отдельное техническое поле |
+| Версия Android | `app/build.gradle` 3.4.0 (SemVer 2.0.0) |
+| Android versionCode | 29, отдельное техническое поле |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Два варианта `full` и `rustore`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
 | Сборка | Red / Linux, изолированный непривилегированный ARC job с постоянным кэшем; Windows-сборки только White |

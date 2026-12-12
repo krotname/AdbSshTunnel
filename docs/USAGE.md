@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `2.10.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.2.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -77,6 +77,12 @@ installing either over the other preserves app data. Saved keep-enabled preferen
 are ignored in RuStore; the full APK can use them again.
 
 ## Network rules
+
+In Root ADB mode the app reads the current Wi-Fi SSID through a bounded,
+read-only root helper. Location permissions and the Android location toggle
+are not needed in this mode. The reply must match the current physical network,
+interface and IP address; a failed or expired read closes Wi-Fi access.
+Allowlist and blocklist rules still apply, including immediate revocation.
 
 Wi-Fi SSIDs and mobile operator PLMN codes (MCC + MNC) have independent allowlists
 and blocklists. Matching is exact, including SSID case and spaces. A blocklist

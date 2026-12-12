@@ -9,6 +9,7 @@ import android.net.wifi.*;
 import android.os.*;
 import android.telephony.*;
 import androidx.core.content.ContextCompat;
+import java.io.IOException;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.Executors;
@@ -55,10 +56,31 @@ public final class NetworkMonitor implements AutoCloseable {
     }
     private ConnectivityManager.NetworkCallback callback;
     private ScheduledExecutorService bluetoothScanner;
+    private ScheduledExecutorService rootWifiScanner;
+    private RootWifiSnapshot rootWifi;
+    private long rootWifiGeneration;
+    private boolean rootWifiReading, rootRegistration;
     private volatile List<Entry> bluetoothEntries = Collections.emptyList();
     private final BroadcastReceiver location = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { refresh(); }
+        @SuppressWarnings("deprecation")
+        @Override public void onReceive(Context c, Intent i) {
+            if (LocationManager.MODE_CHANGED_ACTION.equals(i.getAction())) {
+                if (!usesRootWifi(context)) refresh();
+                return;
+            }
+            if (!usesRootWifi(context)) return;
+            // Discard an in-flight read, but keep a live binding during routine Wi-Fi events.
+            ++rootWifiGeneration;
+            NetworkInfo info = i.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
+            if ((WifiManager.WIFI_STATE_CHANGED_ACTION.equals(i.getAction())
+                    && i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN) != WifiManager.WIFI_STATE_ENABLED)
+                    || (info != null && !info.isConnected())) {
+                rootWifi = null; emit();
+            }
+            requestRootWifi(true);
+        }
     };
+    public static boolean usesRootWifi(Context context) { return Settings.prefs(context).getBoolean("root_mode", false); }
     public NetworkMonitor(Context context, Listener listener) {
         this.context = context; this.listener = listener;
         manager = context.getSystemService(ConnectivityManager.class);
@@ -74,13 +96,20 @@ public final class NetworkMonitor implements AutoCloseable {
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
                 if (!current()) return;
                 observed.computeIfAbsent(network, n -> new Observed()).capabilities = caps; emit();
+                requestRootWifi();
             }
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
                 if (!current()) return;
+                Observed previous = observed.get(network);
+                if ((previous == null || previous.capabilities == null
+                        || previous.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+                        && (previous == null || !sameWifiBinding(previous.links, links))) invalidateRootWifi();
                 observed.computeIfAbsent(network, n -> new Observed()).links = links; emit();
+                requestRootWifi();
             }
             @Override public void onLost(Network network) {
                 if (!current()) return;
+                if (rootWifi != null && rootWifi.handle == network.getNetworkHandle()) invalidateRootWifi();
                 observed.remove(network); emit();
             }
             @Override public void onBlockedStatusChanged(Network network, boolean blocked) {
@@ -91,11 +120,15 @@ public final class NetworkMonitor implements AutoCloseable {
     public void start() {
         if (closed) return;
         try {
+            IntentFilter identities = new IntentFilter(LocationManager.MODE_CHANGED_ACTION);
+            identities.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
+            identities.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
             ContextCompat.registerReceiver(context, location,
-                new IntentFilter(LocationManager.MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED);
+                identities, ContextCompat.RECEIVER_NOT_EXPORTED);
             receiverRegistered = true;
             registerNetworks();
             startBluetoothScan();
+            startRootWifiScan();
             subscriptions = context.getSystemService(SubscriptionManager.class);
             if (subscriptions != null && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
                 if (Build.VERSION.SDK_INT >= 30)
@@ -106,7 +139,8 @@ public final class NetworkMonitor implements AutoCloseable {
         } catch (RuntimeException e) { close(); listener.onNetworks(Collections.emptyList()); }
     }
     private void registerNetworks() {
-        callback = Build.VERSION.SDK_INT >= 31
+        rootRegistration = usesRootWifi(context);
+        callback = Build.VERSION.SDK_INT >= 31 && !rootRegistration
             ? new Callback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) : new Callback();
         manager.registerNetworkCallback(new NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -119,6 +153,7 @@ public final class NetworkMonitor implements AutoCloseable {
         callback = null;
         boolean wasRegistered = registered;
         registered = false;
+        invalidateRootWifi();
         observed.clear();
         emit();
         try {
@@ -188,8 +223,9 @@ public final class NetworkMonitor implements AutoCloseable {
             else continue;
             String id = null, label = kind == NetworkSettings.Kind.WIFI ? "Wi-Fi" : "Mobile";
             try {
-                if (kind == NetworkSettings.Kind.WIFI) id = wifiIdentity(caps);
-                else {
+                if (kind == NetworkSettings.Kind.WIFI) {
+                    if (!usesRootWifi(context)) id = wifiIdentity(caps);
+                } else {
                     TelephonyManager phone = mobileManager(caps);
                     if (phone != null) {
                         String operator = phone.getNetworkOperator();
@@ -207,6 +243,8 @@ public final class NetworkMonitor implements AutoCloseable {
                     && !address.isLoopbackAddress() && !address.isMulticastAddress()) addresses.add(address.getHostAddress());
             }
             Collections.sort(addresses);
+            if (kind == NetworkSettings.Kind.WIFI && usesRootWifi(context) && rootWifi != null)
+                id = rootWifi.identity(item.getKey().getNetworkHandle(), links.getInterfaceName(), addresses, SystemClock.elapsedRealtime());
             entries.add(new Entry(kind, id, label, links.getInterfaceName(), item.getKey().getNetworkHandle(),
                 addresses, NetworkSettings.read(context, kind).decide(id)));
         }
@@ -219,6 +257,8 @@ public final class NetworkMonitor implements AutoCloseable {
     @Override public void close() {
         closed = true;
         synchronized (this) { if (bluetoothScanner != null) { bluetoothScanner.shutdownNow(); bluetoothScanner = null; } }
+        if (rootWifiScanner != null) { rootWifiScanner.shutdownNow(); rootWifiScanner = null; }
+        invalidateRootWifi();
         if (registered) { manager.unregisterNetworkCallback(callback); registered = false; }
         if (receiverRegistered) { context.unregisterReceiver(location); receiverRegistered = false; }
         if (subscriptionsRegistered) { subscriptions.removeOnSubscriptionsChangedListener(subscriptionChanges); subscriptionsRegistered = false; }
@@ -232,6 +272,60 @@ public final class NetworkMonitor implements AutoCloseable {
             catch (RuntimeException ignored) { }
         }
         phones.clear();
+    }
+
+    private void invalidateRootWifi() { ++rootWifiGeneration; rootWifi = null; }
+    private static boolean sameWifiBinding(LinkProperties before, LinkProperties after) {
+        if (before == null || after == null || !Objects.equals(before.getInterfaceName(), after.getInterfaceName())) return false;
+        Set<String> left = new HashSet<>(), right = new HashSet<>();
+        for (LinkAddress address : before.getLinkAddresses())
+            if (address.getAddress() instanceof Inet4Address) left.add(address.getAddress().getHostAddress());
+        for (LinkAddress address : after.getLinkAddresses())
+            if (address.getAddress() instanceof Inet4Address) right.add(address.getAddress().getHostAddress());
+        return left.equals(right);
+    }
+    private void startRootWifiScan() {
+        if (rootWifiScanner != null) return;
+        rootWifiScanner = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "root-wifi"); thread.setDaemon(true); return thread;
+        });
+        rootWifiScanner.scheduleWithFixedDelay(() -> main.post(this::requestRootWifi), 0, 3, TimeUnit.SECONDS);
+    }
+    private void requestRootWifi() {
+        requestRootWifi(false);
+    }
+    private void requestRootWifi(boolean force) {
+        if (closed || rootWifiReading || rootWifiScanner == null) return;
+        if (!usesRootWifi(context)) {
+            if (rootWifi != null) { invalidateRootWifi(); emit(); }
+            return;
+        }
+        if (!force && rootWifi != null && SystemClock.elapsedRealtime() - rootWifi.readAt < 2500) return;
+        boolean wifiPresent = false;
+        for (Observed entry : observed.values())
+            if (entry.capabilities != null && entry.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifiPresent = true;
+        if (!wifiPresent) return;
+        rootWifiReading = true;
+        long generation = rootWifiGeneration, started = SystemClock.elapsedRealtime();
+        rootWifiScanner.execute(() -> {
+            RootWifiSnapshot result = null;
+            try { result = RootWifiSnapshot.parse(RootHelper.readWifiIdentity(context), started); }
+            catch (IOException | RuntimeException ignored) { }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            RootWifiSnapshot reply = result;
+            main.post(() -> {
+                rootWifiReading = false;
+                if (closed) return;
+                if (generation != rootWifiGeneration) { requestRootWifi(true); return; }
+                rootWifi = usesRootWifi(context) ? reply : null;
+                emit();
+                if (rootWifi != null) {
+                    RootWifiSnapshot accepted = rootWifi;
+                    long delay = Math.max(1, RootWifiSnapshot.MAX_AGE_MS - (SystemClock.elapsedRealtime() - started) + 1);
+                    main.postDelayed(() -> { if (!closed && rootWifi == accepted) { rootWifi = null; emit(); } }, delay);
+                }
+            });
+        });
     }
 
     /** Bluetooth PAN interfaces appear and vanish without a ConnectivityManager callback. */
@@ -251,7 +345,12 @@ public final class NetworkMonitor implements AutoCloseable {
     /** Re-reads saved policies and reports again without waiting for a system event. */
     public void refreshPolicies() {
         if (closed) return;
-        main.post(() -> { emit(); scanBluetooth(); });
+        main.post(() -> {
+            if (closed) return;
+            if (rootRegistration != usesRootWifi(context)) refresh();
+            else emit();
+            requestRootWifi(); scanBluetooth();
+        });
     }
 
     private void scanBluetooth() {

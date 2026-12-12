@@ -64,10 +64,15 @@ adb shell pm grant name.krot.adbsshtunnel android.permission.WRITE_SECURE_SETTIN
 First enable Wireless Debugging yourself on allowed Wi-Fi to arm recovery.
 Unknown or blocked networks and missing permissions never trigger recovery.
 Disable keep-enabled before turning debugging off yourself. Stopping SSH also
-stops recovery. Failed restoration backs off up to one minute; the app does not
+stops recovery. Retries back off up to one minute. Recovery alone does not
 keep the CPU or Wi-Fi awake. Android can still require network confirmation or
 a new pairing after reboot. Keep pairing and SSH host-key verification separate.
 Pin the SSH host key using a physical USB forward before trusting WAN.
+
+During an SSH connection that forwards ADB, Android keeps the CPU awake so a
+script can wait for output with the screen off. This can increase battery use.
+Close the SSH connection after use. The app releases the CPU when the last such
+connection ends. An idle listener and control-only connections do not request it.
 
 The RuStore APK requires enabling Wireless Debugging manually again when Android
 turns it off. It omits the keep-enabled switch and `WRITE_SECURE_SETTINGS` permission.

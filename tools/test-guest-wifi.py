@@ -113,6 +113,44 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             tls.close()
             local.close()
 
+    async def test_rejected_wifi_never_falls_back(self):
+        # Stand in for the two SSH endpoints only. The actual Android relay
+        # and both pinned TLS links must close if the second leg is refused.
+        transcript = BANNER + packet(20) + packet(21)
+        post_keys = b"must not use the mobile socket"
+        local = asyncio.Queue()
+        paths = asyncio.Queue()
+        def capture(queue):
+            return lambda r, w: queue.put_nowait((r, w))
+        server = await asyncio.start_server(capture(local), "127.0.0.1", 0)
+        self.addCleanup(server.close)
+        tls = await asyncio.start_server(capture(paths), "127.0.0.1", 0, ssl=self.tls)
+        self.addCleanup(tls.close)
+        address = f"127.0.0.1:{tls.sockets[0].getsockname()[1]}#" + self.pin
+        proc = await self.phone(address, server.sockets[0].getsockname()[1])
+        async with asyncio.timeout(10):
+            cell, mobile_out = await paths.get()
+            self.addCleanup(mobile_out.close)
+            ssh, ssh_out = await local.get()
+            self.addCleanup(ssh_out.close)
+            ssh_out.write(transcript + post_keys)
+            mobile_out.write(transcript)
+            for source in (cell, ssh):
+                self.assertEqual(await source.readexactly(len(transcript)), transcript)
+            ticket = os.urandom(32)
+            mobile_out.write(ticket)
+            wifi, wifi_out = await paths.get()
+            self.addCleanup(wifi_out.close)
+            self.assertEqual(await wifi.readexactly(32), ticket)
+            wifi_out.write(b"\x00")
+            out, err = await proc.communicate()
+            self.assertEqual(out.splitlines(), [b"keys"])
+            self.assertIn(b"Handoff rejected", err)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(await cell.read(), b"")
+            self.assertEqual(await ssh.read(), b"")
+            self.assertTrue(paths.empty())
+
     async def test_same_ssh_and_data(self):
         import asyncssh
         client_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -144,7 +182,9 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 legs.append(writer.get_extra_info("peername")[0])
             orig(gate, reader, writer)
 
-        with patch.object(helper.Gate, "accept", record):
+        # A sandboxed CI uid may have no passwd entry. AsyncSSH resolves the
+        # local name even when the remote username is explicitly supplied.
+        with patch.dict(os.environ, LOGNAME="fixture"), patch.object(helper.Gate, "accept", record):
             bridge = asyncio.create_task(helper.serve("127.0.0.1", 0, 0, self.tls,
                                                       "127.0.0.1:{port}#" + self.pin, messages.put_nowait))
             self.addCleanup(bridge.cancel)
@@ -162,7 +202,16 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
             request = asyncio.create_task(use())
             self.addCleanup(request.cancel)
-            address = await asyncio.wait_for(messages.get(), 5)
+            endpoint = asyncio.create_task(messages.get())
+            self.addCleanup(endpoint.cancel)
+            done, _ = await asyncio.wait((endpoint, request, bridge), timeout=5,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            for task in (bridge, request):
+                if task in done:
+                    task.result()
+                    self.fail("SSH stopped before the mobile connection")
+            self.assertIn(endpoint, done, "TLS endpoint not ready")
+            address = endpoint.result()
             proc = await self.phone(address, server.get_port())
             try:
                 await asyncio.wait_for(request, 15)

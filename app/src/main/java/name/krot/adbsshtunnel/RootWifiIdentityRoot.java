@@ -51,16 +51,20 @@ public final class RootWifiIdentityRoot {
         LinkProperties selectedLinks = null;
         for (Network network : connectivity.getAllNetworks()) {
             NetworkCapabilities caps = connectivity.getNetworkCapabilities(network);
+            // A split VPN can have enough routes to overflow Binder in getLinkProperties.
+            // Only the physical Wi-Fi is relevant to this identity check.
+            if (!physicalWifi(caps)) continue;
             LinkProperties links = connectivity.getLinkProperties(network);
-            if (!physicalWifi(caps) || links == null || !hasAddress(links, address)) continue;
+            if (links == null || !hasAddress(links, address)) continue;
             if (selected != null) return null;
             selected = network; selectedLinks = links;
         }
         WifiInfo after = wifi.getConnectionInfo();
         if (selected == null || !sameConnection(before, after)) return null;
+        if (!physicalWifi(connectivity.getNetworkCapabilities(selected))) return null;
         LinkProperties current = connectivity.getLinkProperties(selected);
-        if (!physicalWifi(connectivity.getNetworkCapabilities(selected)) || current == null
-            || !Objects.equals(selectedLinks.getInterfaceName(), current.getInterfaceName()) || !hasAddress(current, address)) return null;
+        if (current == null || !Objects.equals(selectedLinks.getInterfaceName(), current.getInterfaceName())
+            || !hasAddress(current, address)) return null;
         return RootWifiSnapshot.encode(selected.getNetworkHandle(), current.getInterfaceName(), address, ssid);
     }
     private static boolean physicalWifi(NetworkCapabilities caps) {

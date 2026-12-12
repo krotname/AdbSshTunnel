@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.0
+
+- Android can start an SSH session over mobile data and continue it on an unlisted Wi-Fi network. The optional [desktop helper](tools/guest_wifi.py) must be reachable over both networks. The phone opens no incoming guest port and saves no new trust rule.
+
 ## 2.10.0
 
 - Bluetooth PAN is a network transport: the app detects the kernel PAN interface, lists it in the Connections card, applies an independent allowlist/denylist and opens the SSH listener on allowed PAN IPv4 addresses.

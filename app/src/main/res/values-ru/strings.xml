@@ -299,4 +299,23 @@
     <string name="connect_command_ssh">ssh -N -L 15555:127.0.0.1:5555 -p %1$d -i YOUR_KEY USER@PHONE</string>
     <string name="pan_invalid">Недопустимый Bluetooth PAN интерфейс: bnep0 или bt-pan[0-9]</string>
     <string name="no_bluetooth_pan">Нет интерфейса Bluetooth PAN</string>
+    <string name="guest_title">Гостевой Wi-Fi через мобильную сеть</string>
+    <string name="guest_help">Запустите помощник на компьютере и подключите к нему OpenSSH. Выберите Wi-Fi вне списка разрешённых. Остальные подключения SSH прервутся. На обмен ключами уйдёт немного мобильного трафика. Разрешение действует на один сеанс.</string>
+    <string name="guest_address">Адрес и отпечаток сертификата компьютера</string>
+    <string name="guest_begin">Подключиться один раз</string>
+    <string name="guest_stop">Завершить сеанс</string>
+    <string name="guest_format">Вставьте строку адрес:порт#SHA256 целиком с вашего компьютера.</string>
+    <string name="guest_network">Включите режим «Только разрешённые сети». Нужен Wi-Fi с известным именем, которого нет ни в одном списке.</string>
+    <string name="guest_start_tunnel">Сначала включите туннель и проверьте локальный ADB.</string>
+    <string name="guest_request">Запрос мобильной сети…</string>
+    <string name="guest_mobile">Обмен ключами SSH через мобильную сеть…</string>
+    <string name="guest_switch">Подтверждение сеанса по Wi-Fi…</string>
+    <string name="guest_active">Сеанс SSH переведён на Wi-Fi. Мобильная сеть освобождена.</string>
+    <string name="guest_cell_unavailable">Мобильная сеть недоступна. Проверьте SIM, передачу данных и разрешение «Телефон». Перехода на Wi-Fi не было.</string>
+    <string name="guest_denied">Мобильная сеть запрещена правилами доступа.</string>
+    <string name="guest_changed">Сеть или правила доступа изменились. Сеанс закрыт.</string>
+    <string name="guest_timeout">Время подключения истекло. Проверьте компьютер и обе сети.</string>
+    <string name="guest_failed">Нет соединения. Проверьте помощник, OpenSSH и доступность компьютера через обе сети.</string>
+    <string name="guest_certificate">Ошибка проверки TLS. Сверьте сертификат и отпечаток с данными на компьютере.</string>
+    <string name="guest_ended">Гостевой сеанс завершён.</string>
 </resources>

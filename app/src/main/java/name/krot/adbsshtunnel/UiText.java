@@ -50,6 +50,8 @@ public final class UiText {
     public enum Tone { OFF, WORKING, READY, ATTENTION }
     public static Tone tone(boolean enabled, String state) {
         if (!enabled) return Tone.OFF;
+        if ("Guest Wi-Fi connected".equals(state)) return Tone.READY;
+        if (state != null && state.startsWith("Guest Wi-Fi ")) return Tone.WORKING;
         if (state == null || state.equals("Starting") || state.equals("Stopped")
             || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB "))
             return Tone.WORKING;
@@ -81,6 +83,10 @@ public final class UiText {
         int id = 0;
         switch (state) {
             case "Stopped": id = R.string.stopped; break;
+            case "Guest Wi-Fi requesting mobile": id = R.string.guest_request; break;
+            case "Guest Wi-Fi key exchange": id = R.string.guest_mobile; break;
+            case "Guest Wi-Fi switching": id = R.string.guest_switch; break;
+            case "Guest Wi-Fi connected": id = R.string.guest_active; break;
             case "Starting": id = R.string.starting; break;
             case "Waiting for Wireless Debugging": id = R.string.waiting_wireless; break;
             case "Checking root ADB protection": id = R.string.checking_root; break;
@@ -170,6 +176,7 @@ public final class UiText {
 
     /** Explains every state that {@link #tone} marks as needing attention; NONE for normal progress. */
     public static Problem problem(String state) {
+        if (state != null && state.startsWith("Guest Wi-Fi ")) return Problem.NONE;
         if (state == null || state.equals("Starting") || state.equals("Stopped")
             || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB ")
             || state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Problem.NONE;

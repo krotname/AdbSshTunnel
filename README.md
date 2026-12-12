@@ -186,6 +186,10 @@ Both variants retain SSH keys, network rules, pairing, port discovery and Root A
 They share the package and signing key, so switching variants preserves app data.
 See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabling it.
 
+## Guest Wi-Fi
+
+[Start over mobile data and continue on Wi-Fi](docs/GUEST_WIFI.md) without adding the network to your allowlist. Requires a reachable computer running the included helper and an active mobile data connection.
+
 ## Know the boundaries
 
 - New installations start with empty network allowlists. Explicitly allow a network before expecting an SSH listener.

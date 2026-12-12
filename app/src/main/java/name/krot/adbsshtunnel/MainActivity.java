@@ -1314,10 +1314,45 @@ public final class MainActivity extends AppCompatActivity {
         wifiSummary = text(access, "", 14);
         action(access, R.string.mobile_operators, () -> editNetwork(NetworkSettings.Kind.MOBILE));
         mobileSummary = text(access, "", 14);
+        action(access, R.string.guest_title, this::guestPane);
         action(access, R.string.bluetooth_transport, () -> editNetwork(NetworkSettings.Kind.BLUETOOTH));
         btSummary = text(access, "", 14);
         action(access, R.string.trusted_keys, this::editKeys);
         action(access, R.string.permissions, this::permissions);
+    }
+    private Runnable refreshGuest;
+    private void guestPane() {
+        Pane pane = new Pane(R.drawable.ic_network, Look.GREEN, s(R.string.guest_title));
+        para(pane.body, s(R.string.guest_help));
+        TextInputEditText address = rootField(pane.body, R.string.guest_address, "");
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        address.setSaveEnabled(false);
+        address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        TextView status = text(pane.body, "", 15);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        MaterialButton toggle = primary(pane.body, Look.GREEN, s(R.string.guest_begin), () -> {
+            if (SshdService.guestRunning()) SshdService.cancelGuest();
+            else {
+                int problem = SshdService.startGuest(String.valueOf(address.getText()));
+                if (problem != 0) {
+                    status.setText(problem);
+                    return;
+                }
+            }
+            refresh();
+        });
+        refreshGuest = () -> {
+            boolean active = SshdService.guestRunning();
+            address.setEnabled(!active);
+            toggle.setText(active ? R.string.guest_stop : R.string.guest_begin);
+            int message = SshdService.guestStatus();
+            if (message != 0) status.setText(message);
+        };
+        pane.after = () -> refreshGuest = null;
+        secondary(pane.body, Look.GREEN, s(R.string.close), pane::close);
+        refreshGuest.run();
+        pane.show();
     }
     private long keyCount() {
         return Arrays.stream(name.krot.adbsshtunnel.Settings.keys(this).split("\n"))
@@ -1721,6 +1756,7 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor.start();
     }
     private void refresh() {
+        if (refreshGuest != null) refreshGuest.run();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
         UiText.Problem problem = currentProblem(enabled, state);

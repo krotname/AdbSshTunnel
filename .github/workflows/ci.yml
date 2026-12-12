@@ -89,6 +89,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/adbssh-linux"
           "$RUNNER_TEMP/adbssh-linux/bin/pip" install --disable-pip-version-check asyncssh==2.24.0
           timeout 60 "$RUNNER_TEMP/adbssh-linux/bin/python" -m unittest discover -s linux/tests -v
+          timeout 60 "$RUNNER_TEMP/adbssh-linux/bin/python" tools/test-guest-wifi.py -v
           "$RUNNER_TEMP/adbssh-linux/bin/python" linux/build-deb.py --arch arm64 --output linux/out
           "$RUNNER_TEMP/adbssh-linux/bin/python" linux/build-deb.py --arch amd64 --output linux/out
       - name: Tests, lint and unsigned release

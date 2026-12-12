@@ -299,4 +299,23 @@
     <string name="connect_command_ssh">ssh -N -L 15555:127.0.0.1:5555 -p %1$d -i YOUR_KEY USER@PHONE</string>
     <string name="pan_invalid">Die Bluetooth-PAN-Schnittstelle muss bnep0 oder bt-pan[0-9] sein.</string>
     <string name="no_bluetooth_pan">Keine Bluetooth-PAN-Schnittstelle</string>
+    <string name="guest_title">Guest Wi-Fi via mobile data</string>
+    <string name="guest_help">Start the helper on your computer and connect OpenSSH to it. Use a Wi-Fi network outside your allowlist. This pauses other SSH connections and uses mobile data for key exchange. Only the current session can use this route.</string>
+    <string name="guest_address">Computer address and certificate fingerprint</string>
+    <string name="guest_begin">Connect once</string>
+    <string name="guest_stop">End session</string>
+    <string name="guest_format">Paste the complete host:port#SHA256 line from your computer.</string>
+    <string name="guest_network">Use the Wi-Fi allowlist. The current network must be identified, unlisted and free of explicit bans.</string>
+    <string name="guest_start_tunnel">First enable the tunnel and check local ADB.</string>
+    <string name="guest_request">Requesting mobile data…</string>
+    <string name="guest_mobile">Exchanging SSH keys over mobile data…</string>
+    <string name="guest_switch">Confirming the same session over Wi-Fi…</string>
+    <string name="guest_active">SSH transport switched to Wi-Fi. Mobile data released.</string>
+    <string name="guest_cell_unavailable">Mobile data unavailable. Check SIM, data and phone permission. No Wi-Fi fallback.</string>
+    <string name="guest_denied">Mobile network blocked by your access rules.</string>
+    <string name="guest_changed">Network or access changed. Session closed.</string>
+    <string name="guest_timeout">Connection timed out. Check the computer and both routes.</string>
+    <string name="guest_failed">Connection failed. Check the helper, OpenSSH and both network routes.</string>
+    <string name="guest_certificate">TLS verification failed. Check the certificate and fingerprint on your computer.</string>
+    <string name="guest_ended">Guest session ended.</string>
 </resources>

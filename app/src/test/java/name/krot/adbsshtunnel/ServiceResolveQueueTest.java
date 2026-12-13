@@ -5,6 +5,14 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class ServiceResolveQueueTest {
+    @Test public void staleWirelessPortGetsABoundedRetryWindow() {
+        assertEquals(1, AdbDiscovery.retryDelaySeconds(0));
+        assertEquals(2, AdbDiscovery.retryDelaySeconds(1));
+        assertEquals(4, AdbDiscovery.retryDelaySeconds(2));
+        assertEquals(0, AdbDiscovery.retryDelaySeconds(3));
+        assertEquals(0, AdbDiscovery.retryDelaySeconds(Integer.MAX_VALUE));
+    }
+
     private static final class LegacyNsd implements ServiceResolveQueue.Resolver<String> {
         final List<String> started = new ArrayList<>();
         final List<Runnable> callbacks = new ArrayList<>();

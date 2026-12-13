@@ -72,10 +72,13 @@ def receipt(source, output, token):
             output.write(tail[:-limit])
             output.flush()
             tail = tail[-limit:]
-    match = re.search(rb"\n" + re.escape(token) + rb":([0-9]{1,3})\n\Z", tail)
+    # Windows adb can translate both newlines in the receipt to CRLF.
+    # Match the same ending twice to preserve a trailing CR in command output.
+    match = re.search(rb"(?P<eol>\r?\n)" + re.escape(token)
+                      + rb":(?P<code>[0-9]{1,3})(?P=eol)\Z", tail)
     output.write(tail[:match.start()] if match else tail)
     output.flush()
-    return int(match[1]) if match else None
+    return int(match["code"]) if match else None
 
 
 def run(adb, address, command, check=None):

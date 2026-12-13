@@ -32,8 +32,10 @@ class TaskTest(unittest.TestCase):
 
     def test_receipt_is_required_even_with_exit_zero(self):
         for suffix, result in ((b"\nproof:19\n", 19), (b"\nproof:0\n", 0),
+                               (b"\r\nproof:255\r\n", 255), (b"\r\nproof:0\r\n", 0),
+                               (b"\r\nproof:0\r", None), (b"\r\nproof:0\r\nmore", None),
                                (b"\nwrong:0\n", None), (b"\nproof:", None)):
-            data = b"\0" * 30000 + b"issue"
+            data = b"\0" * 30000 + b"issue\r"
             output = io.BytesIO()
             self.assertEqual(adb_task.receipt(io.BytesIO(data + suffix), output, b"proof"), result)
             self.assertEqual(output.getvalue(), data if result is not None else data + suffix)

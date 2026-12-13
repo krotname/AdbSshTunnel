@@ -56,15 +56,21 @@ public final class AdbDiscovery implements AutoCloseable {
     private synchronized boolean current(ResolveRequest request) {
         return !closed && Long.valueOf(request.sighting).equals(sightings.get(request.service.getServiceName()));
     }
+    // NSD can cache the previous port across a quick off/on. The update to
+    // that same service name can arrive just after the first one-shot retry.
+    static int retryDelaySeconds(int attempt) {
+        return attempt >= 0 && attempt < 3 ? 1 << attempt : 0;
+    }
     private void retry(ResolveRequest request) {
-        if (request.attempt != 0 || !current(request)) return;
+        int delay = retryDelaySeconds(request.attempt);
+        if (delay == 0 || !current(request)) return;
         try {
             resolver.schedule(() -> {
                 synchronized (AdbDiscovery.this) {
                     if (current(request)) resolveQueue.offer(request.service.getServiceName(),
-                        new ResolveRequest(request.service, request.sighting, 1));
+                        new ResolveRequest(request.service, request.sighting, request.attempt + 1));
                 }
-            }, 1, TimeUnit.SECONDS);
+            }, delay, TimeUnit.SECONDS);
         } catch (RejectedExecutionException ignored) { }
     }
     private void resolve(ResolveRequest request, Runnable completed) {

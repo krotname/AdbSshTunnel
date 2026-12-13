@@ -7,15 +7,14 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-import re
 import socket
-import subprocess
 import tempfile
 import time
 from typing import Callable
 
 import asyncssh
 from cryptography.hazmat.primitives.serialization import load_ssh_public_key
+from .network import active_network
 from .service import ioctl_ipv4_address, nm_connection_identity
 
 ADB_HOST = '127.0.0.1'
@@ -152,44 +151,13 @@ def permitted(config: dict, network: Network) -> bool:
     return config['mode'] == 'blocklist'
 
 
-def _command(*args: str) -> str:
-    return subprocess.run(args, check=True, capture_output=True, text=True,
-                          timeout=3, env=dict(os.environ, LC_ALL='C')).stdout.strip()
-
-
-def _fields(line: str) -> list[str]:
-    return [re.sub(r'\\(.)', r'\1', field) for field in re.split(r'(?<!\\):', line)]
-
-
 def current_network() -> Network:
-    """Identify the IPv4 default-route interface without sending network traffic."""
+    """Always request a fresh identity. An unavailable route or bus closes access."""
     if os.environ.get('SNAP'):
         return snap_network()
     try:
-        route = json.loads(_command('ip', '-j', '-4', 'route', 'get', '1.1.1.1'))[0]
-        iface, address = route['dev'], route.get('prefsrc', '')
-        ip = ipaddress.IPv4Address(address)
-        if ip.is_loopback or ip.is_unspecified or ip.is_multicast:
-            return Network()
-        for line in _command('nmcli', '-t', '--escape', 'yes', '-f',
-                             'UUID,TYPE,DEVICE', 'connection', 'show', '--active').splitlines():
-            uuid, kind, device = _fields(line)
-            if kind == 'bluetooth':
-                # NM names Bluetooth devices by peer MAC; the IP interface is bnepN.
-                device = _command('nmcli', '-g', 'GENERAL.IP-IFACE', 'device', 'show', device).strip()
-            if device != iface:
-                continue
-            if kind == '802-11-wireless':
-                for wifi in _command('nmcli', '-t', '--escape', 'yes', '-f', 'ACTIVE,SSID',
-                                     'device', 'wifi', 'list', 'ifname', iface,
-                                     '--rescan', 'no').splitlines():
-                    active, ssid = _fields(wifi)
-                    if active == 'yes' and ssid:
-                        return Network('wifi:' + ssid, address, iface)
-            else:
-                return nm_build_network(kind, uuid, '', address, iface)
-        return Network()
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return nm_build_network(*active_network())
+    except Exception:  # Includes GLib errors and missing platform bindings.
         return Network()
 
 

@@ -2,9 +2,9 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.1**, Android 3.5.0.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.5.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
-- Артефакты — `adb-ssh-tunnel_3.2.1_arm64.deb` и `adb-ssh-tunnel_3.2.1_amd64.deb`,
+- Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
 - Snap: строгое confinement, `adb-ssh-tunnel`, core24, arm64+amd64, каналы
   `latest/stable`. Резидентный GUI вместо systemd-юнита, hidden-автозапуск,
@@ -25,7 +25,7 @@
   GUI RU/EN/ZH/ES/DE на Phosh 360 логических пикселей и обычном desktop.
 - ARM64 устанавливается и проверяется на Linux-телефоне по прямому поручению.
   Пустой `adb devices` подтверждает серверный путь, не команды на Android.
-- Канал — GitHub Release `linux-v3.2.1`, отдельный от Android и `latest` APK.
+- Канал — GitHub Release `linux-v3.2.2`, отдельный от Android и `latest` APK.
   Не делать Linux-only release latest для Android-ссылок.
 - Перед выпуском — Reversa 1.3.6, внешний review с проверкой SSH/auth, CI точного head,
   самостоятельный diff, merge и main CI. Затем публичный readback/download,

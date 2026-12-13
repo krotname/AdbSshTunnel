@@ -1,2 +1,2 @@
 """ADB SSH Tunnel for Linux."""
-__version__ = '3.2.1'
+__version__ = '3.2.2'

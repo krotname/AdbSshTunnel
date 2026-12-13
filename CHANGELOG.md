@@ -1,5 +1,9 @@
 # Changelog
 
+## Linux 3.2.2
+
+- Check the current network in process, without starting command-line tools on every idle tick. Network and access rules are still checked every second.
+
 ## Android 3.5.0 and Linux 3.2.1
 
 - Leave SSH and ADB connected. Android releases the CPU after eight seconds without ADB traffic.

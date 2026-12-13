@@ -168,11 +168,19 @@ class NmBuildTest(unittest.TestCase):
 
     def test_nm_bluetooth_mac_device_resolves_to_ip_interface(self):
         from adb_ssh_tunnel.core import current_network
-        answers = ['[{"dev":"bnep0","prefsrc":"192.0.2.50"}]',
-                   'pan-1:bluetooth:DC\\:E5\\:5B\\:EA\\:9C\\:D8', 'bnep0']
-        with patch.dict(os.environ, {}, clear=True), patch('adb_ssh_tunnel.core._command', side_effect=answers) as command:
+        from adb_ssh_tunnel import network
+
+        def call(path, interface, method, signature, *args):
+            if method == 'GetDeviceByIpIface':
+                self.assertEqual(args, ('bnep0',))
+                return '/Device/42'
+            return {'IpInterface': 'bnep0', 'ActiveConnection': '/AC/1', 'State': 2,
+                    'Type': 'bluetooth', 'Uuid': 'pan-1'}[args[-1]]
+
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(network, 'ipv4_route', return_value=('bnep0', '192.0.2.50')), \
+                patch.object(network, '_system_call', return_value=call):
             self.assertEqual(current_network().identity, 'bluetooth:pan-1')
-        self.assertEqual(command.call_args.args[-1], 'DC:E5:5B:EA:9C:D8')
 
     def test_rejects_bad_inputs(self):
         self.assertEqual(nm_build_network('vpn', 'u', '', '10.0.0.5', 'tun0').identity, '')

@@ -41,6 +41,7 @@ public final class SshdService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
     private Future<?> rootCheck;
+    private String rootGuardStatus;
     public static native String getDropbearVersion();
     public static boolean select(Context c, boolean selected) {
         if (selected) {
@@ -204,8 +205,9 @@ public final class SshdService extends Service {
     }
     private void checkRootGuard() {
         cancelRootCheck();
-        int token = discoveryGeneration;
-        publish("Checking root ADB protection");
+        int token = ++discoveryGeneration;
+        rootGuardStatus = "Checking root ADB protection";
+        publish(rootGuardStatus);
         rootCheck = probes.submit(() -> {
             String failure = null;
             try { RootHelper.verifyGuard(); }
@@ -214,6 +216,7 @@ public final class SshdService extends Service {
             final String error = failure;
             main.post(() -> {
                 if (token != discoveryGeneration || !Settings.enabled(this) || !Settings.prefs(this).getBoolean("root_mode", false)) return;
+                rootGuardStatus = error;
                 if (error != null) { publish(error); return; }
                 desiredPort = 5555; reconcile();
             });
@@ -222,6 +225,7 @@ public final class SshdService extends Service {
     private void cancelRootCheck() {
         Future<?> request = rootCheck;
         rootCheck = null;
+        rootGuardStatus = null;
         if (request != null) request.cancel(true);
     }
     private void reconcile() {
@@ -251,7 +255,10 @@ public final class SshdService extends Service {
                 : "SSH closed: no allowed network. Check lists and Android permissions");
             return;
         }
-        if (desiredPort == 0) { publish("Waiting for local ADB: configure the selected mode"); return; }
+        if (desiredPort == 0) {
+            publish(rootGuardStatus != null ? rootGuardStatus : "Waiting for local ADB: configure the selected mode");
+            return;
+        }
         if (activePort == desiredPort && (running || pendingPort == desiredPort)) return;
         if (pendingPort == desiredPort) return;
         SortedSet<String> addresses = new TreeSet<>();

@@ -51,7 +51,9 @@ public final class RootHelper {
         if (Settings.enabled(context) && Settings.prefs(context).getBoolean("root_mode", false))
             context.startForegroundService(new Intent(context, SshdService.class).putExtra("root_guard_ready", true));
     }
-    public static void verifyGuard() throws IOException, InterruptedException { run(CONTROLLER, Operation.CHECK, null); }
+    public static void verifyGuard() throws IOException, InterruptedException {
+        RootGuardCheck.verify(() -> run(CONTROLLER, Operation.CHECK, null), Thread::sleep);
+    }
     static String readWifiIdentity(Context context) throws IOException, InterruptedException {
         String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
         String command = "CLASSPATH='" + apk.replace("'", "'\\''")
@@ -121,7 +123,7 @@ public final class RootHelper {
             String output;
             synchronized (buffer) { output = new String(buffer.toByteArray(), StandardCharsets.UTF_8).trim(); }
             int exitCode = process.exitValue();
-            if (exitCode != 0) throw new IOException("Root controller request failed (exit " + exitCode + ")" + (output.isEmpty() ? "" : ": " + output));
+            if (exitCode != 0) throw new RootGuardCheck.ControllerFailure(exitCode, output);
             return output;
         } finally {
             process.destroyForcibly();

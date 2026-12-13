@@ -7,6 +7,40 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class RootHelperTest {
+    @Test public void rootGuardResumesOnlyAfterProtectionIsReady() throws Exception {
+        int[] checks = {0};
+        java.util.List<Long> waits = new java.util.ArrayList<>();
+        RootGuardCheck.verify(() -> {
+            if (++checks[0] == 1) throw new RootGuardCheck.ControllerFailure(7, "busy");
+            if (checks[0] < 5) throw new RootGuardCheck.ControllerFailure(5, "pending");
+        }, waits::add);
+        assertEquals(5, checks[0]);
+        assertEquals(java.util.Arrays.asList(1000L, 2000L, 4000L, 8000L), waits);
+        RootGuardCheck.verify(() -> { }, delay -> fail("healthy guard must not poll"));
+    }
+
+    @Test public void rootGuardStopsAfterOneWatcherCycle() {
+        java.util.List<Long> waits = new java.util.ArrayList<>();
+        IOException pending = new RootGuardCheck.ControllerFailure(5, "pending");
+        assertSame(pending, assertThrows(IOException.class, () ->
+            RootGuardCheck.verify(() -> { throw pending; }, waits::add)));
+        assertEquals(java.util.Arrays.asList(1000L, 2000L, 4000L, 8000L, 16000L), waits);
+    }
+
+    @Test public void rootGuardDoesNotRepeatDenialOrIgnoreCancellation() {
+        for (int rc : new int[]{1, 2, 3, 4, 6, 8, 127}) {
+            IOException denied = new RootGuardCheck.ControllerFailure(rc, "denied");
+            assertSame(denied, assertThrows(IOException.class, () ->
+                RootGuardCheck.verify(() -> { throw denied; }, delay -> fail("unexpected retry"))));
+        }
+        int[] checks = {0};
+        assertThrows(InterruptedException.class, () -> RootGuardCheck.verify(() -> {
+            checks[0]++;
+            throw new RootGuardCheck.ControllerFailure(5, "pending");
+        }, delay -> { throw new InterruptedException(); }));
+        assertEquals(1, checks[0]);
+    }
+
     @Test public void controllerMatchesSupportedDeviceArchitecture() throws Exception {
         assertEquals("armeabi-v7a", RootHelper.controllerAbi(new String[]{"armeabi-v7a", "armeabi"}));
         assertEquals("arm64-v8a", RootHelper.controllerAbi(new String[]{"arm64-v8a", "armeabi-v7a"}));

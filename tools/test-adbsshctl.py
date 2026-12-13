@@ -9,6 +9,8 @@ import json
 import os
 import threading
 import unittest
+import argparse
+import adb_task
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -19,6 +21,41 @@ spec = importlib.util.spec_from_file_location("adbsshctl", ROOT / "tools" / "adb
 assert spec and spec.loader
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
+
+
+class TaskTest(unittest.TestCase):
+    def test_local_forward_only(self):
+        self.assertEqual(adb_task.target("127.0.0.1:15555"), "127.0.0.1:15555")
+        for target in ("phone", "127.0.0.1:0", "127.0.0.1:65536", "10.1.1.2:5555"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                adb_task.target(target)
+
+    def test_receipt_is_required_even_with_exit_zero(self):
+        for suffix, result in ((b"\nproof:19\n", 19), (b"\nproof:0\n", 0),
+                               (b"\nwrong:0\n", None), (b"\nproof:", None)):
+            data = b"\0" * 30000 + b"issue"
+            output = io.BytesIO()
+            self.assertEqual(adb_task.receipt(io.BytesIO(data + suffix), output, b"proof"), result)
+            self.assertEqual(output.getvalue(), data if result is not None else data + suffix)
+
+    def test_no_replay_or_check_on_different_phone(self):
+        for after in (b"first", b"second", None):
+            with patch.object(adb_task, "probe", side_effect=[b"first", after]), \
+                    patch.object(adb_task.subprocess, "Popen") as start, \
+                    patch.object(adb_task.subprocess, "run") as check, \
+                    patch.object(adb_task.sys, "stderr", io.TextIOWrapper(io.BytesIO())):
+                job = start.return_value.__enter__.return_value
+                job.stderr = io.BytesIO(b"lost")
+                self.assertEqual(adb_task.run("adb", "127.0.0.1:1", "do-once", "verify"), 125)
+                start.assert_called_once()
+                self.assertEqual(check.call_count, int(after == b"first"))
+
+    def test_short_command_does_not_start_activity_stream(self):
+        done = threading.Event()
+        done.set()
+        with patch.object(adb_task.subprocess, "Popen") as start:
+            adb_task.keep_active(["adb"], done)
+            start.assert_not_called()
 
 
 class FakeApi(BaseHTTPRequestHandler):

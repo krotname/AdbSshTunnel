@@ -319,4 +319,8 @@
     <string name="guest_failed">Нет соединения. Проверьте помощник, OpenSSH и доступность компьютера через обе сети.</string>
     <string name="guest_certificate">Ошибка проверки TLS. Сверьте сертификат и отпечаток с данными на компьютере.</string>
     <string name="guest_ended">Гостевой сеанс завершён.</string>
+    <string name="forward_active">Обмен ADB · сон отложен</string>
+    <string name="forward_idle">Туннель не мешает сну</string>
+    <string name="forward_title">Сон и передача ADB</string>
+    <string name="forward_today">Сегодня без сна из-за ADB — %1$s.\nПоказаны последние 8 интервалов, включая до 8 секунд после обмена.</string>
 </resources>

@@ -80,6 +80,8 @@ public final class MainActivity extends AppCompatActivity {
         @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
     };
     private TextView headline, status, hint;
+    private TextView forwardSummary, forwardDetails;
+    private final Runnable usageChanged = this::showUsageState;
     private MaterialButton problemChip;
     private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
@@ -511,6 +513,11 @@ public final class MainActivity extends AppCompatActivity {
         FrameLayout.LayoutParams chipParams = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
         chipParams.topMargin = dp(2);
         messages.addView(problemChip, chipParams);
+        forwardSummary = label(hero, "", 14, true, R.color.muted, 2);
+        forwardSummary.setGravity(Gravity.CENTER);
+        forwardSummary.setMinHeight(dp(48));
+        forwardSummary.setOnClickListener(v -> showUsage());
+        showUsageState();
         hint = label(hero, "", 13, false, R.color.muted, 2);
         hint.setLines(2);
         hint.setGravity(Gravity.CENTER);
@@ -602,6 +609,22 @@ public final class MainActivity extends AppCompatActivity {
         problemChip.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
         status.setVisibility(shown ? View.INVISIBLE : View.VISIBLE);
     }
+    private void showUsageState() {
+        if (forwardSummary == null) return;
+        boolean active = ForwardUsage.active();
+        forwardSummary.setText(active ? R.string.forward_active : R.string.forward_idle);
+        forwardSummary.setTextColor(color(active ? R.color.tone_ready : R.color.muted));
+        if (forwardDetails != null) forwardDetails.setText(ForwardUsage.details(this));
+    }
+
+    private void showUsage() {
+        Pane pane = new Pane(R.drawable.ic_info, Look.BLUE, s(R.string.forward_title));
+        forwardDetails = text(pane.body, ForwardUsage.details(this), 15);
+        pane.after = () -> forwardDetails = null;
+        primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
+        pane.show();
+    }
+
     private void showStatus() {
         String state = SshdService.state;
         if (currentProblem(name.krot.adbsshtunnel.Settings.enabled(this), state) != UiText.Problem.NONE) {
@@ -1834,6 +1857,8 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        ForwardUsage.observe(usageChanged);
+        showUsageState();
         IntentFilter stateFilter = new IntentFilter("name.krot.adbsshtunnel.STATE");
         stateFilter.addAction("android.hardware.usb.action.USB_STATE");
         stateFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
@@ -1882,6 +1907,7 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor = null; unregisterReceiver(receiver);
         if (usbObserverRegistered) { getContentResolver().unregisterContentObserver(usbObserver); usbObserverRegistered = false; }
         visible = false;
+        ForwardUsage.remove(usageChanged);
         ui.removeCallbacks(attentionRecheck);
         ui.removeCallbacks(accessRecheck);
         attentionSince = 0;

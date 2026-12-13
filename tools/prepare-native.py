@@ -106,13 +106,36 @@ if '#include "../../tunnel-target.h"' not in text:
         '    if (!destport) destport = control_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("CONTROL_TUNNEL_PORT"));\n'
         '    if (!destport) goto out;\n' + needle, 1)
     forward.write_text(text)
-if '#include "../../tunnel-forward.h"' not in text:
-    target = '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));'
-    if text.count(target) != 1:
-        raise SystemExit("Forwarding activity hook no longer matches")
-    text = '#include "../../tunnel-forward.h"\n' + text.replace(
-        target, target + '\n    if (destport) adb_forward_started();', 1)
-    forward.write_text(text)
+
+# Tag the validated ADB destination before the control fallback. Only actual
+# channel data counts. Neither opening a tunnel nor SSH keepalives reach these
+# hooks. One hook per direction, before buffering / after a successful read.
+def patch_once(path, needle, replacement):
+    original = path.read_text()
+    if original.count(replacement) == 1:
+        return
+    if original.count(needle) != 1:
+        raise SystemExit(f"Unexpected forwarding hook in {path.name}: {needle!r}")
+    path.write_text(original.replace(needle, replacement, 1))
+
+
+common = dropbear / "src/common-channel.c"
+patch_once(dropbear / "src/channel.h", "struct Channel {",
+           "struct Channel {\n\tint tunnel_adb;")
+patch_once(common, "\tnewchan->type = type;",
+           "\tnewchan->type = type;\n\tnewchan->tunnel_adb = 0;")
+# Support a working tree prepared by the previous version.
+if "adb_forward_started();" in text:
+    forward.write_text(text.replace('#include "../../tunnel-forward.h"\n', '')
+                       .replace('\n    if (destport) adb_forward_started();', ''))
+target = '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));'
+patch_once(forward, target, target + '\n    channel->tunnel_adb = destport != 0;')
+patch_once(common, '#include "channel.h"', '#include "channel.h"\n#include "../../tunnel-forward.h"')
+patch_once(common, '\tconsumed = datalen;',
+           '\tadb_forward_data(channel->tunnel_adb, datalen);\n\tconsumed = datalen;')
+patch_once(common, '\tbuf_incrwritepos(ses.writepayload, len);',
+           '\tadb_forward_data(channel->tunnel_adb, len);\n\tbuf_incrwritepos(ses.writepayload, len);')
+
 server = dropbear / "src/svr-main.c"
 text = server.read_text()
 if '#include "../../tunnel-parent.h"' not in text:

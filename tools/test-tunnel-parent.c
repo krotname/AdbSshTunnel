@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "tunnel-parent.h"
 #include "tunnel-target.h"
-#include "tunnel-forward.h"
+#include <sys/inotify.h>
 #include <assert.h>
 #include <errno.h>
 #include <poll.h>
@@ -10,22 +10,34 @@
 #include <sys/wait.h>
 #include <time.h>
 
+static time_t elapsed;
+static int test_clock(clockid_t id, struct timespec *now) {
+    assert(id == CLOCK_BOOTTIME);
+    *now = (struct timespec){ .tv_sec = elapsed };
+    return 0;
+}
+#define clock_gettime test_clock
+#include "tunnel-forward.h"
+#undef clock_gettime
+
 static int report_fd;
 
-static int forwarding(int fd) {
-    struct flock lock = {0};
-    lock.l_type = F_WRLCK;
-    lock.l_whence = SEEK_SET;
-    lock.l_len = 1;
-    assert(fcntl(fd, F_GETLK, &lock) == 0);
-    return lock.l_type == F_RDLCK;
+static void check_signal(int watcher, int expected) {
+    struct inotify_event event;
+    ssize_t n = read(watcher, &event, sizeof(event));
+    if (expected) assert(n == sizeof(event) && event.mask == IN_OPEN);
+    else assert(n == -1 && errno == EAGAIN);
 }
 
 static void check_forward_lifetime(void) {
     char path[] = "/tmp/adb-forward-XXXXXX";
     int fd = mkstemp(path);
     assert(fd >= 0 && setenv("ADB_FORWARD_MARKER", path, 1) == 0);
-    assert(!forwarding(fd));
+    int watcher = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    assert(watcher >= 0 && inotify_add_watch(watcher, path, IN_OPEN) >= 0);
+    adb_forward_data(0, 512); /* control only */
+    adb_forward_data(1, 0);
+    check_signal(watcher, 0);
     int ready[2];
     assert(pipe(ready) == 0);
     pid_t workers[2];
@@ -34,27 +46,41 @@ static void check_forward_lifetime(void) {
         assert(workers[i] >= 0);
         if (workers[i] == 0) {
             close(fd);
-            adb_forward_started();
-            adb_forward_started();
+            adb_forward_data(1, 1);
             assert(write(ready[1], "R", 1) == 1);
             for (;;) pause();
         }
         struct pollfd p = { .fd = ready[0], .events = POLLIN };
         char response;
         assert(poll(&p, 1, 3000) == 1 && read(ready[0], &response, 1) == 1);
-        assert(forwarding(fd));
+        check_signal(watcher, 1);
     }
+    /* Idle workers cause no further events, including across a crash. */
     for (int i = 0; i < 2; ++i) {
         assert(kill(workers[i], i == 0 ? SIGTERM : SIGKILL) == 0);
         assert(waitpid(workers[i], NULL, 0) == workers[i]);
-        assert(forwarding(fd) == (i == 0));
+        check_signal(watcher, 0);
     }
+    adb_forward_data(1, 1024);
+    check_signal(watcher, 1);
+    for (int n = 0; n < 100000; ++n) adb_forward_data(1, 16384);
+    check_signal(watcher, 0);
+    ++elapsed;
+    adb_forward_data(1, 42);
+    check_signal(watcher, 1);
+    elapsed += 3600;
+    adb_forward_data(0, 128);
+    check_signal(watcher, 0);
+    adb_forward_data(1, 1);
+    check_signal(watcher, 1);
+    assert(lseek(fd, 0, SEEK_END) == 0);
+    close(watcher);
     close(ready[0]);
     close(ready[1]);
     close(fd);
     assert(unlink(path) == 0);
     unsetenv("ADB_FORWARD_MARKER");
-    puts("Concurrent ADB forwarding lock and last worker exit passed");
+    puts("ADB payload, coalescing, idle, reactivation and worker exit passed");
 }
 
 static void report(pid_t pid) {

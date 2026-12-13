@@ -1,10 +1,17 @@
 # Changelog
 
+## Android 3.5.0 and Linux 3.2.1
+
+- Leave SSH and ADB connected. Android releases the CPU after eight seconds without ADB traffic.
+- Tap the sleep indicator for today's total and recent wake intervals. No commands are recorded.
+- Run long silent commands with `tools/adb_task.py`. It checks the connection and requires a completion receipt without replaying the command.
+- Android, Linux and the repository now share a mint tunnel and terminal cursor on graphite.
+
 ## Android 3.4.0 and Linux 3.2.0
 
 - Choose a language directly from a row of flags in More. The globe restores the system language.
 - Android removes unused library code and resources from release builds.
-- Android uses the WAKE_LOCK permission to keep scripts running with the screen off while an SSH connection forwards ADB. Close idle connections to save battery.
+- Android added the WAKE_LOCK permission for screen-off scripts. Version 3.5.0 replaces the original connection-wide wake lock.
 - Root mode identifies the connected Wi-Fi without Android location permissions or enabled system location. Non-root mode keeps the Android permission flow.
 - VPNs with large routing tables no longer interrupt root Wi-Fi identification and close SSH on a trusted network.
 - Trusted-network rules still apply to the exact active physical network. Missing, expired or mismatched root identities deny access.

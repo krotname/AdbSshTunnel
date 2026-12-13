@@ -319,4 +319,8 @@
     <string name="guest_failed">Connection failed. Check the helper, OpenSSH and both network routes.</string>
     <string name="guest_certificate">TLS verification failed. Check the certificate and fingerprint on your computer.</string>
     <string name="guest_ended">Guest session ended.</string>
+    <string name="forward_active">ADB activity · keeping CPU awake</string>
+    <string name="forward_idle">Tunnel allows sleep</string>
+    <string name="forward_title">Sleep and ADB activity</string>
+    <string name="forward_today">CPU held by ADB today · %1$s\nLast 8 intervals, including up to 8 seconds after traffic stops.</string>
 </resources>

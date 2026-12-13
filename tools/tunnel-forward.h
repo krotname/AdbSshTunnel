@@ -1,26 +1,27 @@
 #ifndef ADB_TUNNEL_FORWARD_H
 #define ADB_TUNNEL_FORWARD_H
+#include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
-/* One read lock per authenticated SSH worker. Process exit releases it even
- * on a signal. This file never contains connection details or credentials. */
-static void adb_forward_started(void) {
-    static int marker = -1;
-    if (marker != -1) return;
-    const char *path = getenv("ADB_FORWARD_MARKER");
-    if (!path || !*path) return;
-    int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) return;
-    struct flock lease = {0};
-    lease.l_type = F_RDLCK;
-    lease.l_whence = SEEK_SET;
-    lease.l_len = 1;
-    if (fcntl(fd, F_SETLKW, &lease) < 0 || pwrite(fd, "1", 1, 0) != 1) {
-        close(fd);
-        return;
+/* The single-threaded SSH worker coalesces both directions across its ADB
+ * channels. Opening an empty private file signals IN_OPEN without writing
+ * to flash. No ADB payload, endpoint or key ever enters this interface. */
+static void adb_forward_data(int adb, size_t bytes) {
+    static time_t last_second = (time_t)-1;
+    if (!adb || bytes == 0) return;
+    int saved = errno;
+    struct timespec now;
+    if (clock_gettime(CLOCK_BOOTTIME, &now) == 0 && now.tv_sec != last_second) {
+        last_second = now.tv_sec;
+        const char *path = getenv("ADB_FORWARD_MARKER");
+        if (path && *path) {
+            int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+            if (fd >= 0) close(fd);
+        }
     }
-    marker = fd;
+    errno = saved;
 }
 #endif

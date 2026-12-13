@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.2.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.5.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -69,10 +69,13 @@ keep the CPU or Wi-Fi awake. Android can still require network confirmation or
 a new pairing after reboot. Keep pairing and SSH host-key verification separate.
 Pin the SSH host key using a physical USB forward before trusting WAN.
 
-During an SSH connection that forwards ADB, Android keeps the CPU awake so a
-script can wait for output with the screen off. This can increase battery use.
-Close the SSH connection after use. The app releases the CPU when the last such
-connection ends. An idle listener and control-only connections do not request it.
+You can leave SSH and ADB connected. ADB data in either direction keeps the CPU
+awake briefly without turning on the screen. After 8 seconds of inactivity the
+app releases its wake lock. The listener, connection setup without ADB data,
+SSH keepalives and control API requests do not renew it. Tap the sleep status
+for today's total and up to eight recent intervals. This measures the app's
+wake lock, not energy use or whether Android actually slept. Other clients
+that poll ADB can still generate traffic. Android or the network can drop TCP.
 
 The RuStore APK requires enabling Wireless Debugging manually again when Android
 turns it off. It omits the keep-enabled switch and `WRITE_SECURE_SETTINGS` permission.
@@ -80,6 +83,27 @@ Both distributions retain pairing, automatic port discovery, network policies,
 SSH keys and Root ADB. They use the same package and release signing key, so
 installing either over the other preserves app data. Saved keep-enabled preferences
 are ignored in RuStore; the full APK can use them again.
+
+## Silent scripts
+
+Wireless debugging encrypts ADB. A quiet command can look identical to an idle
+connection. For a long non-interactive shell command, keep your normal SSH
+forward open and give its local end to the [Python helper](../tools/adb_task.py).
+Use current Android SDK platform-tools and the port you selected.
+
+```sh
+python3 tools/adb_task.py -s 127.0.0.1:15555 "sleep 151 && echo OK"
+```
+
+The helper checks reachability before starting and can reconnect ADB to the
+local forward. It cannot restore a closed SSH connection. While the command
+runs, a separate ADB stream sends a small pulse every three seconds. It stops
+when the command ends. Standard output is unchanged. This mode does not read
+interactive input. The helper returns the remote exit code after a completion
+receipt. A missing receipt produces a warning and exit code 125 even if adb
+exits successfully. No task is replayed. An optional `--check 'test -f /path/to/result'`
+runs a separate read-only check you supply only if the same device is reachable
+after losing the receipt. The check cannot prove the original exit code.
 
 ## Network rules
 

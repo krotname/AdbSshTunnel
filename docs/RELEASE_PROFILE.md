@@ -2,7 +2,7 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.5.0.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.6.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
 - Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
@@ -39,14 +39,14 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 3.5.0 (SemVer 2.0.0) |
-| Android versionCode | 32, отдельное техническое поле |
+| Версия Android | `app/build.gradle` 3.6.0 (SemVer 2.0.0) |
+| Android versionCode | 33, отдельное техническое поле |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Два варианта `full` и `rustore`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
 | Сборка | Red / Linux, изолированный непривилегированный ARC job с постоянным кэшем; Windows-сборки только White |
 | Toolchain | SDK 36 / JDK 21 / Java 17 / AGP 8.10.1 / Gradle 8.11.1 |
 | Native | Sshd4a `bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82`, NDK 27.2.12479018, CMake 3.22.1 |
-| Проверки | testFullReleaseUnitTest, testRustoreReleaseUnitTest, lintFullRelease, lintRustoreRelease, assembleFullRelease, assembleRustoreRelease, check-release-apks.py, native restrictions, root-controller host tests, signature, devices |
+| Проверки | testFullReleaseUnitTest (включая AdaptiveLayoutTest), testRustoreReleaseUnitTest, lintFullRelease, lintRustoreRelease, assembleFullRelease, assembleRustoreRelease, check-release-apks.py, native restrictions, root-controller host tests, signature, devices |
 | Подпись | Один постоянный RSA release key, PKCS12 в Vaultwarden |
 | Сертификат SHA-256 | `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0` |
 | Канал выпуска | GitHub Release; состояние отдельных магазинов учитывается независимо в матрице публикаций |
@@ -109,3 +109,35 @@ Fold — рабочий телефон владельца: только уста
 CI на main и проверки скачиваемого и установленного артефактов. Незавершённый
 внешний review не заменяет CI и не продлевает ожидание при успешных обязательных
 проверках; подтверждённые P0/P1 устраняются до выпуска.
+
+## Google Play Adaptive quality
+
+Проверено 15.12.2026 по официальной публикации Google от 18.11.2026 и полному
+чек-листу Tier 3. Для стандартного Android-приложения в Google Play с апреля
+2027 обязательны Tier 3 (Adaptive ready) для складных устройств и три
+foldable-скриншота сверх двух телефонных; с августа 2027 новые и обновляемые
+приложения должны иметь target API 37. Это будущие сроки относительно даты
+проверки: текущая подача не блокируется только будущим правилом, точные дни
+и применимость проверяются по Play Console перед подачей. Tier 2 и Tier 1 —
+целевое качество и badge, а не текущий обязательный минимум. Правила Google Play
+не переносятся автоматически на RuStore, Snap Store и GitHub Releases.
+
+| Область | Применимость и обязательство |
+|---|---|
+| Tier и manifest | Целимся в Tier 3. `targetSdk 36`; окно заполняется без `screenOrientation`, `resizeableActivity=false` и compatibility mode. MainActivity обрабатывает `orientation|screenSize|smallestScreenSize|screenLayout|colorMode|keyboard|keyboardHidden|navigation`: главный экран перестраивается под ширину, открытые листы и панели остаются. Двухколоночный короткий landscape включается только от 600 dp; более узкое окно складывает действия вертикально. Смена плотности оставляет системе штатное пересоздание активности, поэтому открытые окна не сохраняют устаревшие пиксельные размеры. |
+| Config_Changes (T-Config_Orientation, T-Config_State, T-Config_Combinations) | Главный экран, листы и панели сохраняют ввод, открытую форму и прокрутку; ниже 360 dp карточки и строки подключений складываются вертикально. Телефонный результат не закрывает проверку большого экрана sw>=600 dp и складных макетов 1:1 и 4:3 на Android 12+. |
+| Multi-Window_Functionality (T-Multi-Window_Functionality) | Приложение resizable; проверяются split-screen, изменение размера и возврат состояния. |
+| Multi-Resume (T-Multi-Window_Focus, T-Multi-Window_Resources) | Видимое не сфокусированное окно обновляется широковещательными событиями службы; камеры и микрофона у приложения нет. |
+| Camera_Preview, Media_Projection | NOT APPLICABLE: функции камеры и медиапроекции отсутствуют. |
+| Keyboard_Input, Mouse_Trackpad_Basic, Stylus_Basic, Stylus_Text_Input | Стандартные Android-поля и кнопки; подключение внешней клавиатуры не пересоздаёт активность. Нужна проверка на внешнем оборудовании; stylus-текст на Android 14+ штатный. |
+| Foldable screenshots | С апреля 2027 нужны 2 phone + 3 foldable (1:1 inner, 4:3 inner, 10:16 outer). В этом выпуске не загружаются: нет порученной карточки Play и разрешённого складного тестового окружения; локальный PNG не равен загрузке. |
+| Target API 37 | До августа 2027 проверить AGP, SDK 37, зависимости, edge-to-edge и ограничения ориентации/ресайза; миграция targetSdk 37 — отдельным изменением с тестами, minSdk не повышается автоматически. |
+
+Разрешённое устройство разработки — Pixel; Fold7 используется только для установки
+и штатной настройки проверенного подписанного APK. Испытания на Fold требуют
+отдельного прямого поручения владельца. Эмулятор большого экрана sw>=600 dp
+допустим для UI и скриншотов только в разрешённой среде; на ADLER-LENOVO ВМ и
+эмуляторы без новой прямой команды не запускаются. Если условия отсутствуют,
+проверка фиксируется как NOT RUN, а не PASS. Для каждого кандидата в приватном
+checkpoint сохраняются source SHA, package/versionCode, Test IDs, устройство или
+эмулятор, viewport/display, исходы и manifest снимков.

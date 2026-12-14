@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.5.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.6.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -16,6 +16,14 @@ the card does not change when the tunnel is switched. Four tiles open bottom she
 **Connect**, **Networks & keys**, **ADB mode** and **More**. The **Chrome CDP** button
 opens USB and SSH/Wi-Fi setup, Chrome launch and sharing; see
 [Chrome CDP](CHROME_CDP.md) for the desktop client and security requirements.
+
+Open forms, typed text and scroll positions stay when Android rotates the device,
+resizes the window or switches between folded and unfolded states; connecting an
+external keyboard does not restart the activity. Changing display density still uses
+the standard activity restart so open dialogs adopt the new sizes. In a window narrower than 360 dp, home cards and
+connection actions are stacked and scroll vertically instead of squeezing their labels.
+The screen fills the available window in split-screen and desktop windowing without
+letterboxing; the same standard controls work with keyboard, mouse and stylus input.
 
 Each Connections row has exactly one action: **Allow**, **Revoke**, **Identify** (the
 name is hidden by Android) or **Set up** for the current Wi-Fi network and mobile

@@ -61,6 +61,8 @@ public final class MainActivity extends AppCompatActivity {
     }
     private String openSheet;
     private BottomSheetDialog sheet;
+    private LinearLayout cdpFirstRow, cdpSecondRow;
+    private MaterialButton[] cdpActions;
     private final List<BottomSheetDialog> panes = new ArrayList<>();
     private PowerGlow glow;
     private GradientDrawable fill;
@@ -104,7 +106,9 @@ public final class MainActivity extends AppCompatActivity {
     private long identityAskedAt, bluetoothAskedAt;
     /** Identity access the tunnel was last restarted for; one restart per change, never a loop. */
     private static String revivedFor;
-    private boolean compact, checkingAddress;
+    private boolean compact, narrow, checkingAddress;
+    private NestedScrollView homeScroll;
+    private String homeConfigKey;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if ("android.hardware.usb.action.USB_STATE".equals(i.getAction())) UsbDebugging.refreshState(getApplicationContext());
@@ -343,13 +347,35 @@ public final class MainActivity extends AppCompatActivity {
             openSheet = state.getString("open_sheet");
             cdpUsb = state.getBoolean("cdp_usb");
         }
+        showHome();
+        if (openSheet != null) showSheet(openSheet);
+        if (Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    /** Builds the home screen for the current window; open sheets and panes are separate windows and stay. */
+    private void showHome() {
         Configuration config = getResources().getConfiguration();
+        AdaptiveLayout adaptive = new AdaptiveLayout(config.screenWidthDp, config.screenHeightDp,
+            config.smallestScreenWidthDp, config.fontScale);
+        compact = adaptive.compact;
+        narrow = adaptive.narrow;
+        boolean wide = adaptive.wide;
+        homeConfigKey = layoutKey(config);
+        int keepScroll = homeScroll == null ? 0 : homeScroll.getScrollY();
+        if (tint != null) { tint.cancel(); tint = null; }
+        if (glow != null) glow.stop();
+        if (power != null) power.animate().cancel();
+        UiText.Problem visibleProblem = shownProblem;
+        shownTone = null; shownColors = null; shownProblem = null;
+        if (visibleProblem != null && visibleProblem != UiText.Problem.NONE)
+            attentionSince = SystemClock.uptimeMillis() - ATTENTION_GRACE_MS;
+        accessLayout = null; accessShown = null; connViews.clear();
         // Seven home actions plus the network card share one compact design on phones,
         // so Pixel and Fold (cover and inner) look identical and fit without scrolling.
-        // Only large tablets keep the roomy vertical tiles.
-        // Large fonts still retain the scroll fallback rather than hiding actions.
-        compact = config.smallestScreenWidthDp < 600 || config.screenHeightDp < 1024 || config.fontScale > 1.2f;
-        boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 800;
+        // Only large tablets keep the roomy vertical tiles. Narrow windows stack the
+        // actions, and large fonts keep the scroll fallback instead of hiding actions.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout shell = new FrameLayout(this);
         shell.setBackgroundColor(color(R.color.screen));
@@ -363,12 +389,14 @@ public final class MainActivity extends AppCompatActivity {
         content.setOrientation(LinearLayout.VERTICAL);
         int side = dp(compact ? 16 : 20);
         content.setPadding(side, dp(compact ? 6 : 16), side, dp(compact ? 8 : 20));
-        // Fills the window exactly; scrolls only as a fallback when large fonts on a very short window
-        // cannot fit the minimum power button and tiles.
+        // Fills the window exactly; scrolls only as a fallback when large fonts or a narrow
+        // multi-window size cannot fit the minimum power button and actions.
         NestedScrollView fit = new NestedScrollView(this);
+        fit.setId(R.id.home_scroll);
         fit.setFillViewport(true);
         fit.addView(content, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER_HORIZONTAL));
         shell.addView(fit, new FrameLayout.LayoutParams(-1, -1));
+        homeScroll = fit;
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         content.addView(header, new LinearLayout.LayoutParams(-1, -2));
@@ -414,11 +442,23 @@ public final class MainActivity extends AppCompatActivity {
             shell.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
+        if (keepScroll > 0) fit.post(() -> fit.scrollTo(0, keepScroll));
         refresh();
-        if (openSheet != null) showSheet(openSheet);
-        if (Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    /** These fields need new home views; keyboard-only changes keep the current views and input focus. */
+    private static String layoutKey(Configuration config) {
+        return config.orientation + "/" + config.screenWidthDp + "x" + config.screenHeightDp
+            + "/" + config.smallestScreenWidthDp + "/" + config.screenLayout
+            + "/" + config.densityDpi + "/" + config.fontScale;
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (!layoutKey(newConfig).equals(homeConfigKey)) {
+            showHome();
+            layoutCdpActions();
+        }
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("open_sheet", openSheet);
@@ -482,7 +522,7 @@ public final class MainActivity extends AppCompatActivity {
                 info.setChecked(name.krot.adbsshtunnel.Settings.enabled(MainActivity.this));
             }
         });
-        headline = label(hero, "", compact ? 22 : 26, true, R.color.ink, 1);
+        headline = label(hero, "", compact ? 22 : 26, true, R.color.ink, narrow ? 2 : 1);
         headline.setGravity(Gravity.CENTER);
         ((LinearLayout.LayoutParams) headline.getLayoutParams()).topMargin = dp(compact ? 2 : 16);
         FrameLayout messages = new FrameLayout(this);
@@ -713,6 +753,21 @@ public final class MainActivity extends AppCompatActivity {
 
     /** Four big colourful tiles: every former section is one tap away. */
     private void tileGrid(LinearLayout tiles) {
+        if (narrow) {
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            tiles.addView(column, new LinearLayout.LayoutParams(-1, -2));
+            tile(column, R.drawable.ic_link, R.color.tile_blue, R.color.tile_blue_bg,
+                R.string.connection_details, () -> showSheet(SHEET_CONNECT), true)
+                .setText(R.string.tile_connect_summary);
+            accessTile = tile(column, R.drawable.ic_network, R.color.tile_green, R.color.tile_green_bg,
+                R.string.tile_access, () -> showSheet(SHEET_ACCESS), true);
+            adbTile = tile(column, R.drawable.ic_adb, R.color.tile_violet, R.color.tile_violet_bg,
+                R.string.adb_mode, () -> showSheet(SHEET_ADB), true);
+            moreTile = tile(column, R.drawable.ic_settings, R.color.tile_orange, R.color.tile_orange_bg,
+                R.string.advanced_settings, () -> showSheet(SHEET_MORE), true);
+            return;
+        }
         LinearLayout top = new LinearLayout(this), bottom = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL); bottom.setOrientation(LinearLayout.HORIZONTAL);
         tiles.addView(top, new LinearLayout.LayoutParams(-1, -2));
@@ -727,12 +782,15 @@ public final class MainActivity extends AppCompatActivity {
             R.string.advanced_settings, () -> showSheet(SHEET_MORE));
     }
     private TextView tile(LinearLayout row, int icon, int tint, int background, int title, Runnable open) {
+        return tile(row, icon, tint, background, title, open, false);
+    }
+    private TextView tile(LinearLayout row, int icon, int tint, int background, int title, Runnable open, boolean single) {
         MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(24)); card.setCardElevation(0); card.setStrokeWidth(0);
         card.setCardBackgroundColor(color(background));
         card.setClickable(true); card.setFocusable(true);
         card.setOnClickListener(v -> open.run());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(single ? -1 : 0, -2, single ? 0f : 1f);
         params.setMargins(dp(4), dp(4), dp(4), dp(4));
         row.addView(card, params);
         LinearLayout inner = new LinearLayout(this);
@@ -746,7 +804,7 @@ public final class MainActivity extends AppCompatActivity {
             LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8);
             inner.addView(labels, lp);
-            label(labels, s(title), 14, true, R.color.ink, 1);
+            label(labels, s(title), 14, true, R.color.ink, narrow ? 2 : 1);
             return label(labels, "", 12, false, R.color.muted, 1);
         }
         inner.addView(iconBubble(icon, background, tint, dp(44)));
@@ -961,17 +1019,24 @@ public final class MainActivity extends AppCompatActivity {
         ConnRowView view = new ConnRowView();
         LinearLayout row = new LinearLayout(this);
         view.row = row;
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(compact ? 48 : 64));
         connRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout line = row;
+        if (narrow) {
+            line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        }
         view.icon = iconBubble(R.drawable.ic_wifi, R.color.muted, R.color.screen, dp(compact ? 32 : 40));
-        row.addView(view.icon);
+        line.addView(view.icon);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1);
         wordsParams.setMarginStart(dp(12)); wordsParams.setMarginEnd(dp(8));
-        row.addView(words, wordsParams);
+        line.addView(words, wordsParams);
         view.name = label(words, "", compact ? 15 : 16, true, R.color.ink, 1);
         view.state = label(words, "", 13, false, R.color.muted, 2);
         view.state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -982,11 +1047,17 @@ public final class MainActivity extends AppCompatActivity {
         view.button.setElevation(0);
         view.button.setMinWidth(0); view.button.setMaxLines(2);
         view.button.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
-        // Every state uses the same column; translated labels may wrap within it.
-        int available = getResources().getConfiguration().screenWidthDp - 64;
-        float fontScale = getResources().getConfiguration().fontScale;
-        int width = Math.min(Math.round(128 * Math.max(1f, fontScale)), Math.round(available * .46f));
-        row.addView(view.button, new LinearLayout.LayoutParams(dp(width), -2));
+        if (narrow) {
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+            buttonParams.topMargin = dp(4); buttonParams.bottomMargin = dp(2);
+            row.addView(view.button, buttonParams);
+        } else {
+            // Every state uses the same column; translated labels may wrap within it.
+            int available = getResources().getConfiguration().screenWidthDp - 64;
+            float fontScale = getResources().getConfiguration().fontScale;
+            int width = Math.min(Math.round(128 * Math.max(1f, fontScale)), Math.round(available * .46f));
+            row.addView(view.button, new LinearLayout.LayoutParams(dp(width), -2));
+        }
         return view;
     }
     private void bindConn(ConnRowView view, ConnRow row) {
@@ -1112,6 +1183,7 @@ public final class MainActivity extends AppCompatActivity {
     private void clearSheetViews() {
         wifiSummary = null; mobileSummary = null; btSummary = null; rootStatus = null; wirelessHoldStatus = null;
         networkNow = null; persistentAdb = null; persistentUsb = null;
+        cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
     }
     private void showSheet(String id) {
         switch (id) {
@@ -1236,9 +1308,10 @@ public final class MainActivity extends AppCompatActivity {
         label(labels, s(R.string.cdp_summary), 13, false, R.color.muted, 2);
     }
     private void cdpSheet() {
-        LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title, false);
-        boolean compact = getResources().getConfiguration().screenHeightDp < 560;
-        if (compact) {
+        // Always scrollable: stacked actions must stay reachable in a short or resized window.
+        LinearLayout body = sheetBody(SHEET_CDP, R.drawable.ic_browser, Look.BLUE, R.string.cdp_title);
+        boolean compactHeight = getResources().getConfiguration().screenHeightDp < 560;
+        if (compactHeight || narrow) {
             body.setPadding(dp(16), dp(8), dp(16), dp(12));
             ((LinearLayout.LayoutParams) body.getChildAt(0).getLayoutParams()).bottomMargin = dp(8);
         }
@@ -1254,21 +1327,28 @@ public final class MainActivity extends AppCompatActivity {
         mode.addOnButtonCheckedListener((group, id, checked) -> {
             if (checked) cdpUsb = id == usb.getId();
         });
-        LinearLayout first = compact ? cdpActionRow(body) : body;
-        MaterialButton open = primary(first, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
-        MaterialButton commands = action(first, R.string.cdp_commands, this::cdpCommands);
-        LinearLayout second = compact ? cdpActionRow(body) : body;
-        MaterialButton help = action(second, R.string.cdp_help, this::cdpHelp);
-        MaterialButton share = secondary(second, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
-        if (compact) {
-            for (MaterialButton button : new MaterialButton[] {open, commands, help, share}) {
-                button.setMinHeight(dp(48));
-                button.setPadding(dp(12), dp(6), dp(12), dp(6));
-                button.setMaxLines(2);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-                params.setMargins(dp(4), dp(2), dp(4), dp(2));
-                button.setLayoutParams(params);
-            }
+        cdpFirstRow = cdpActionRow(body);
+        MaterialButton open = primary(cdpFirstRow, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
+        MaterialButton commands = action(cdpFirstRow, R.string.cdp_commands, this::cdpCommands);
+        cdpSecondRow = cdpActionRow(body);
+        MaterialButton help = action(cdpSecondRow, R.string.cdp_help, this::cdpHelp);
+        MaterialButton share = secondary(cdpSecondRow, Look.BLUE, s(R.string.cdp_share), this::shareCdp);
+        cdpActions = new MaterialButton[] {open, commands, help, share};
+        layoutCdpActions();
+    }
+    /** Reflows the open CDP sheet; its views, transport selection and scroll position stay in place. */
+    private void layoutCdpActions() {
+        if (cdpFirstRow == null || cdpSecondRow == null || cdpActions == null) return;
+        boolean sideBySide = getResources().getConfiguration().screenHeightDp < 560 && !narrow;
+        cdpFirstRow.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        cdpSecondRow.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (MaterialButton button : cdpActions) {
+            LinearLayout.LayoutParams params = sideBySide
+                ? new LinearLayout.LayoutParams(0, -2, 1)
+                : new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(dp(4), dp(2), dp(4), dp(2));
+            button.setLayoutParams(params);
+            button.setMaxLines(sideBySide ? 2 : 3);
         }
     }
     private LinearLayout cdpActionRow(LinearLayout body) {

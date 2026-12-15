@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 3.6.0
+
+- Keep an open form, typed text and scroll position across rotation, fold/unfold and window resizing. Connecting an external keyboard no longer restarts the screen.
+- In multi-window sizes narrower than 360 dp, home cards and connection actions stack vertically and scroll instead of squeezing their labels. Chrome CDP actions reflow to full width and its sheet scrolls in short windows.
+
 ## Linux 3.2.2
 
 - Check the current network in process, without starting command-line tools on every idle tick. Network and access rules are still checked every second.

@@ -4,6 +4,23 @@ package name.krot.adbsshtunnel;
 final class ChromeBoot {
     private ChromeBoot() {}
 
+    /** Main-thread, single-use permission for the current boot. Never persisted. */
+    static final class Window {
+        private long deadline;
+
+        void arm(long now) { deadline = now + 30_000L; }
+        void cancel() { deadline = 0; }
+        boolean ready(long now, String binding) {
+            return now < deadline && "bound".equals(binding);
+        }
+
+        boolean take(long now, String binding) {
+            if (!ready(now, binding)) return false;
+            cancel();
+            return true;
+        }
+    }
+
     // Unknown activity formats, work profiles and intervening apps must all fail closed.
     static final String COMMAND = """
             test "$(am get-current-user)" = 0 || exit 0

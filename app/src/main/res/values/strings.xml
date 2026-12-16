@@ -37,7 +37,7 @@
     <string name="cdp_background_off">Keep Chrome responsive while the tunnel runs. May use more battery.</string>
     <string name="cdp_background_waiting">Start the tunnel to keep Chrome active, with or without root.</string>
     <string name="cdp_background_connecting">Connecting to the Chrome service…</string>
-    <string name="cdp_background_bound">Chrome service connected. You can switch apps. CDP still requires ADB authorization.</string>
+    <string name="cdp_background_bound">Chrome service connected. You can switch apps. Your computer still needs authorization.</string>
     <string name="cdp_background_unavailable">Chrome service unavailable. Enable stable Chrome, open it once and turn this switch off and on.</string>
     <string name="cdp_transport">CDP connection</string>
     <string name="cdp_usb">USB</string>

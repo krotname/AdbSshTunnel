@@ -33,11 +33,13 @@
     <string name="cdp_help">Help and safety</string>
     <string name="cdp_summary">DevTools over USB or SSH / Wi-Fi</string>
     <string name="cdp_intro">Open a regular Chrome tab on your phone. To use CDP with Chrome in the background, start the tunnel and turn on “Keep Chrome active”. The computer needs Android SDK Platform-Tools and ADB authorization. Root is optional.</string>
+    <string name="cdp_boot">Open after reboot</string>
+    <string name="cdp_boot_hint">With root, Chrome briefly opens from the home screen. This step is skipped if another app is open.</string>
     <string name="cdp_background">Keep Chrome active</string>
     <string name="cdp_background_off">Keep Chrome responsive while the tunnel runs. May use more battery.</string>
     <string name="cdp_background_waiting">Start the tunnel to keep Chrome active, with or without root.</string>
     <string name="cdp_background_connecting">Connecting to the Chrome service…</string>
-    <string name="cdp_background_bound">Chrome service connected. You can switch apps. Your computer still needs authorization.</string>
+    <string name="cdp_background_bound">Service connected. If CDP does not respond, open Chrome once.</string>
     <string name="cdp_background_unavailable">Chrome service unavailable. Enable stable Chrome, open it once and turn this switch off and on.</string>
     <string name="cdp_transport">CDP connection</string>
     <string name="cdp_usb">USB</string>

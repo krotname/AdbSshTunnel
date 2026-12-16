@@ -33,11 +33,13 @@
     <string name="cdp_help">Hilfe und Sicherheit</string>
     <string name="cdp_summary">DevTools über USB oder SSH/WLAN</string>
     <string name="cdp_intro">Überprüfen Sie Chrome-Registerkarten auf Ihrem Computer mit dem Chrome DevTools Protocol. Öffnen Sie Chrome auf diesem Telefon mit einem normalen Tab. Installieren Sie Android SDK Platform-Tools auf dem Computer. Für CDP ist kein Root erforderlich. Android benötigt weiterhin eine eigene ADB-Autorisierung.</string>
+    <string name="cdp_boot">Chrome · Android ↻ (root)</string>
+    <string name="cdp_boot_hint">Chrome öffnen → ⌂</string>
     <string name="cdp_background">Lassen Sie Chrome aktiviert</string>
     <string name="cdp_background_off">Chrome · Aus</string>
     <string name="cdp_background_waiting">Chrome · Tunnel ist deaktiviert. Aktivieren Sie es auf dem Telefon, bevor Sie eine Verbindung herstellen.</string>
     <string name="cdp_background_connecting">Chrome · Wir machen uns bereit…</string>
-    <string name="cdp_background_bound">Chrome · Aktiviert</string>
+    <string name="cdp_background_bound">Chrome · Aktiviert · CDP → Chrome öffnen</string>
     <string name="cdp_background_unavailable">Status nicht verfügbar · Chrome öffnen</string>
     <string name="cdp_transport">CDP-Verbindung</string>
     <string name="cdp_usb">USB</string>

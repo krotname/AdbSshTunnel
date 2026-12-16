@@ -14,6 +14,8 @@ import java.util.concurrent.ForkJoinPool;
 /** Optional Custom Tabs client. No CDP requests, URLs, root calls or wake locks. */
 public final class ChromeBackground implements ChromeBinding.Host {
     private static final String KEY = "chrome_background";
+    private static final String BOOT = "chrome_open_after_boot";
+    private final Runnable launch = this::launchFromHome;
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ChromeBinding binding = new ChromeBinding(this);
@@ -30,7 +32,42 @@ public final class ChromeBackground implements ChromeBinding.Host {
     }
 
     public void sync() { binding.setEnabled(requested(context)); }
-    public void close() { binding.setEnabled(false); }
+    public void close() {
+        handler.removeCallbacks(launch);
+        binding.setEnabled(false);
+    }
+
+    public static void requestBoot(Context context, boolean enabled) {
+        Settings.prefs(context).edit().putBoolean(BOOT, enabled).apply();
+    }
+
+    public static boolean bootSelected(Context context) {
+        return Settings.prefs(context).getBoolean(BOOT, false);
+    }
+
+    public static boolean bootRequested(Context context) {
+        return Settings.enabled(context) && requested(context) && bootSelected(context)
+                && Settings.prefs(context).getBoolean("root_mode", false);
+    }
+
+    /** Only reached for BOOT_COMPLETED after successful root guard verification. */
+    public void afterBoot() {
+        handler.removeCallbacks(launch);
+        handler.postDelayed(launch, 2500);
+    }
+
+    private void launchFromHome() {
+        if (!bootRequested(context) || !"bound".equals(binding.state())) return;
+        ForkJoinPool.commonPool().execute(() -> {
+            android.app.KeyguardManager lock = context.getSystemService(android.app.KeyguardManager.class);
+            android.os.UserManager user = context.getSystemService(android.os.UserManager.class);
+            if (lock == null || user == null || lock.isKeyguardLocked() || !user.isUserUnlocked()
+                    || !user.isSystemUser() || !bootRequested(context) || !"bound".equals(binding.state())) return;
+            try { RootHelper.openChromeFromHome(); }
+            catch (java.io.IOException | SecurityException ignored) { /* Manual launch remains available. */ }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        });
+    }
     public String state() { return binding.state(); }
 
     @Override public boolean bind(ChromeBinding.Attempt attempt) {

@@ -32,6 +32,21 @@ public final class SshdService extends Service {
     private BluetoothPanRecovery panRecovery;
     private ControlServer controlServer;
     private static volatile SshdService instance;
+    private final ChromeBackground chrome = new ChromeBackground(this);
+
+    public static String chromeBackgroundState(Context context) {
+        if (!ChromeBackground.requested(context)) return "off";
+        SshdService service = instance;
+        String value = service == null ? "off" : service.chrome.state();
+        return "off".equals(value) ? "waiting" : value;
+    }
+
+    /** Called by the local switch on the main thread. Does not restart SSH. */
+    public static void setChromeBackground(Context context, boolean enabled) {
+        ChromeBackground.request(context, enabled);
+        SshdService service = instance;
+        if (service != null && Settings.enabled(context)) service.chrome.sync();
+    }
     public static volatile List<NetworkMonitor.Entry> networks = Collections.emptyList();
     private List<NetworkMonitor.Entry> listenerNetworks = Collections.emptyList();
     private CountDownLatch serverStopped = new CountDownLatch(0);
@@ -141,6 +156,7 @@ public final class SshdService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (!Settings.enabled(this)) { stopSelf(); return START_NOT_STICKY; }
+        chrome.sync();
         // Retry a pending guard check or failed ADB probe after the controller
         // becomes ready. Reconcile keeps healthy servers and pending probes intact.
         if (intent != null && intent.getBooleanExtra("root_guard_ready", false)
@@ -369,6 +385,7 @@ public final class SshdService extends Service {
         // Other app-owned processes can be active root-helper requests.
     }
     @Override public void onDestroy() {
+        chrome.close();
         if (panRecovery != null) { panRecovery.close(); panRecovery = null; }
         readsWifi = false;
         if (controlServer != null) { controlServer.close(); controlServer = null; }
@@ -389,6 +406,7 @@ public final class SshdService extends Service {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
         writer.println("ssh_enabled=" + Settings.enabled(this)
             + " root_mode=" + Settings.prefs(this).getBoolean("root_mode", false));
+        writer.println("chrome_background=" + chromeBackgroundState(this));
         if (wirelessHold != null) wirelessHold.dump(writer);
         else writer.println("wireless_hold: inactive");
         if (panRecovery != null) writer.println("bluetooth_pan_recovery=" + panRecovery.state());

@@ -32,7 +32,13 @@
     <string name="cdp_commands">连接命令</string>
     <string name="cdp_help">帮助和安全</string>
     <string name="cdp_summary">通过 USB 或 SSH/Wi-Fi 的开发工具</string>
-    <string name="cdp_intro">使用 Chrome DevTools Protocol 检查计算机上的 Chrome 标签页。使用常规选项卡在此手机上打开 Chrome，并在使用 CDP 时保持 Chrome 可见； Android 可能会冻结后台浏览器。在计算机上安装 Android SDK Platform-Tools。 CDP不需要root； Android仍然需要自己的ADB授权。</string>
+    <string name="cdp_intro">Open a regular Chrome tab on your phone. To use CDP with Chrome in the background, start the tunnel and turn on “Keep Chrome active”. The computer needs Android SDK Platform-Tools and ADB authorization. Root is optional.</string>
+    <string name="cdp_background">Keep Chrome active</string>
+    <string name="cdp_background_off">Keep Chrome responsive while the tunnel runs. May use more battery.</string>
+    <string name="cdp_background_waiting">Start the tunnel to keep Chrome active, with or without root.</string>
+    <string name="cdp_background_connecting">Connecting to the Chrome service…</string>
+    <string name="cdp_background_bound">Chrome service connected. You can switch apps. CDP still requires ADB authorization.</string>
+    <string name="cdp_background_unavailable">Chrome service unavailable. Enable stable Chrome, open it once and turn this switch off and on.</string>
     <string name="cdp_transport">CDP连接</string>
     <string name="cdp_usb">USB</string>
     <string name="cdp_wifi">SSH / 无线网络</string>

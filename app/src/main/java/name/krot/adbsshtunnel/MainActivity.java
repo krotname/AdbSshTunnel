@@ -63,6 +63,7 @@ public final class MainActivity extends AppCompatActivity {
     private BottomSheetDialog sheet;
     private LinearLayout cdpFirstRow, cdpSecondRow;
     private MaterialButton[] cdpActions;
+    private TextView chromeBackgroundHint;
     private final List<BottomSheetDialog> panes = new ArrayList<>();
     private PowerGlow glow;
     private GradientDrawable fill;
@@ -1184,6 +1185,7 @@ public final class MainActivity extends AppCompatActivity {
         wifiSummary = null; mobileSummary = null; btSummary = null; rootStatus = null; wirelessHoldStatus = null;
         networkNow = null; persistentAdb = null; persistentUsb = null;
         cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
+        chromeBackgroundHint = null;
     }
     private void showSheet(String id) {
         switch (id) {
@@ -1326,6 +1328,22 @@ public final class MainActivity extends AppCompatActivity {
         body.addView(mode, new LinearLayout.LayoutParams(-1, -2));
         mode.addOnButtonCheckedListener((group, id, checked) -> {
             if (checked) cdpUsb = id == usb.getId();
+        });
+        SwitchMaterial background = new SwitchMaterial(this);
+        background.setText(R.string.cdp_background);
+        background.setTextColor(color(R.color.ink));
+        background.setTextSize(16);
+        background.setMinHeight(dp(48));
+        background.setSwitchPadding(dp(12));
+        background.setChecked(ChromeBackground.requested(this));
+        body.addView(background, new LinearLayout.LayoutParams(-1, -2));
+        chromeBackgroundHint = text(body, "", 14);
+        chromeBackgroundHint.setTextColor(color(R.color.muted));
+        chromeBackgroundHint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        refreshChromeBackground();
+        background.setOnCheckedChangeListener((v, enabled) -> {
+            SshdService.setChromeBackground(this, enabled);
+            refreshChromeBackground();
         });
         cdpFirstRow = cdpActionRow(body);
         MaterialButton open = primary(cdpFirstRow, Look.BLUE, s(R.string.cdp_open_chrome), this::openChrome);
@@ -1877,7 +1895,22 @@ public final class MainActivity extends AppCompatActivity {
         });
         networkMonitor.start();
     }
+    private void refreshChromeBackground() {
+        if (chromeBackgroundHint == null) return;
+        int hint;
+        switch (SshdService.chromeBackgroundState(this)) {
+            case "waiting": hint = R.string.cdp_background_waiting; break;
+            case "connecting": hint = R.string.cdp_background_connecting; break;
+            case "bound": hint = R.string.cdp_background_bound; break;
+            case "unavailable": hint = R.string.cdp_background_unavailable; break;
+            default: hint = R.string.cdp_background_off;
+        }
+        String message = s(hint);
+        if (!TextUtils.equals(chromeBackgroundHint.getText(), message)) chromeBackgroundHint.setText(message);
+    }
+
     private void refresh() {
+        refreshChromeBackground();
         if (refreshGuest != null) refreshGuest.run();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;

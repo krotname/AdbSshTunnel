@@ -5,16 +5,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsServiceConnection;
 
 import java.util.concurrent.ForkJoinPool;
 
-/** Optional Custom Tabs client. No CDP requests, URLs, root calls or wake locks. */
+/** Custom Tabs binding in both modes, plus a separately enabled first launch in Root ADB. */
 public final class ChromeBackground implements ChromeBinding.Host {
     private static final String KEY = "chrome_background";
     private static final String BOOT = "chrome_open_after_boot";
+    private final ChromeBoot.Window boot = new ChromeBoot.Window();
     private final Runnable launch = this::launchFromHome;
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -31,9 +33,18 @@ public final class ChromeBackground implements ChromeBinding.Host {
         Settings.prefs(context).edit().putBoolean(KEY, enabled).apply();
     }
 
-    public void sync() { binding.setEnabled(requested(context)); }
-    public void close() {
+    public void sync() {
+        if (!bootRequested(context)) cancelBoot();
+        binding.setEnabled(requested(context));
+    }
+
+    private void cancelBoot() {
+        boot.cancel();
         handler.removeCallbacks(launch);
+    }
+
+    public void close() {
+        cancelBoot();
         binding.setEnabled(false);
     }
 
@@ -52,12 +63,20 @@ public final class ChromeBackground implements ChromeBinding.Host {
 
     /** Only reached for BOOT_COMPLETED after successful root guard verification. */
     public void afterBoot() {
+        boot.arm(SystemClock.elapsedRealtime());
+        scheduleLaunchIfReady();
+    }
+
+    // The root check and Custom Tabs connection can finish in either order.
+    private void scheduleLaunchIfReady() {
         handler.removeCallbacks(launch);
-        handler.postDelayed(launch, 2500);
+        if (boot.ready(SystemClock.elapsedRealtime(), binding.state())) {
+            handler.postDelayed(launch, 2500);
+        }
     }
 
     private void launchFromHome() {
-        if (!bootRequested(context) || !"bound".equals(binding.state())) return;
+        if (!boot.take(SystemClock.elapsedRealtime(), binding.state()) || !bootRequested(context)) return;
         ForkJoinPool.commonPool().execute(() -> {
             android.app.KeyguardManager lock = context.getSystemService(android.app.KeyguardManager.class);
             android.os.UserManager user = context.getSystemService(android.os.UserManager.class);
@@ -108,6 +127,7 @@ public final class ChromeBackground implements ChromeBinding.Host {
     @Override public void cancel(Runnable callback) { handler.removeCallbacks(callback); }
 
     @Override public void changed() {
+        scheduleLaunchIfReady();
         context.sendBroadcast(new Intent("name.krot.adbsshtunnel.STATE").setPackage(context.getPackageName()));
     }
 }

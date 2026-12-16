@@ -299,18 +299,18 @@ Android SHALL удерживать процессор без включения 
 - **WHEN** пользователь нажимает индикатор сна возле переключателя
 - **THEN** приложение показывает длительность удержания за текущие местные сутки и до восьми последних интервалов без записи команд и адресов
 
-### Requirement: Optional Chrome background support
+### Requirement: Фоновая работа Chrome по выбору владельца
 
-The tunnel SHALL offer an off-by-default local Chrome CDP switch to bind stable Chrome using Custom Tabs while the foreground tunnel service is active. The binding SHALL work independently of the ADB mode and SHALL NOT grant debugging access, open a page or add a network listener.
+Туннель SHALL предлагать в панели Chrome CDP выключенную по умолчанию привязку к службе Custom Tabs стабильного Chrome. Привязка SHALL действовать только при работе службы туннеля в обоих режимах ADB. Она SHALL NOT открывать страницы, предоставлять права отладки или добавлять сетевые порты.
 
-#### Scenario: Restore a saved choice
-- **WHEN** the tunnel service starts with Chrome background support selected in either ADB mode
-- **THEN** it requests a priority-preserving Chrome binding and reports its state separately from CDP connectivity
+#### Scenario: Восстановление выбора
+- **WHEN** служба туннеля запускается с включённой опцией в любом режиме ADB
+- **THEN** она запрашивает привязку с сохранением приоритета и показывает её состояние отдельно от доступности CDP
 
-#### Scenario: Release resources
-- **WHEN** the user turns the switch off or stops the tunnel
-- **THEN** the service releases the binding and cancels pending retries without closing Chrome
+#### Scenario: Освобождение ресурсов
+- **WHEN** пользователь выключает опцию или останавливает туннель
+- **THEN** служба освобождает привязку и отменяет повторы, оставляя браузер открытым
 
-#### Scenario: Browser unavailable
-- **WHEN** stable Chrome is missing or its service cannot be bound
-- **THEN** the UI reports the problem and the tunnel continues normally
+#### Scenario: Браузер недоступен
+- **WHEN** стабильный Chrome отсутствует или привязка отклонена
+- **THEN** приложение показывает проблему и продолжает работу туннеля

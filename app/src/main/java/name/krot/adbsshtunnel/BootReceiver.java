@@ -6,7 +6,7 @@ public final class BootReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         if (RootSettings.configured(c)) RootMaintenanceJob.schedule(c);
         if ((Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) && Settings.enabled(c))
-            c.startForegroundService(new Intent(c, SshdService.class));
+            c.startForegroundService(new Intent(c, SshdService.class).setAction(action));
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) && RootSettings.configured(c)) {
             PendingResult pending = goAsync();
             new Thread(() -> {

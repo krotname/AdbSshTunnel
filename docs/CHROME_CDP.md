@@ -13,8 +13,22 @@ No root is needed. The SSH server still accepts only virtual ADB 127.0.0.1:5555.
 ### Prerequisites
 
 - Android SDK Platform-Tools on a trusted computer; Chrome open on the phone
-  with at least one regular tab. Keep Chrome visible while using CDP: Android may
-  freeze a background browser. Stable package: `com.android.chrome`.
+  with at least one regular tab. Stable package: `com.android.chrome`.
+- For background use, start the tunnel service and enable **Chrome CDP → Keep
+  Chrome active**. The default is off. Android can freeze an inactive browser
+  when this option is off. The switch applies to both USB and SSH debugging.
+  The tunnel binds Chrome Custom Tabs and requests warmup without opening a page.
+  This can increase memory and battery use. Turning it off or stopping the
+  service releases the binding. The choice is restored when the service starts.
+- The status describes that binding only (`GET /v1/tunnel`, `chrome_background`).
+  Check CDP separately from the authorized computer. After reboot, allow Android
+  to unlock and restore ADB. Without root you may need to reactivate Wireless
+  Debugging. Open Chrome once after reboot to initialize DevTools.
+- In Root ADB mode you can also enable **Open after reboot**. After Android
+  unlocks and the ADB protection check succeeds, the app can open Chrome briefly
+  from the home screen and return there. This can briefly show the last tab.
+  It skips a locked phone or another foreground app. It never opens a URL.
+  No separate Magisk script is needed for Chrome.
 - USB: USB debugging enabled, cable attached, exact serial from `adb devices -l`,
   Android RSA authorization accepted. The SSH tunnel is not required.
 - SSH/Wi-Fi: existing [SSH connection](USAGE.md), allowed network and SSH key,
@@ -81,9 +95,23 @@ SSH/Wi-Fi, запускает установленный стабильный Ch
 CDP идёт через штатный SDK ADB; новый сетевой порт на телефоне не открывается.
 Root для CDP не нужен, авторизация Android ADB остаётся обязательной.
 
-1. На телефоне откройте Chrome и обычную вкладку; оставьте браузер на экране
-   на время CDP, иначе Android может заморозить его в фоне. На компьютере нужны
-   Android SDK Platform-Tools.
+1. Откройте обычную вкладку Chrome. На компьютере нужны Android SDK Platform-Tools.
+   Чтобы работать после сворачивания браузера, запустите туннель и включите
+   **Chrome CDP → Chrome в фоне**. По умолчанию опция выключена. Без неё Android
+   может заморозить браузер. Настройка действует для USB и SSH. Туннель подключает
+   службу Custom Tabs и запрашивает прогрев Chrome без открытия страницы. Это может
+   увеличить расход памяти и заряда. При выключении опции или остановке туннеля
+   связь со службой прекращается. При старте туннель восстанавливает выбор.
+   Статус в приложении и поле `chrome_background` в `GET /v1/tunnel` показывают
+   только связь со службой. Проверьте CDP с авторизованного компьютера.
+   После перезагрузки дождитесь разблокировки и восстановления ADB. Без root
+   может потребоваться снова включить беспроводную отладку. Для запуска DevTools
+   один раз откройте Chrome. В режиме Root ADB доступна отдельная опция
+   **Запускать после перезагрузки**. После разблокировки и проверки защиты ADB
+   Chrome кратко откроется поверх рабочего стола, затем вернётся рабочий стол.
+   Последняя вкладка может ненадолго появиться на экране. При блокировке или
+   открытом другом приложении этот шаг пропускается. Новый адрес не открывается.
+   Отдельный скрипт Magisk для Chrome не нужен.
 2. Для USB включите отладку, подключите кабель, подтвердите RSA-ключ и выберите
    точный серийный номер из `adb devices -l`. SSH для USB не требуется.
 3. Для Wi-Fi сначала подключите [существующий SSH-туннель](USAGE.md) с проверенным

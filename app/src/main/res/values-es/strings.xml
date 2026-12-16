@@ -32,7 +32,15 @@
     <string name="cdp_commands">Comandos de conexión</string>
     <string name="cdp_help">Ayuda y seguridad</string>
     <string name="cdp_summary">DevTools a través de USB o SSH/Wi-Fi</string>
-    <string name="cdp_intro">Inspeccione las pestañas de Chrome desde su computadora usando el Chrome DevTools Protocol. Abra Chrome en este teléfono con una pestaña normal y mantenga Chrome visible mientras usa CDP; Android puede congelar un navegador en segundo plano. Instale Android SDK Platform-Tools en la computadora. CDP no requiere raíz; Android todavía requiere su propia autorización ADB.</string>
+    <string name="cdp_intro">Inspeccione las pestañas de Chrome desde su computadora usando el Chrome DevTools Protocol. Abra Chrome en este teléfono con una pestaña normal. Instale Android SDK Platform-Tools en la computadora. CDP no requiere raíz; Android todavía requiere su propia autorización ADB.</string>
+    <string name="cdp_boot">Chrome · Android ↻ (root)</string>
+    <string name="cdp_boot_hint">Abrir Chrome → ⌂</string>
+    <string name="cdp_background">Mantener Chrome habilitado</string>
+    <string name="cdp_background_off">Chrome · Apagado</string>
+    <string name="cdp_background_waiting">Chrome · El túnel está deshabilitado. Habilítelo en el teléfono antes de conectarse.</string>
+    <string name="cdp_background_connecting">Chrome · Preparándose…</string>
+    <string name="cdp_background_bound">Chrome · Habilitado · CDP → Abrir Chrome</string>
+    <string name="cdp_background_unavailable">Estado no disponible · Abrir Chrome</string>
     <string name="cdp_transport">conexión CDP</string>
     <string name="cdp_usb">USB</string>
     <string name="cdp_wifi">SSH/Wi-Fi</string>

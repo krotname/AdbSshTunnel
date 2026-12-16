@@ -51,6 +51,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         Map<String,Object> tunnel = map();
         tunnel.put("enabled", Settings.enabled(context));
         tunnel.put("running", SshdService.running);
+        tunnel.put("chrome_background", SshdService.chromeBackgroundState(context));
         tunnel.put("state", SshdService.state);
         tunnel.put("ssh_port", BuildConfig.SSH_PORT);
         tunnel.put("api_port", BuildConfig.API_PORT);

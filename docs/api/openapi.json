@@ -52,6 +52,12 @@
           "enabled": {
             "type": "boolean"
           },
+          "chrome_background": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Chrome Custom Tabs binding only. CDP availability requires a separate ADB check.",
+            "enum": ["off", "waiting", "connecting", "bound", "unavailable"]
+          },
           "running": {
             "type": "boolean"
           },

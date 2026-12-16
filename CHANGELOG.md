@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 3.7.0
+
+- Turn on **Chrome CDP → Keep Chrome active** to keep stable Chrome responsive when switching apps. The running tunnel uses Android Custom Tabs with either ADB mode and restores the choice when it starts again.
+- In Root ADB mode, a second switch can open Chrome briefly from the home screen after reboot to initialize DevTools. It skips other foreground apps. Without root, open Chrome once after reboot.
+- The option is off by default and shows the Chrome service connection separately from computer authorization. Turning it off releases Chrome without restarting SSH. No extra script, permissions or listening ports are required.
+
 ## Android 3.6.0
 
 - Keep an open form, typed text and scroll position across rotation, fold/unfold and window resizing. Connecting an external keyboard no longer restarts the screen.

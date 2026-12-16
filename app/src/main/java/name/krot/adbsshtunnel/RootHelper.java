@@ -54,6 +54,12 @@ public final class RootHelper {
     public static void verifyGuard() throws IOException, InterruptedException {
         RootGuardCheck.verify(() -> run(CONTROLLER, Operation.CHECK, null), Thread::sleep);
     }
+    /** One opt-in launcher action after boot. Fixed commands only, no URL or user-supplied input. */
+    static void openChromeFromHome() throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("su", "-c", ChromeBoot.COMMAND).redirectErrorStream(true).start();
+        process.getOutputStream().close();
+        awaitResult(process, 12);
+    }
     static String readWifiIdentity(Context context) throws IOException, InterruptedException {
         String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
         String command = "CLASSPATH='" + apk.replace("'", "'\\''")

@@ -90,6 +90,7 @@ public final class MainActivity extends AppCompatActivity {
     private TextView accessTile, adbTile, moreTile;
     private TextView wifiSummary, mobileSummary, btSummary, rootStatus, wirelessHoldStatus, networkNow;
     private SwitchMaterial persistentAdb, persistentUsb;
+    private TextView mobileStandbyStatus;
     private boolean rootRequest;
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
@@ -1190,6 +1191,7 @@ public final class MainActivity extends AppCompatActivity {
         networkNow = null; persistentAdb = null; persistentUsb = null;
         cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
         chromeBackgroundHint = null;
+        mobileStandbyStatus = null;
     }
     private void showSheet(String id) {
         switch (id) {
@@ -1541,6 +1543,43 @@ public final class MainActivity extends AppCompatActivity {
             .putExtra(Intent.EXTRA_TEXT, config.toString());
         startActivity(Intent.createChooser(send, s(R.string.cdp_share)));
     }
+    private void mobileStandbyOption(LinearLayout access) {
+        SwitchMaterial toggle = new SwitchMaterial(this);
+        toggle.setText(R.string.mobile_standby);
+        toggle.setTextSize(16);
+        toggle.setTextColor(color(R.color.ink));
+        toggle.setSwitchPadding(dp(12));
+        toggle.setMinHeight(dp(48));
+        toggle.setSingleLine(false);
+        toggle.setChecked(MobileStandby.selected(this));
+        toggle.setEnabled(!vpnOnly() || toggle.isChecked());
+        access.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView warning = text(access, s(R.string.mobile_standby_warning), 14);
+        warning.setTextColor(color(R.color.muted));
+        warning.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_battery_warning, 0, 0, 0);
+        warning.setCompoundDrawablePadding(dp(8));
+        warning.setLineSpacing(0, 1.1f);
+        mobileStandbyStatus = text(access, "", 14);
+        mobileStandbyStatus.setTextColor(color(R.color.ink));
+        mobileStandbyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        updateMobileStandbyStatus();
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            MobileStandby.select(this, checked);
+            SshdService.refreshMobileStandby();
+            button.setEnabled(!vpnOnly() || checked);
+            updateMobileStandbyStatus();
+        });
+    }
+
+    private void updateMobileStandbyStatus() {
+        if (mobileStandbyStatus == null) return;
+        int reason = SshdService.mobileStandbyFailed() ? R.string.mobile_standby_error
+                : vpnOnly() ? R.string.mobile_standby_paused : 0;
+        mobileStandbyStatus.setVisibility(reason == 0 ? View.GONE : View.VISIBLE);
+        if (reason != 0) mobileStandbyStatus.setText(reason);
+    }
+
     private void accessSettings() {
         LinearLayout access = sheetBody(SHEET_ACCESS, R.drawable.ic_network, Look.GREEN, R.string.access_settings);
         if (vpnOnly()) {
@@ -1551,6 +1590,7 @@ public final class MainActivity extends AppCompatActivity {
         wifiSummary = text(access, "", 14);
         action(access, R.string.mobile_operators, () -> editNetwork(NetworkSettings.Kind.MOBILE));
         mobileSummary = text(access, "", 14);
+        mobileStandbyOption(access);
         action(access, R.string.guest_title, this::guestPane);
         action(access, R.string.bluetooth_transport, () -> editNetwork(NetworkSettings.Kind.BLUETOOTH));
         btSummary = text(access, "", 14);
@@ -2061,6 +2101,7 @@ public final class MainActivity extends AppCompatActivity {
         if (status != null) status.setText(vpnOnly() ? vpnSummary() : UiText.status(this, state));
         if (wifiSummary != null) wifiSummary.setText(summary(NetworkSettings.Kind.WIFI));
         if (mobileSummary != null) mobileSummary.setText(summary(NetworkSettings.Kind.MOBILE));
+        updateMobileStandbyStatus();
         if (btSummary != null) btSummary.setText(summary(NetworkSettings.Kind.BLUETOOTH));
         if (rootStatus != null && !rootRequest) {
             String error = name.krot.adbsshtunnel.Settings.prefs(this).getString("root_controller_error", "");

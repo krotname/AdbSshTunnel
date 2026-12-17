@@ -351,4 +351,8 @@
     <string name="vpn_restore">SSH will use the saved network rules again. Your VPN will stay unchanged.</string>
     <string name="vpn_paused">Direct network rules are inactive.</string>
     <string name="vpn_off">Start the tunnel to check the VPN.</string>
+    <string name="mobile_standby">Keep mobile data active on Wi-Fi</string>
+    <string name="mobile_standby_warning">This can drain the battery faster and use mobile data while the tunnel is running.</string>
+    <string name="mobile_standby_error">Android could not change the mobile connection. Try toggling the switch again.</string>
+    <string name="mobile_standby_paused">Paused in VPN only mode.</string>
 </resources>

@@ -38,9 +38,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     @Override public Map<String,Object> vpnStatus() throws ControlApi.ApiException {
         if (!current.getAsBoolean() || !SshdService.running || !Settings.vpnOnly(context))
             throw new ControlApi.ApiException(409, "vpn_inactive", "No active VPN listener");
-        return Map.of("appVersion", BuildConfig.VERSION_NAME, "mode", "vpn_only",
-                "vpn", "connected", "ssh", "ready", "adb", statusOnly ? "unavailable" : "ready",
-                "reason", statusOnly ? "ADB_UNAVAILABLE" : "OK", "checkedAt", java.time.Instant.now().toString());
+        return VpnPolicy.status(BuildConfig.VERSION_NAME, statusOnly);
     }
 
     private void restartIfEnabled() {
@@ -164,7 +162,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
             boolean save = error.getMessage() != null && error.getMessage().startsWith("Cannot save");
             throw new ControlApi.ApiException(save ? 500 : 400, save ? "internal" : "bad_request", error.getMessage());
         }
-        // The file and the running server change together; the response leaves first.
+        // VPN revocation takes precedence over delivery of the HTTP response.
         if (Settings.vpnOnly(context)) main.post(this::restartIfEnabled);
         else main.postDelayed(this::restartIfEnabled, 300);
         return keys();

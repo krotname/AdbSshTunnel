@@ -27,10 +27,47 @@ public final class ControlApiTest {
         assertEquals("", backend.calls);
     }
 
+    private static String get(int port, String route) throws java.io.IOException {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(3000);
+            socket.getOutputStream().write(("GET /v1/" + route + " HTTP/1.1\r\nAuthorization: Bearer "
+                    + TOKEN + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test public void t06_t08_t10OnlyNewConnectionsCanUseNewPrivileges() throws Exception {
+        Fake limited = new Fake();
+        limited.restricted = true;
+        try (ControlServer server = new ControlServer()) {
+            server.start(0, TOKEN, limited);
+            int port = server.localPort();
+            String response = get(port, "vpn/status");
+            assertTrue(response.startsWith("HTTP/1.1 200 "));
+            assertTrue(response.contains("ADB_UNAVAILABLE"));
+            assertFalse(response.contains(TOKEN));
+            assertTrue(get(port, "status").startsWith("HTTP/1.1 403 "));
+            try (java.net.Socket old = new java.net.Socket("127.0.0.1", port)) {
+                old.setSoTimeout(3000);
+                old.getOutputStream().write("GET /v1/".getBytes(StandardCharsets.US_ASCII));
+                server.close();
+                try (ControlServer full = new ControlServer()) {
+                    full.start(port, TOKEN, new Fake());
+                    assertTrue(get(port, "status").startsWith("HTTP/1.1 200 "));
+                    try {
+                        assertEquals(-1, old.getInputStream().read());
+                    } catch (java.net.SocketException reset) {
+                        // The kernel can reset an incomplete request instead of returning EOF.
+                    }
+                }
+            }
+        }
+    }
+
     private static final class Fake implements ControlApi.Backend {
         boolean restricted;
         public boolean statusOnly() { return restricted; }
-        public Map<String,Object> vpnStatus() { return Map.of("reason", "ADB_UNAVAILABLE"); }
+        public Map<String,Object> vpnStatus() { return VpnPolicy.status("test", restricted); }
         String calls = "";
         ControlApi.ApiException failure;
         RuntimeException crash;

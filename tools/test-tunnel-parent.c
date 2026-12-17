@@ -173,6 +173,24 @@ static int check_targets(void) {
     assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19191") < 0);
     v4.sin_family = AF_INET6;
     assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19193") < 0);
+    /* T04/T12: test the pre-bind gate with a real socket and no external listener. */
+    v4.sin_family = AF_INET;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    assert(setenv("TUNNEL_VPN_IP", ip, 1) == 0);
+    assert(setenv("TUNNEL_VPN_PORT", "19193", 1) == 0);
+    assert(setenv("TUNNEL_VPN_DEVICE", "lo", 1) == 0);
+    assert(setenv("TUNNEL_VPN_INDEX", "0", 1) == 0);
+    assert(tunnel_listener_bind(fd, sa, sizeof(v4)) == -1 && errno == EACCES);
+    v4.sin_addr.s_addr = htonl(INADDR_ANY);
+    assert(tunnel_listener_bind(fd, sa, sizeof(v4)) == -1 && errno == EACCES);
+    socklen_t length = sizeof(v4);
+    assert(!getsockname(fd, (struct sockaddr *)&v4, &length) && !v4.sin_port);
+    close(fd);
+    unsetenv("TUNNEL_VPN_IP");
+    unsetenv("TUNNEL_VPN_PORT");
+    unsetenv("TUNNEL_VPN_DEVICE");
+    unsetenv("TUNNEL_VPN_INDEX");
     /* T06/T15: status-only processes have no real ADB destination. */
     if (adb_tunnel_target("127.0.0.1", 9, 5555, "0") ||
         control_tunnel_target("127.0.0.1", 9, 19192, "19194") != 19194) return 3;

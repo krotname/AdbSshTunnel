@@ -54,6 +54,30 @@ public final class VpnPolicyTest {
         assertTrue(policy.addresses().isEmpty());
     }
 
+    @Test public void t06_t07MinimalStatusUsesOnlyPublicFields() {
+        for (boolean limited : List.of(true, false)) {
+            java.time.Instant now = java.time.Instant.now();
+            java.util.Map<String,Object> data = VpnPolicy.status("test", limited);
+            assertEquals(java.util.Set.of("appVersion", "mode", "vpn", "ssh", "adb", "reason", "checkedAt"),
+                    data.keySet());
+            assertEquals(limited ? "unavailable" : "ready", data.get("adb"));
+            assertEquals(limited ? "ADB_UNAVAILABLE" : "OK", data.get("reason"));
+            assertFalse(java.time.Instant.parse((String) data.get("checkedAt")).isBefore(now));
+        }
+    }
+
+    @Test public void t08_t10WithdrawalCancelsRetryWithoutReplacingStatusServer() {
+        VpnPolicy.Retries retries = new VpnPolicy.Retries();
+        long prior = retries.revision();
+        assertEquals(1000, retries.nextDelay());
+        retries.cancel();
+        assertFalse(retries.current(prior));
+        assertEquals(1000, retries.nextDelay());
+        assertEquals(2000, retries.nextDelay());
+        assertEquals(4000, retries.nextDelay());
+        assertEquals(0, retries.nextDelay());
+    }
+
     @Test public void t15KeyPolicyDropsAdbDestination() {
         String line = KeyPolicy.restricted(List.of("fixture"), 0);
         assertFalse(line.contains(":5555"));
@@ -81,6 +105,8 @@ public final class VpnPolicyTest {
         assertEquals(-1, policy.plan(false, true, 33001));
         assertEquals(-1, policy.plan(true, false, 33001));
         assertEquals(0, policy.plan(true, true, 0));
+        assertEquals(0, policy.plan(true, true, -1));
+        assertEquals(0, policy.plan(true, true, 65536));
         assertEquals(33001, policy.plan(true, true, 33001));
         policy.clear();
         assertEquals(-1, policy.plan(true, true, 33001));

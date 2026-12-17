@@ -1,12 +1,31 @@
 package name.krot.adbsshtunnel;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Serialized on the service thread. Approval never leaves this instance. */
 public final class VpnPolicy {
     public static final boolean DEFAULT_ONLY = false;
     public enum State { WAITING, BLOCKED, CONFLICT, NO_IPV4, CONFIRM, APPROVED, UNSUPPORTED }
+    /** This is the entire public payload, in both modes. */
+    static Map<String,Object> status(String version, boolean statusOnly) {
+        return Map.of("appVersion", version, "mode", "vpn_only",
+                "vpn", "connected", "ssh", "ready", "adb", statusOnly ? "unavailable" : "ready",
+                "reason", statusOnly ? "ADB_UNAVAILABLE" : "OK", "checkedAt", java.time.Instant.now().toString());
+    }
+
+    /** An ADB withdrawal can leave the same status-only SSH process running. */
+    public static final class Retries {
+        private long revision;
+        private int attempts;
+
+        public long revision() { return revision; }
+        public boolean current(long ticket) { return ticket == revision; }
+        public void cancel() { revision++; attempts = 0; }
+        public long nextDelay() { return attempts < 3 ? 1000L << attempts++ : 0; }
+    }
+
     private Object network;
     private String device, ip;
     private int index;

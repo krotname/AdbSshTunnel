@@ -155,6 +155,8 @@ public final class ControlServer implements AutoCloseable {
         }
     }
 
+    synchronized int localPort() { return socket.getLocalPort(); }
+
     /** Exposed for diagnostics and tests. */
     public synchronized boolean running() { return socket != null && !closed.get(); }
 

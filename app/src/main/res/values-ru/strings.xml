@@ -351,4 +351,8 @@
     <string name="vpn_restore">SSH снова применит сохранённые правила сетей. Ваш VPN продолжит работать.</string>
     <string name="vpn_paused">Правила прямого доступа сейчас не действуют.</string>
     <string name="vpn_off">Включите туннель для проверки VPN.</string>
+    <string name="mobile_standby">Мобильная сеть при Wi-Fi</string>
+    <string name="mobile_standby_warning">При включении модем остаётся активным, пока работает туннель. Батарея разряжается быстрее. Возможен расход мобильного трафика.</string>
+    <string name="mobile_standby_error">Android не смог изменить режим мобильной сети. Попробуйте переключить ещё раз.</string>
+    <string name="mobile_standby_paused">В режиме «Только через VPN» эта настройка приостановлена.</string>
 </resources>

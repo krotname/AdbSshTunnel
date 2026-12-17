@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.8.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.9.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -112,6 +112,17 @@ receipt. A missing receipt produces a warning and exit code 125 even if adb
 exits successfully. No task is replayed. An optional `--check 'test -f /path/to/result'`
 runs a separate read-only check you supply only if the same device is reachable
 after losing the receipt. The check cannot prove the original exit code.
+
+## Mobile data alongside Wi-Fi
+
+Under **Access**, below **Mobile operators**, enable **Keep mobile data active on Wi-Fi**
+only if you need a second connection while the tunnel runs. This can drain the battery
+faster and may use your data plan. The switch is off by default. Stopping the service,
+turning the switch off or choosing **VPN only** releases the request. Android may
+keep mobile data active for other reasons, including system preferences and other apps.
+
+This option does not turn on disabled mobile data, change the default route or
+allow a carrier. The usual access rules and carrier routing requirements still apply.
 
 ## VPN only
 

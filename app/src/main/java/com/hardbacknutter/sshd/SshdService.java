@@ -27,6 +27,17 @@ public final class SshdService extends Service {
     private int activePort;
     private int desiredPort, pendingPort;
     private NetworkMonitor networkMonitor;
+    private final MobileStandby mobileStandby = new MobileStandby(this);
+
+    public static void refreshMobileStandby() {
+        SshdService service = instance;
+        if (service != null) service.mobileStandby.sync(service);
+    }
+
+    public static boolean mobileStandbyFailed() {
+        SshdService service = instance;
+        return service != null && service.mobileStandby.failed();
+    }
     private GuestSession guest;
     private int guestMessage;
     private BluetoothPanRecovery panRecovery;
@@ -70,6 +81,7 @@ public final class SshdService extends Service {
             select(context, false);
             return false;
         }
+        if (enabled && instance != null) instance.mobileStandby.close();
         if (Settings.enabled(context)) select(context, true);
         return true;
     }
@@ -118,6 +130,7 @@ public final class SshdService extends Service {
             }
         }
         Settings.setEnabled(c, selected);
+        if (!selected && instance != null && Looper.myLooper() == Looper.getMainLooper()) instance.mobileStandby.close();
         if (!selected && Looper.myLooper() == Looper.getMainLooper() && instance != null
                 && instance.vpnMonitor != null) {
             instance.stopNative();
@@ -217,6 +230,7 @@ public final class SshdService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) Settings.setEnabled(this, false);
         if (!Settings.enabled(this)) {
+            mobileStandby.close();
             stopNative();
             closeVpn();
             stopSelf();
@@ -271,6 +285,7 @@ public final class SshdService extends Service {
         if (panRecovery == null) panRecovery = new BluetoothPanRecovery(this);
         startupFailed = false;
         try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
+        mobileStandby.sync(this);
         boolean rootMode = Settings.prefs(this).getBoolean("root_mode", false);
         if (rootMode) checkRootGuard();
         else if (Build.VERSION.SDK_INT < 30) {
@@ -583,6 +598,7 @@ public final class SshdService extends Service {
         // Other app-owned processes can be active root-helper requests.
     }
     @Override public void onDestroy() {
+        mobileStandby.close();
         chrome.close();
         if (panRecovery != null) { panRecovery.close(); panRecovery = null; }
         readsWifi = false;

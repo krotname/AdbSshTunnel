@@ -331,4 +331,24 @@
     <string name="forward_idle">Туннель не мешает сну</string>
     <string name="forward_title">Сон и передача ADB</string>
     <string name="forward_today">Сегодня без сна из-за ADB — %1$s.\nПоказаны последние 8 интервалов, включая до 8 секунд после обмена.</string>
+    <string name="vpn_only">Только через VPN</string>
+    <string name="vpn_ordinary">Вернуться к обычным правилам сетей</string>
+    <string name="vpn_stop">Остановить</string>
+    <string name="vpn_waiting">Ожидание VPN. Проверьте, включено ли приложение в VPN.</string>
+    <string name="vpn_blocked">VPN заблокирован или данных пока недостаточно. SSH закрыт.</string>
+    <string name="vpn_conflict">Не удалось однозначно определить IPv4 и интерфейс. SSH закрыт.</string>
+    <string name="vpn_ipv4">У этого подключения нет доступного IPv4-адреса.</string>
+    <string name="vpn_confirm">Подтвердите текущее VPN-подключение</string>
+    <string name="vpn_trust">Android не подтверждает профиль домашнего VPN. Проверьте его в VPN-клиенте. Разрешение действует до смены подключения, адреса или перезапуска службы.</string>
+    <string name="vpn_allow">Разрешить это подключение</string>
+    <string name="vpn_starting">VPN подключён. Запуск SSH…</string>
+    <string name="vpn_ready">VPN подключён · SSH готов · ADB готов на телефоне</string>
+    <string name="vpn_limited">VPN подключён · SSH готов. Доступен только статус. Android не предоставляет ADB.</string>
+    <string name="vpn_route">Если компьютер не подключается, проверьте маршрут из LAN, входящие соединения VPN и обратный путь. До подключения сверьте отпечаток SSH. При его смене прервите подключение.</string>
+    <string name="vpn_unsupported">Не удалось подтвердить изоляцию VPN. SSH закрыт. Проверьте совместимость устройства и VPN.</string>
+    <string name="vpn_guest">Сначала завершите Guest Wi-Fi или выйдите из режима «Только через VPN».</string>
+    <string name="vpn_switch">Прямой доступ по Wi-Fi, мобильной сети и PAN закроется. Правила и доверенные ключи сохранятся.</string>
+    <string name="vpn_restore">SSH снова применит сохранённые правила сетей. Ваш VPN продолжит работать.</string>
+    <string name="vpn_paused">Правила прямого доступа сейчас не действуют.</string>
+    <string name="vpn_off">Включите туннель для проверки VPN.</string>
 </resources>

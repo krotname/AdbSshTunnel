@@ -331,4 +331,24 @@
     <string name="forward_idle">Tunnel allows sleep</string>
     <string name="forward_title">Sleep and ADB activity</string>
     <string name="forward_today">CPU held by ADB today · %1$s\nLast 8 intervals, including up to 8 seconds after traffic stops.</string>
+    <string name="vpn_only">VPN only</string>
+    <string name="vpn_ordinary">Return to regular network rules</string>
+    <string name="vpn_stop">Stop</string>
+    <string name="vpn_waiting">Waiting for VPN. Check that the VPN includes this app.</string>
+    <string name="vpn_blocked">VPN blocked or incomplete. SSH is closed.</string>
+    <string name="vpn_conflict">Cannot identify a unique IPv4 address and interface. SSH is closed.</string>
+    <string name="vpn_ipv4">This connection has no usable IPv4 address.</string>
+    <string name="vpn_confirm">Confirm the current VPN connection</string>
+    <string name="vpn_trust">Android cannot verify the home profile. Check the VPN client. Approval ends when this connection, address or service changes.</string>
+    <string name="vpn_allow">Allow this connection</string>
+    <string name="vpn_starting">VPN connected. Starting SSH…</string>
+    <string name="vpn_ready">VPN connected · SSH ready · ADB ready on device</string>
+    <string name="vpn_limited">VPN connected · SSH ready. Status only. Android does not provide ADB.</string>
+    <string name="vpn_route">If the computer cannot connect, check the LAN route to the phone, inbound VPN access and the return route. Verify the SSH fingerprint before connecting. Stop if it changes.</string>
+    <string name="vpn_unsupported">Cannot verify the isolated VPN listener. SSH is closed. Check device and VPN support.</string>
+    <string name="vpn_guest">End Guest Wi-Fi or leave VPN only mode first.</string>
+    <string name="vpn_switch">Direct Wi-Fi, mobile and PAN access will close. Saved rules and trusted keys will remain.</string>
+    <string name="vpn_restore">SSH will use the saved network rules again. Your VPN will stay unchanged.</string>
+    <string name="vpn_paused">Direct network rules are inactive.</string>
+    <string name="vpn_off">Start the tunnel to check the VPN.</string>
 </resources>

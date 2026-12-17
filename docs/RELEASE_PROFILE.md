@@ -2,7 +2,7 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.7.0.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.8.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
 - Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
@@ -39,8 +39,8 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 3.7.0 (SemVer 2.0.0) |
-| Android versionCode | 34, отдельное техническое поле |
+| Версия Android | `app/build.gradle` 3.8.0 (SemVer 2.0.0) |
+| Android versionCode | 35, отдельное техническое поле |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Два варианта `full` и `rustore`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
 | Сборка | Red / Linux, изолированный непривилегированный ARC job с постоянным кэшем; Windows-сборки только White |

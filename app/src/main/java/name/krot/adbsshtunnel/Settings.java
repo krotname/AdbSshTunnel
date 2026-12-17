@@ -11,6 +11,7 @@ import java.util.List;
 public final class Settings {
     private Settings() { }
     public static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("tunnel", Context.MODE_PRIVATE); }
+    public static boolean vpnOnly(Context c) { return prefs(c).getBoolean("vpn_only", VpnPolicy.DEFAULT_ONLY); }
     public static boolean enabled(Context c) { return prefs(c).getBoolean("enabled", false); }
     public static String keys(Context c) { return prefs(c).getString("keys", ""); }
     public static int port(Context c) { return prefs(c).getInt("adb_port", 0); }

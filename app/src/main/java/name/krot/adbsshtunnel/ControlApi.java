@@ -10,6 +10,10 @@ import java.util.*;
 public final class ControlApi {
 
     public interface Backend {
+        default boolean statusOnly() { return false; }
+        default Map<String,Object> vpnStatus() throws ApiException {
+            throw new ApiException(409, "vpn_inactive", "No active VPN listener");
+        }
         Map<String,Object> status() throws ApiException;
         Map<String,Object> tunnel() throws ApiException;
         Map<String,Object> setTunnel(boolean enabled) throws ApiException;
@@ -61,8 +65,12 @@ public final class ControlApi {
         try {
             String verb = method == null ? "" : method.toUpperCase(Locale.ROOT);
             if (!authorized(headers, token)) throw new ApiException(401, "unauthorized", "Bearer token required");
+            boolean minimal = "GET".equals(method) && "/v1/vpn/status".equals(target);
+            if (backend.statusOnly() && !minimal)
+                throw new ApiException(403, "status_only", "Only VPN status is available");
             if (body != null && body.length > MAX_BODY)
                 throw new ApiException(413, "payload_too_large", "Body is limited to " + MAX_BODY + " bytes");
+            if (minimal) return ok(backend.vpnStatus());
             List<String> parts = path(target);
             if (parts.size() < 2 || !"v1".equals(parts.get(0))) throw notFound();
             return dispatch(verb, parts.subList(1, parts.size()), body, backend);

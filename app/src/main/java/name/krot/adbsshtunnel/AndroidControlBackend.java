@@ -24,7 +24,26 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    public AndroidControlBackend(Context context) { this.context = context.getApplicationContext(); }
+    private final boolean statusOnly;
+    private final java.util.function.BooleanSupplier current;
+
+    public AndroidControlBackend(Context context, boolean statusOnly, java.util.function.BooleanSupplier current) {
+        this.context = context.getApplicationContext();
+        this.statusOnly = statusOnly;
+        this.current = current;
+    }
+
+    @Override public boolean statusOnly() { return statusOnly || !current.getAsBoolean(); }
+
+    @Override public Map<String,Object> vpnStatus() throws ControlApi.ApiException {
+        if (!current.getAsBoolean() || !SshdService.running || !Settings.vpnOnly(context))
+            throw new ControlApi.ApiException(409, "vpn_inactive", "No active VPN listener");
+        return VpnPolicy.status(BuildConfig.VERSION_NAME, statusOnly);
+    }
+
+    private void restartIfEnabled() {
+        if (current.getAsBoolean() && Settings.enabled(context)) SshdService.select(context, true);
+    }
 
     private static Map<String,Object> map() { return new LinkedHashMap<>(); }
 
@@ -56,7 +75,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         tunnel.put("ssh_port", BuildConfig.SSH_PORT);
         tunnel.put("api_port", BuildConfig.API_PORT);
         tunnel.put("adb_port", Settings.port(context));
-        tunnel.put("addresses", addresses(SshdService.networks));
+        tunnel.put("addresses", Settings.vpnOnly(context) ? SshdService.vpnAddresses() : addresses(SshdService.networks));
         return tunnel;
     }
 
@@ -68,7 +87,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         }
         if (!Settings.enabled(context)) return tunnel();
         // Let the HTTP response leave the socket before the service and API stop.
-        main.postDelayed(() -> SshdService.select(context, false), 300);
+        main.postDelayed(() -> { if (current.getAsBoolean()) SshdService.select(context, false); }, 300);
         Map<String,Object> result = map();
         result.put("enabled", false);
         result.put("scheduled", true);
@@ -143,8 +162,9 @@ public final class AndroidControlBackend implements ControlApi.Backend {
             boolean save = error.getMessage() != null && error.getMessage().startsWith("Cannot save");
             throw new ControlApi.ApiException(save ? 500 : 400, save ? "internal" : "bad_request", error.getMessage());
         }
-        // The file and the running server change together; the response leaves first.
-        main.postDelayed(() -> SshdService.select(context, true), 300);
+        // VPN revocation takes precedence over delivery of the HTTP response.
+        if (Settings.vpnOnly(context)) main.post(this::restartIfEnabled);
+        else main.postDelayed(this::restartIfEnabled, 300);
         return keys();
     }
 
@@ -229,7 +249,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
             throw new ControlApi.ApiException(409, "conflict",
                 "Root ADB controller is not installed; set it up in the app");
         Settings.prefs(context).edit().putBoolean("root_mode", root).commit();
-        if (Settings.enabled(context)) main.post(() -> SshdService.select(context, true));
+        if (Settings.enabled(context)) main.post(this::restartIfEnabled);
         return adbMode();
     }
 
@@ -247,7 +267,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         result.put("ssh_port", BuildConfig.SSH_PORT);
         result.put("api_port", BuildConfig.API_PORT);
         result.put("adb_port", Settings.port(context));
-        result.put("addresses", addresses(SshdService.networks));
+        result.put("addresses", Settings.vpnOnly(context) ? SshdService.vpnAddresses() : addresses(SshdService.networks));
         result.put("ssh_adb", "ssh -N -L 15555:127.0.0.1:5555 -p " + BuildConfig.SSH_PORT + " -i YOUR_KEY USER@PHONE");
         result.put("ssh_api", "ssh -N -L 19192:127.0.0.1:19192 -p " + BuildConfig.SSH_PORT + " -i YOUR_KEY USER@PHONE");
         result.put("adb", "adb connect 127.0.0.1:15555");

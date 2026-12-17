@@ -23,6 +23,60 @@
       }
     },
     "schemas": {
+      "VpnStatus": {
+        "type": "object",
+        "required": [
+          "appVersion",
+          "mode",
+          "vpn",
+          "ssh",
+          "adb",
+          "reason",
+          "checkedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "appVersion": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "vpn_only"
+            ]
+          },
+          "vpn": {
+            "type": "string",
+            "enum": [
+              "connected"
+            ]
+          },
+          "ssh": {
+            "type": "string",
+            "enum": [
+              "ready"
+            ]
+          },
+          "adb": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "ADB_UNAVAILABLE"
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Envelope": {
         "type": "object",
         "required": [
@@ -238,6 +292,58 @@
     }
   },
   "paths": {
+    "/v1/vpn/status": {
+      "get": {
+        "summary": "Read minimal VPN status without starting ADB",
+        "description": "The only request allowed in a status-only SSH session. All other requests in that session return 403. A new SSH connection is required after a change in ADB readiness. Ready does not mean that a computer is authorized by Android.",
+        "responses": {
+          "200": {
+            "description": "The VPN listener is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/VpnStatus"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "ok": true,
+                  "api_version": "1",
+                  "data": {
+                    "appVersion": "3.7.0",
+                    "mode": "vpn_only",
+                    "vpn": "connected",
+                    "ssh": "ready",
+                    "adb": "unavailable",
+                    "reason": "ADB_UNAVAILABLE",
+                    "checkedAt": "2026-12-16T10:00:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token required"
+          },
+          "409": {
+            "description": "No active VPN listener"
+          }
+        }
+      }
+    },
     "/v1/status": {
       "get": {
         "summary": "Full app status",

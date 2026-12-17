@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 REQUIRED_PATHS = {
-    "/v1/status", "/v1/tunnel", "/v1/networks", "/v1/networks/{kind}",
+    "/v1/vpn/status", "/v1/status", "/v1/tunnel", "/v1/networks", "/v1/networks/{kind}",
     "/v1/networks/{kind}/allow", "/v1/networks/{kind}/revoke",
     "/v1/keys", "/v1/usb", "/v1/bluetooth", "/v1/bluetooth/pairing",
     "/v1/adb-mode", "/v1/diagnostics", "/v1/connection", "/v1/language",

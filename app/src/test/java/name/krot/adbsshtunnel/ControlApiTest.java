@@ -8,7 +8,66 @@ import org.junit.Test;
 public final class ControlApiTest {
     private static final String TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+    @Test public void t06_t07_t08_t15StatusOnlyCannotReachAnyControlHandler() {
+        Fake backend = new Fake();
+        backend.restricted = true;
+        String route = "/v1/vpn/status";
+        assertEquals(401, ControlApi.handle("GET", route, headers("Bearer bad"), null, backend, TOKEN).status);
+        for (String path : List.of("/v1/status", "/v1/keys", "/v1/usb", "/v1/tunnel",
+                "/v1/adb-mode", "/v1/networks", "/v1/connection", route + "?", route + "/")) {
+            assertEquals(403, get(path, backend).status);
+            assertEquals(403, send("PUT", path, "{}", backend).status);
+        }
+        assertEquals(403, send("POST", route, "{}", backend).status);
+        assertEquals("", backend.calls);
+        ControlApi.Response response = get(route, backend);
+        assertEquals(200, response.status);
+        assertTrue(response.body.contains("ADB_UNAVAILABLE"));
+        assertFalse(response.body.contains(TOKEN));
+        assertEquals("", backend.calls);
+    }
+
+    private static String get(int port, String route) throws java.io.IOException {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(3000);
+            socket.getOutputStream().write(("GET /v1/" + route + " HTTP/1.1\r\nAuthorization: Bearer "
+                    + TOKEN + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test public void t06_t08_t10OnlyNewConnectionsCanUseNewPrivileges() throws Exception {
+        Fake limited = new Fake();
+        limited.restricted = true;
+        try (ControlServer server = new ControlServer()) {
+            server.start(0, TOKEN, limited);
+            int port = server.localPort();
+            String response = get(port, "vpn/status");
+            assertTrue(response.startsWith("HTTP/1.1 200 "));
+            assertTrue(response.contains("ADB_UNAVAILABLE"));
+            assertFalse(response.contains(TOKEN));
+            assertTrue(get(port, "status").startsWith("HTTP/1.1 403 "));
+            try (java.net.Socket old = new java.net.Socket("127.0.0.1", port)) {
+                old.setSoTimeout(3000);
+                old.getOutputStream().write("GET /v1/".getBytes(StandardCharsets.US_ASCII));
+                server.close();
+                try (ControlServer full = new ControlServer()) {
+                    full.start(port, TOKEN, new Fake());
+                    assertTrue(get(port, "status").startsWith("HTTP/1.1 200 "));
+                    try {
+                        assertEquals(-1, old.getInputStream().read());
+                    } catch (java.net.SocketException reset) {
+                        // The kernel can reset an incomplete request instead of returning EOF.
+                    }
+                }
+            }
+        }
+    }
+
     private static final class Fake implements ControlApi.Backend {
+        boolean restricted;
+        public boolean statusOnly() { return restricted; }
+        public Map<String,Object> vpnStatus() { return VpnPolicy.status("test", restricted); }
         String calls = "";
         ControlApi.ApiException failure;
         RuntimeException crash;

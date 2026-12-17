@@ -25,6 +25,7 @@ KINDS = ("wifi", "mobile", "bluetooth")
 # One row per CLI action; the contract test checks that both directions match OpenAPI.
 ROUTES = {
     "status": ("GET", "/v1/status"),
+    "vpn-status": ("GET", "/v1/vpn/status"),
     "tunnel.show": ("GET", "/v1/tunnel"),
     "tunnel.set": ("PUT", "/v1/tunnel"),
     "networks.show": ("GET", "/v1/networks"),
@@ -190,6 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="full app status")
+    sub.add_parser("vpn-status", help="minimal VPN, SSH and local ADB status")
     tunnel = sub.add_parser("tunnel", help="tunnel state")
     tunnel.add_argument("action", choices=("show", "on", "off"))
 
@@ -233,6 +235,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def build_request(args: argparse.Namespace):
     """Returns (route name, method, path, payload) for the parsed CLI arguments."""
+    if args.command == "vpn-status":
+        return "vpn-status", *route("vpn-status"), None
     if args.command == "status":
         return "status", "GET", "/v1/status", None
     if args.command == "tunnel":

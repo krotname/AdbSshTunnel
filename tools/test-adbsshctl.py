@@ -166,6 +166,9 @@ class CommandMappingTest(unittest.TestCase):
         args = cli.build_parser().parse_args(list(argv))
         return cli.build_request(args)
 
+    def test_t06_vpn_status_is_read_only(self) -> None:
+        self.assertEqual(("vpn-status", "GET", "/v1/vpn/status", None), self.build("vpn-status"))
+
     def test_commands_map_to_contract_paths(self) -> None:
         self.assertEqual(("status", "GET", "/v1/status", None), self.build("status"))
         self.assertEqual(("tunnel.set", "PUT", "/v1/tunnel", {"enabled": False}),

@@ -22,6 +22,7 @@ public final class ControlServer implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private ServerSocket socket;
     private ExecutorService workers;
+    private final java.util.Set<Socket> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public synchronized void start(int port, String token, ControlApi.Backend backend) throws IOException {
         if (socket != null) throw new IOException("Control API is already running");
@@ -44,7 +45,14 @@ public final class ControlServer implements AutoCloseable {
         while (!closed.get()) {
             try {
                 Socket client = server.accept();
-                workers.execute(() -> handle(client, token, backend));
+                synchronized (this) {
+                    if (closed.get()) { client.close(); return; }
+                    clients.add(client);
+                    workers.execute(() -> {
+                        try { handle(client, token, backend); }
+                        finally { clients.remove(client); }
+                    });
+                }
             } catch (IOException error) {
                 if (closed.get()) return;
             }
@@ -83,6 +91,7 @@ public final class ControlServer implements AutoCloseable {
                 if (read < 0) break;
                 offset += read;
             }
+            if (closed.get()) return;
             ControlApi.Response response = ControlApi.handle(method, target, headers, body, backend, token);
             write(client, response);
         } catch (IOException ignored) {
@@ -112,7 +121,7 @@ public final class ControlServer implements AutoCloseable {
         byte[] body = response.body.getBytes(StandardCharsets.UTF_8);
         String reason = response.status == 200 ? "OK" : response.status == 201 ? "Created"
             : response.status == 400 ? "Bad Request" : response.status == 401 ? "Unauthorized"
-            : response.status == 404 ? "Not Found" : response.status == 405 ? "Method Not Allowed"
+            : response.status == 403 ? "Forbidden" : response.status == 404 ? "Not Found" : response.status == 405 ? "Method Not Allowed"
             : response.status == 409 ? "Conflict" : response.status == 413 ? "Payload Too Large"
             : response.status == 500 ? "Internal Server Error" : "Error";
         String head = "HTTP/1.1 " + response.status + " " + reason + "\r\n"
@@ -136,6 +145,10 @@ public final class ControlServer implements AutoCloseable {
             try { socket.close(); } catch (IOException ignored) { }
             socket = null;
         }
+        for (Socket client : clients) {
+            try { client.close(); } catch (IOException ignored) { }
+        }
+        clients.clear();
         if (workers != null) {
             workers.shutdownNow();
             workers = null;

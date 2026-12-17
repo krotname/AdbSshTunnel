@@ -151,4 +151,13 @@ if '#include "../../tunnel-parent.h"' not in text:
         1,
     )
     server.write_text(text)
+# Keep unrelated bind() calls, including forwarding clients, unchanged.
+shutil.copyfile(ROOT / "tools/tunnel-vpn.h", jni.parent / "tunnel-vpn.h")
+netio = dropbear / "src/netio.c"
+for unit in (netio, server):
+    patch_once(unit, '#include "runopts.h"', '#include "runopts.h"\n#include "../../tunnel-vpn.h"')
+patch_once(netio, 'if (bind(sock, res->ai_addr, res->ai_addrlen) < 0)',
+           'if (tunnel_listener_bind(sock, res->ai_addr, res->ai_addrlen) < 0)')
+ready = 'listensockcount = listensockets(listensocks, MAX_LISTEN_ADDR, &maxsock);'
+patch_once(server, ready, ready + '\n\ttunnel_verify_listeners(listensocks, listensockcount);')
 print("Prepared tunnel-only JNI from", PIN)

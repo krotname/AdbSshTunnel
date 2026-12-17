@@ -1,4 +1,8 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
+#include "tunnel-vpn.h"
 #include "tunnel-parent.h"
 #include "tunnel-target.h"
 #include <sys/inotify.h>
@@ -156,6 +160,19 @@ static int check_tree(int kill_app) {
 }
 
 static int check_targets(void) {
+    /* T04: the guard runs before bind(), even on retry. */
+    struct sockaddr_in v4 = { .sin_family = AF_INET, .sin_port = htons(19193) };
+    const char *ip = "10.31.5.9";
+    const struct sockaddr *sa = (const struct sockaddr *)&v4;
+    assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19193") < 0);
+    v4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19193") == 0);
+    assert(inet_pton(AF_INET, ip, &v4.sin_addr) == 1);
+    assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19193") == 1);
+    assert(tunnel_vpn_role(sa, sizeof(v4), "10.31.5.10", "19193") < 0);
+    assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19191") < 0);
+    v4.sin_family = AF_INET6;
+    assert(tunnel_vpn_role(sa, sizeof(v4), ip, "19193") < 0);
     /* T06/T15: status-only processes have no real ADB destination. */
     if (adb_tunnel_target("127.0.0.1", 9, 5555, "0") ||
         control_tunnel_target("127.0.0.1", 9, 19192, "19194") != 19194) return 3;

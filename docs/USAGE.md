@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.7.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.8.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -112,6 +112,49 @@ receipt. A missing receipt produces a warning and exit code 125 even if adb
 exits successfully. No task is replayed. An optional `--check 'test -f /path/to/result'`
 runs a separate read-only check you supply only if the same device is reachable
 after losing the receipt. The check cannot prove the original exit code.
+
+## VPN only
+
+1. Use your existing home VPN. Ensure that the tunnel includes this app, allows
+   incoming TCP and routes replies to your LAN. A private IPv4 /32 is enough.
+   An outbound Internet VPN may not provide these routes. No public port, relay,
+   gateway changes or VPN credentials are required by the app.
+2. In Access import the public SSH key of the LAN computer. End Guest Wi-Fi
+   first. Choose **VPN only**, review every trusted fingerprint, start the
+   tunnel and open Connection. Check the profile in the VPN client, then allow
+   this connection. If the VPN is off the app waits without listening on Wi-Fi,
+   cellular or PAN. Ordinary network lists are kept.
+3. For example, a LAN computer at 192.168.50.20 connects to the VPN address
+   10.77.0.23 of the phone. Verify the server fingerprint through a trusted
+   channel, pin the public key in known_hosts for that host and port, and
+   stop if it changes. Keep the API token private. Supply it separately via
+   ADBSSH_API_TOKEN. With the correct private key path run
+
+~~~sh
+python tools/adbsshctl.py --host 10.77.0.23 --ssh-port 19191 --key YOUR_KEY vpn-status
+~~~
+
+4. With verified local ADB, pair or authorize this computer in Android as usual.
+   Use the normal SSH forwarding command below with the VPN address. Without
+   adbd only GET /v1/vpn/status works. The remaining API methods return 403.
+   There is no shell or substitute for Android authorization. On cellular after
+   reboot Wireless Debugging may stay off. The app can still serve status.
+5. After a change of rights reconnect SSH. A new Android network, a changed
+   address, lost visibility, blocking or a service restart requires confirmation
+   again. Android does not disclose reliable persistent profile identity.
+   Prefer a reserved VPN address or a private DNS name. When the VPN stays up,
+   changing the underlying access network alone does not require a new rule.
+6. To stop access, stop the tunnel in the app or notification, or disconnect VPN.
+   To use direct networks again explicitly choose **Return to regular network
+   rules**. This leaves the VPN client unchanged.
+
+Release SSH uses 19191 and debug SSH uses 19193. The only virtual targets are
+127.0.0.1:19192 for the API and, when verified, 127.0.0.1:5555 for ADB.
+The API itself stays on loopback (19192 or debug 19194). A local ready state
+does not establish LAN reachability. Check the LAN route, inbound rules, client
+isolation, split routes and the return path including any NAT. IPv6-only,
+ambiguous networks or addresses and devices that deny SO_BINDTODEVICE stay
+closed. WireGuard and a second VPN must pass physical acceptance independently.
 
 ## Network rules
 

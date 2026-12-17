@@ -25,6 +25,7 @@ class GateTest(unittest.TestCase):
 
     def test_forwarding_header_requires_android_spec(self):
         self.assertEqual(gate.scope('tools/tunnel-forward.h'), gate.ANDROID)
+        self.assertEqual(gate.scope('tools/tunnel-vpn.h'), gate.ANDROID)
 
     def test_missing_or_empty_baseline_fails_even_without_code(self):
         for content in (None, ''):

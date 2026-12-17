@@ -627,6 +627,7 @@ public final class MainActivity extends AppCompatActivity {
 
     /** The problem the main screen shows for the current tunnel state, if any. */
     private UiText.Problem currentProblem(boolean enabled, String state) {
+        if (enabled && vpnOnly()) return UiText.Problem.NONE;
         UiText.Problem problem = UiText.visibleProblem(enabled, state);
         // A rejected key stays in the last state until the next start; once the saved keys are fixed it is resolved.
         if (!enabled && problem == UiText.Problem.KEYS && keysValid()) return UiText.Problem.NONE;
@@ -667,6 +668,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void showStatus() {
+        if (vpnOnly()) { showSheet(SHEET_CONNECT); return; }
         String state = SshdService.state;
         if (currentProblem(name.krot.adbsshtunnel.Settings.enabled(this), state) != UiText.Problem.NONE) {
             showProblem();
@@ -1145,6 +1147,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** A tunnel started without location access cannot read the Wi-Fi name; one restart from the open app can. */
     private void reviveIdentity() {
+        if (vpnOnly()) return;
         if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi || NetworkMonitor.usesRootWifi(this)
             || !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) || !UiText.locationOn(this)) return;
         boolean named = false, blind = false;
@@ -1183,6 +1186,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void clearSheetViews() {
         wifiSummary = null; mobileSummary = null; btSummary = null; rootStatus = null; wirelessHoldStatus = null;
+        refreshVpn = null;
         networkNow = null; persistentAdb = null; persistentUsb = null;
         cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
         chromeBackgroundHint = null;
@@ -1199,7 +1203,94 @@ public final class MainActivity extends AppCompatActivity {
         refresh();
         if (sheet != null) sheet.show();
     }
+    private Runnable refreshVpn;
+
+    private boolean vpnOnly() { return name.krot.adbsshtunnel.Settings.vpnOnly(this); }
+
+    private void changeVpnMode() {
+        if (SshdService.guestRunning()) { error(s(R.string.vpn_guest)); return; }
+        boolean enable = !vpnOnly();
+        if (enable && !keysValid()) { editKeys(); return; }
+        int actionId = enable ? R.string.vpn_only : R.string.vpn_ordinary;
+        Pane pane = new Pane(R.drawable.ic_network, Look.BLUE, s(actionId));
+        para(pane.body, s(enable ? R.string.vpn_switch : R.string.vpn_restore));
+        String keys = name.krot.adbsshtunnel.Settings.keys(this);
+        if (enable) {
+            section(pane.body, R.string.trusted_keys, Look.BLUE);
+            try {
+                for (String key : KeyPolicy.parse(keys)) codeBox(pane.body, KeyPolicy.fingerprint(key));
+            } catch (Exception invalid) { editKeys(); return; }
+            para(pane.body, s(R.string.vpn_trust));
+        }
+        primary(pane.body, Look.BLUE, s(actionId), () -> {
+            pane.close();
+            if (enable && !keys.equals(name.krot.adbsshtunnel.Settings.keys(this))) { changeVpnMode(); return; }
+            if (!SshdService.setVpnOnly(this, enable)) { error(s(R.string.vpn_guest)); return; }
+            showSheet(enable ? SHEET_CONNECT : SHEET_ACCESS);
+        });
+        secondary(pane.body, Look.BLUE, s(R.string.cancel), pane::close);
+        pane.show();
+    }
+
+    private String vpnSummary() {
+        if (!name.krot.adbsshtunnel.Settings.enabled(this)) return s(R.string.vpn_off);
+        VpnPolicy policy = SshdService.vpnPolicy();
+        if (policy == null) return s(R.string.vpn_waiting);
+        if (SshdService.vpnFailed()) return s(R.string.vpn_unsupported);
+        if (SshdService.vpnAddresses().isEmpty()) return VpnText.message(this, policy.state());
+        return s(SshdService.vpnHasAdb() ? R.string.vpn_ready : R.string.vpn_limited);
+    }
+
+    private String vpnParameters() {
+        java.util.List<String> addresses = SshdService.vpnAddresses();
+        if (addresses.isEmpty()) return "";
+        String address = addresses.get(0);
+        String command = "python tools/adbsshctl.py --host " + address + " --ssh-port "
+                + BuildConfig.SSH_PORT + " --key YOUR_KEY vpn-status";
+        if (SshdService.vpnHasAdb()) command += "\n\nssh -N -o StrictHostKeyChecking=yes"
+                + " -o ExitOnForwardFailure=yes -L 15555:127.0.0.1:5555 -p " + BuildConfig.SSH_PORT
+                + " -i YOUR_KEY adb@" + address + "\nadb connect 127.0.0.1:15555";
+        return address + ":" + BuildConfig.SSH_PORT + "\n" + hostKey().split("\n")[0] + "\n\n" + command;
+    }
+
+    private void vpnPanel(LinearLayout body) {
+        section(body, R.string.vpn_only, Look.BLUE);
+        TextView note = para(body, "");
+        note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        TextView endpoint = codeBox(body, "");
+        MaterialButton approve = action(body, R.string.vpn_allow, () -> {});
+        MaterialButton adb = action(body, R.string.adb_mode, () -> showSheet(SHEET_ADB));
+        TextView routes = para(body, s(R.string.vpn_route));
+        action(body, R.string.vpn_ordinary, this::changeVpnMode);
+        refreshVpn = () -> {
+            VpnPolicy policy = SshdService.vpnPolicy();
+            boolean confirm = policy != null && policy.state() == VpnPolicy.State.CONFIRM
+                    && name.krot.adbsshtunnel.Settings.enabled(this);
+            String summary = vpnSummary();
+            if (confirm) {
+                long epoch = policy.epoch();
+                summary += "\n" + policy.device() + " · " + policy.ip() + "\n" + s(R.string.vpn_trust);
+                approve.setOnClickListener(v -> { SshdService.confirmVpn(policy, epoch); refresh(); });
+            }
+            if (!TextUtils.equals(note.getText(), summary)) note.setText(summary);
+            approve.setVisibility(confirm ? View.VISIBLE : View.GONE);
+            String parameters = vpnParameters();
+            if (!TextUtils.equals(endpoint.getText(), parameters)) endpoint.setText(parameters);
+            endpoint.setVisibility(parameters.isEmpty() ? View.GONE : View.VISIBLE);
+            routes.setVisibility(endpoint.getVisibility());
+            adb.setVisibility(!parameters.isEmpty() && !SshdService.vpnHasAdb() ? View.VISIBLE : View.GONE);
+        };
+        refreshVpn.run();
+    }
+
     private void shareConnection() {
+        if (vpnOnly()) {
+            String params = vpnParameters();
+            if (params.isEmpty()) { showSheet(SHEET_CONNECT); return; }
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, params);
+            startActivity(Intent.createChooser(send, s(R.string.share_connection)));
+            return;
+        }
         StringBuilder config = new StringBuilder(s(R.string.share_connection_title)).append("\n\n");
         config.append(s(name.krot.adbsshtunnel.Settings.enabled(this)
             ? R.string.share_tunnel_on : R.string.share_tunnel_off)).append("\n\n");
@@ -1227,23 +1318,26 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void connectSheet() {
         LinearLayout body = sheetBody(SHEET_CONNECT, R.drawable.ic_link, Look.BLUE, R.string.connection_details);
-        label(body, s(R.string.connect_step_title), 15, true, R.color.ink, 2);
-        TextView command = text(body, getString(R.string.connect_command_ssh, BuildConfig.SSH_PORT)
-            + "\nadb connect 127.0.0.1:15555", 14);
-        command.setTypeface(Typeface.MONOSPACE); command.setTextIsSelectable(true);
-        command.setTextColor(color(R.color.ink));
-        GradientDrawable box = new GradientDrawable();
-        box.setColor(color(R.color.code)); box.setCornerRadius(dp(14));
-        command.setBackground(box);
-        command.setPadding(dp(14), dp(12), dp(14), dp(12));
-        ((LinearLayout.LayoutParams) command.getLayoutParams()).topMargin = dp(8);
-        text(body, s(R.string.connect_help), 14).setTextIsSelectable(true);
-        label(body, s(R.string.network_now), 15, true, R.color.ink, 2);
-        networkNow = text(body, "", 14);
-        networkNow.setTextIsSelectable(true);
-        label(body, s(R.string.host_key), 15, true, R.color.ink, 2);
-        codeBox(body, hostKey());
-        action(body, R.string.address_check, this::checkAddress);
+        if (vpnOnly()) vpnPanel(body);
+        else {
+            label(body, s(R.string.connect_step_title), 15, true, R.color.ink, 2);
+            TextView command = text(body, getString(R.string.connect_command_ssh, BuildConfig.SSH_PORT)
+                + "\nadb connect 127.0.0.1:15555", 14);
+            command.setTypeface(Typeface.MONOSPACE); command.setTextIsSelectable(true);
+            command.setTextColor(color(R.color.ink));
+            GradientDrawable box = new GradientDrawable();
+            box.setColor(color(R.color.code)); box.setCornerRadius(dp(14));
+            command.setBackground(box);
+            command.setPadding(dp(14), dp(12), dp(14), dp(12));
+            ((LinearLayout.LayoutParams) command.getLayoutParams()).topMargin = dp(8);
+            text(body, s(R.string.connect_help), 14).setTextIsSelectable(true);
+            label(body, s(R.string.network_now), 15, true, R.color.ink, 2);
+            networkNow = text(body, "", 14);
+            networkNow.setTextIsSelectable(true);
+            label(body, s(R.string.host_key), 15, true, R.color.ink, 2);
+            codeBox(body, hostKey());
+            action(body, R.string.address_check, this::checkAddress);
+        }
         label(body, s(R.string.api_title), 15, true, R.color.ink, 2);
         text(body, getString(R.string.api_help, BuildConfig.API_PORT, BuildConfig.SSH_PORT), 14).setTextIsSelectable(true);
         codeBox(body, name.krot.adbsshtunnel.Settings.apiToken(this));
@@ -1422,6 +1516,7 @@ public final class MainActivity extends AppCompatActivity {
         info(R.drawable.ic_browser, Look.BLUE, s(R.string.cdp_title), s(R.string.cdp_chrome_missing));
     }
     private void shareCdp() {
+        if (!cdpUsb && vpnOnly()) { shareConnection(); return; }
         StringBuilder config = new StringBuilder(s(R.string.cdp_title)).append("\n\n")
             .append(s(R.string.cdp_intro)).append("\n\n")
             .append(s(cdpUsb ? R.string.cdp_usb_help : R.string.cdp_wifi_help)).append("\n\n");
@@ -1448,6 +1543,10 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void accessSettings() {
         LinearLayout access = sheetBody(SHEET_ACCESS, R.drawable.ic_network, Look.GREEN, R.string.access_settings);
+        if (vpnOnly()) {
+            vpnPanel(access);
+            para(access, s(R.string.vpn_paused));
+        } else action(access, R.string.vpn_only, this::changeVpnMode);
         action(access, R.string.wifi_networks, () -> editNetwork(NetworkSettings.Kind.WIFI));
         wifiSummary = text(access, "", 14);
         action(access, R.string.mobile_operators, () -> editNetwork(NetworkSettings.Kind.MOBILE));
@@ -1460,6 +1559,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private Runnable refreshGuest;
     private void guestPane() {
+        if (vpnOnly()) { error(s(R.string.vpn_guest)); return; }
         Pane pane = new Pane(R.drawable.ic_network, Look.GREEN, s(R.string.guest_title));
         para(pane.body, s(R.string.guest_help));
         TextInputEditText address = rootField(pane.body, R.string.guest_address, "");
@@ -1864,7 +1964,7 @@ public final class MainActivity extends AppCompatActivity {
         pane.show();
     }
     private void rulesChanged() {
-        if (name.krot.adbsshtunnel.Settings.enabled(this)) SshdService.select(this, true);
+        if (!vpnOnly() && name.krot.adbsshtunnel.Settings.enabled(this)) SshdService.select(this, true);
         if (networkMonitor != null) networkMonitor.refresh();
         refresh();
     }
@@ -1879,6 +1979,7 @@ public final class MainActivity extends AppCompatActivity {
         } catch (Exception e) { return getString(R.string.host_failed, e.getMessage()); }
     }
     private String networkDescription(NetworkSettings.Kind kind) {
+        if (vpnOnly()) return s(R.string.vpn_paused);
         StringBuilder value = new StringBuilder();
         for (NetworkMonitor.Entry entry : networks) {
             if (kind != null && entry.kind != kind) continue;
@@ -1927,6 +2028,7 @@ public final class MainActivity extends AppCompatActivity {
     private void refresh() {
         refreshChromeBackground();
         if (refreshGuest != null) refreshGuest.run();
+        if (refreshVpn != null) refreshVpn.run();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
         UiText.Problem problem = currentProblem(enabled, state);
@@ -1934,6 +2036,8 @@ public final class MainActivity extends AppCompatActivity {
         if (settling) problem = UiText.Problem.NONE;
         UiText.Tone tone = problem != UiText.Problem.NONE ? UiText.Tone.ATTENTION
             : settling ? UiText.Tone.WORKING : UiText.tone(enabled, state);
+        if (enabled && vpnOnly()) tone = SshdService.vpnFailed() ? UiText.Tone.ATTENTION
+                : SshdService.vpnAddresses().isEmpty() ? UiText.Tone.WORKING : UiText.Tone.READY;
         long keys = keyCount();
         if (headline != null) {
             int title, tip;
@@ -1949,12 +2053,12 @@ public final class MainActivity extends AppCompatActivity {
             showProblemChip(problem);
             ViewCompat.setStateDescription(power, s(enabled ? R.string.state_on : R.string.state_off));
         }
-        if (accessTile != null) accessTile.setText(getString(R.string.key_count, keys));
+        if (accessTile != null) accessTile.setText(vpnOnly() ? s(R.string.vpn_only) : getString(R.string.key_count, keys));
         if (adbTile != null) adbTile.setText(s(rootMode() ? R.string.root_adb : Build.VERSION.SDK_INT < 30 ? R.string.legacy_adb_mode : R.string.wireless_title));
         if (moreTile != null) moreTile.setText(languageName());
         if (networkNow != null) networkNow.setText(networkDescription(null));
         if (wirelessHoldStatus != null) wirelessHoldStatus.setText(WirelessDebuggingHold.status(this));
-        if (status != null) status.setText(UiText.status(this, state));
+        if (status != null) status.setText(vpnOnly() ? vpnSummary() : UiText.status(this, state));
         if (wifiSummary != null) wifiSummary.setText(summary(NetworkSettings.Kind.WIFI));
         if (mobileSummary != null) mobileSummary.setText(summary(NetworkSettings.Kind.MOBILE));
         if (btSummary != null) btSummary.setText(summary(NetworkSettings.Kind.BLUETOOTH));

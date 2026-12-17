@@ -21,7 +21,10 @@ int main(int argc, char **argv) {
     adb_tunnel_bind_parent((pid_t) parent);
 
     int adb_port = 0, control_port = 0;
-    if (!tunnel_port(argv[5], &adb_port) || !tunnel_port(argv[6], &control_port)) return 125;
+    /* The sentinel is accepted only for the isolated, status-only launch. */
+    int status_only = getenv("TUNNEL_VPN_IP") && strcmp(argv[5], "0") == 0;
+    if ((!status_only && !tunnel_port(argv[5], &adb_port)) ||
+        !tunnel_port(argv[6], &control_port)) return 125;
     lib_path = argv[2];
     conf_path = argv[3];
     sshd4a_home_path = argv[4];

@@ -27,6 +27,10 @@ public final class VpnPolicy {
     public void observe(Object id, String name, int ifindex, String address, State reason) {
         if (reason == State.CONFIRM && (id == null || name == null || name.isEmpty()
                 || ifindex <= 0 || !usable(address))) reason = State.CONFLICT;
+        if (reason == State.APPROVED) throw new IllegalArgumentException("Use confirm()");
+        if (Objects.equals(network, id) && Objects.equals(device, name)
+                && index == ifindex && Objects.equals(ip, address)
+                && (state == reason || (state == State.APPROVED && reason == State.CONFIRM))) return;
         network = id;
         device = name;
         index = ifindex;
@@ -56,6 +60,6 @@ public final class VpnPolicy {
     /** -1 means closed, 0 means status only, a positive value is a verified port. */
     public int plan(boolean enabled, boolean keys, int verified) {
         if (!enabled || !keys || addresses().isEmpty()) return -1;
-        return verified;
+        return verified >= 1024 && verified <= 65535 ? verified : 0;
     }
 }

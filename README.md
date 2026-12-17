@@ -85,6 +85,7 @@ pairing and any later confirmation prompts still need the owner's involvement.
 
 | Feature | How it helps |
 |---|---|
+| [VPN only (Android)](docs/USAGE.md#vpn-only) | Confirm the current home VPN on the phone. Read minimal status from your LAN even when Android has stopped ADB. Requires an inbound route, IPv4 and kernel support for interface binding. |
 | Wireless Debugging without root | Pair with Android's ADB; the app discovers its current local connect port. |
 | Android 10 without root | Activate ADB once over USB after each reboot; the app tunnels the RSA-authenticated local ADB endpoint. |
 | Root ADB mode | Use the protected native root controller on a supported rooted device. |

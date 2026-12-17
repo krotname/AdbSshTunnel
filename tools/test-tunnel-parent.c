@@ -156,6 +156,9 @@ static int check_tree(int kill_app) {
 }
 
 static int check_targets(void) {
+    /* T06/T15: status-only processes have no real ADB destination. */
+    if (adb_tunnel_target("127.0.0.1", 9, 5555, "0") ||
+        control_tunnel_target("127.0.0.1", 9, 19192, "19194") != 19194) return 3;
     if (adb_tunnel_target("127.0.0.1", 9, 5555, "40041") != 40041 ||
         adb_tunnel_target("127.0.0.1", 9, 5555, "40173") != 40173 ||
         adb_tunnel_target("127.0.0.1", 9, 5555, "5555") != 5555) return 3;

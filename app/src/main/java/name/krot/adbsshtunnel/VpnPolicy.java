@@ -1,0 +1,61 @@
+package name.krot.adbsshtunnel;
+
+import java.util.List;
+import java.util.Objects;
+
+/** Serialized on the service thread. Approval never leaves this instance. */
+public final class VpnPolicy {
+    public static final boolean DEFAULT_ONLY = false;
+    public enum State { WAITING, BLOCKED, CONFLICT, NO_IPV4, CONFIRM, APPROVED, UNSUPPORTED }
+    private Object network;
+    private String device, ip;
+    private int index;
+    private State state = State.WAITING;
+    private long epoch;
+
+    public static boolean usable(String ip) {
+        if (ip == null) return false;
+        String[] octets = ip.split("[.]", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (!octet.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(octet) > 255) return false;
+        }
+        int first = Integer.parseInt(octets[0]);
+        return first > 0 && first != 127 && first < 224 && !ip.startsWith("169.254.");
+    }
+
+    public void observe(Object id, String name, int ifindex, String address, State reason) {
+        if (reason == State.CONFIRM && (id == null || name == null || name.isEmpty()
+                || ifindex <= 0 || !usable(address))) reason = State.CONFLICT;
+        network = id;
+        device = name;
+        index = ifindex;
+        ip = address;
+        state = reason;
+        epoch++;
+    }
+
+    public void clear() { observe(null, null, 0, null, State.WAITING); }
+    public long epoch() { return epoch; }
+    public State state() { return state; }
+    public String device() { return device; }
+    public String ip() { return ip; }
+    public int index() { return index; }
+
+    public boolean confirm(long displayedEpoch) {
+        if (state != State.CONFIRM || epoch != displayedEpoch) return false;
+        state = State.APPROVED;
+        epoch++;
+        return true;
+    }
+
+    public List<String> addresses() {
+        return state == State.APPROVED ? List.of(ip) : List.of();
+    }
+
+    /** -1 means closed, 0 means status only, a positive value is a verified port. */
+    public int plan(boolean enabled, boolean keys, int verified) {
+        if (!enabled || !keys || addresses().isEmpty()) return -1;
+        return verified;
+    }
+}

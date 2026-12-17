@@ -8,7 +8,29 @@ import org.junit.Test;
 public final class ControlApiTest {
     private static final String TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+    @Test public void t06_t07_t08_t15StatusOnlyCannotReachAnyControlHandler() {
+        Fake backend = new Fake();
+        backend.restricted = true;
+        String route = "/v1/vpn/status";
+        assertEquals(401, ControlApi.handle("GET", route, headers("Bearer bad"), null, backend, TOKEN).status);
+        for (String path : List.of("/v1/status", "/v1/keys", "/v1/usb", "/v1/tunnel",
+                "/v1/adb-mode", "/v1/networks", "/v1/connection", route + "?", route + "/")) {
+            assertEquals(403, get(path, backend).status);
+            assertEquals(403, send("PUT", path, "{}", backend).status);
+        }
+        assertEquals(403, send("POST", route, "{}", backend).status);
+        assertEquals("", backend.calls);
+        ControlApi.Response response = get(route, backend);
+        assertEquals(200, response.status);
+        assertTrue(response.body.contains("ADB_UNAVAILABLE"));
+        assertFalse(response.body.contains(TOKEN));
+        assertEquals("", backend.calls);
+    }
+
     private static final class Fake implements ControlApi.Backend {
+        boolean restricted;
+        public boolean statusOnly() { return restricted; }
+        public Map<String,Object> vpnStatus() { return Map.of("reason", "ADB_UNAVAILABLE"); }
         String calls = "";
         ControlApi.ApiException failure;
         RuntimeException crash;

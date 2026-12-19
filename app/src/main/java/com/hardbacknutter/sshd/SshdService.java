@@ -4,8 +4,6 @@ import android.app.*;
 import android.content.*;
 import android.os.*;
 import android.service.quicksettings.TileService;
-import android.Manifest;
-import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import java.io.*;
 import java.net.*;
@@ -18,7 +16,7 @@ public final class SshdService extends Service {
     static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;
     public static volatile String state = "Stopped";
-    /** True when root mode or a location foreground service supports background Wi-Fi identity reads. */
+    /** True when root mode or granted background location supports background Wi-Fi identity reads. */
     public static volatile boolean readsWifi;
     private java.lang.Process serverProcess;
     private volatile int generation;
@@ -261,16 +259,7 @@ public final class SshdService extends Service {
             vpnMonitor = new VpnMonitor(this, vpn, this::vpnChanged);
         } else startControlApi(false);
         desiredPort = 0; networks = Collections.emptyList(); listenerNetworks = Collections.emptyList();
-        readsWifi = NetworkMonitor.usesRootWifi(this);
-        if (readsWifi) startForeground(19191, notification(),
-            Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
-        if (!readsWifi && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            && ((intent != null && intent.getBooleanExtra("from_activity", false))
-                || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)) {
-            try { startForeground(19191, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                | (Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0)); readsWifi = true; }
-            catch (SecurityException e) { publish("Open the app to identify Wi-Fi"); }
-        }
+        readsWifi = NetworkMonitor.usesRootWifi(this) || NetworkMonitor.backgroundWifiAllowed(this);
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
             if (wirelessHold != null) wirelessHold.networksChanged(entries);

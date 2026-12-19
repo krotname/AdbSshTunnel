@@ -166,6 +166,13 @@ public final class NetworkMonitor implements AutoCloseable {
         return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             && locationManager != null && locationManager.isLocationEnabled();
     }
+    /** True when non-root Wi-Fi identity is allowed while no activity is visible. */
+    public static boolean backgroundWifiAllowed(Context context) {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+            && context.getSystemService(LocationManager.class) != null
+            && context.getSystemService(LocationManager.class).isLocationEnabled();
+    }
     @SuppressWarnings("deprecation")
     private String wifiIdentity(NetworkCapabilities caps) {
         if (!canReadWifi()) return null;

@@ -57,6 +57,8 @@ def main():
         if set(re.findall(r"'([^']+)'", native_line)) != set(ABIS):
             raise SystemExit(f'{flavor}: unexpected packaged ABIs: {native_line}')
         permissions = set(re.findall(r"uses-permission(?:-sdk-23)?: name='([^']+)'", badging))
+        if 'android.permission.FOREGROUND_SERVICE_LOCATION' in permissions:
+            raise SystemExit(f'{flavor}: FOREGROUND_SERVICE_LOCATION must not be declared')
         has_hold = 'android.permission.WRITE_SECURE_SETTINGS' in permissions
         if has_hold != (flavor == 'full'):
             raise SystemExit(f'{flavor}: incorrect WRITE_SECURE_SETTINGS declaration')

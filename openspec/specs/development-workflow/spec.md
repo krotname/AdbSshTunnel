@@ -157,3 +157,11 @@ Android SDK через setup-android или заменять ANDROID_HOME общ
 - **WHEN** авторизованный клиент запрашивает `GET /v1/tunnel`
 - **THEN** поле содержит одно из значений `off`, `waiting`, `connecting`, `bound`, `unavailable`
 - **AND** чтение состояния не меняет настройки и не запускает браузер
+
+### Requirement: CI сохраняет R8 mapping
+Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` каждого release-дистрибутива в краткосрочном artifact вместе с неподписанными APK и AAB. Это SHALL связывать файл deobfuscation с точным run и SHA.
+
+#### Scenario: Выдача mapping
+- **WHEN** успешный Android job публикует artifact `unsigned-release-${{ github.sha }}`
+- **THEN** artifact содержит mapping.txt для Full и RuStore
+- **AND** mapping доступен для проверки и загрузки файла deobfuscation в Google Play

@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.9.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.9.1`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -45,9 +45,12 @@ Enable Android Wireless Debugging on Wi-Fi and pair your computer using
 `adb pair PHONE:PAIR_PORT`. The application discovers the local connect port.
 Import your computer’s OpenSSH public key, tap **Allow** on the current network, and enable
 the tunnel. Android location permission and its location toggle are needed to
-read the exact Wi-Fi SSID. For Wi-Fi access after reboot, grant background
-location permission in the app's Android settings. The app does not request GPS
-coordinates. Mobile operator identity requires phone-state permission.
+read the exact Wi-Fi SSID. The app uses no location foreground service. To keep
+reading the SSID while the window is hidden (including after reboot), grant
+background location permission ("Allow all the time") in the app's Android
+settings. Without it the Wi-Fi name is unknown and the network stays closed
+until the app can read it again. The app does not request GPS coordinates.
+Mobile operator identity requires phone-state permission.
 
 ```sh
 ssh -N -L 15555:127.0.0.1:5555 -p 19191 -i YOUR_KEY USER@PHONE

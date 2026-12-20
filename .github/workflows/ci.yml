@@ -108,6 +108,7 @@ jobs:
           path: |
             app/build/outputs/apk/*/release/*-unsigned.apk
             app/build/outputs/bundle/rustoreRelease/*.aab
+            app/build/outputs/mapping/*/mapping.txt
             linux/out/*.deb
           if-no-files-found: error
           retention-days: 1

@@ -281,7 +281,15 @@ Android SHALL показывать в дополнительных настро�
 
 #### Scenario: Сокращение размера без потери функций
 - **WHEN** готовятся релизные APK
-- **THEN** Full и RuStore удаляют неиспользуемые части библиотек и ресурсов с сохранением всех трёх ABI, ключей обновления, локалей, имён классов приложения и точек входа JNI и app_process
+- **THEN** Full и RuStore удаляют неиспользуемые части библиотек и ресурсов с сохранением всех трёх ABI, ключей обновления, локалей и обязательных точек входа JNI и app_process
+
+### Requirement: R8-оптимизация релизного Java-кода
+Release-сборки Full и RuStore SHALL проходить R8 с оптимизацией и обфускацией private-members. R8 SHALL сохранять имена только внешних точек входа: app_process-классов с `main(String[])` и JNI-класса `com.hardbacknutter.sshd.SshdService` с native-методом `getDropbearVersion()`. Остальные классы приложения могут быть переименованы.
+
+#### Scenario: Обфускация включена, внешние имена сохранены
+- **WHEN** собраны Full и RuStore release APK
+- **THEN** R8 сохраняет `name.krot.adbsshtunnel.RootWifiIdentityRoot` и `name.krot.adbsshtunnel.BluetoothPanRecoveryRoot` с их `main(String[])`, а также `com.hardbacknutter.sshd.SshdService` и native-метод `getDropbearVersion()`, потому что их имена используются вне Java-байткода
+- **AND** внутренние классы приложения переименованы и R8-оптимизированы, а manifest-компоненты, правила библиотек, функции, ресурсы, три ABI и подпись сохранены
 
 ### Requirement: Сон во время ADB через SSH
 Android SHALL удерживать процессор без включения экрана только при передаче данных ADB с окном простоя 8 секунд. Новые данные продлевают окно. Открытый SSH, пустой ADB-канал, служебные пакеты SSH и control API SHALL NOT продлевать удержание. Остановка и отзыв доступа немедленно завершают удержание.

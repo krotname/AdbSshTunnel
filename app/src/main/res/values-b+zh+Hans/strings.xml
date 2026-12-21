@@ -169,6 +169,11 @@
     <string name="host_key">服务器公钥</string>
     <string name="host_missing">在第一次 SSH 启动时创建。在信任之前通过 USB 进行验证。</string>
     <string name="host_failed">无法读取服务器指纹：%1$s</string>
+    <string name="host_key_help">在信任连接前验证此指纹。更换密钥会替换此手机的服务器密钥并关闭活动的 SSH 会话。受信任的客户端密钥会保留。重新连接前，请更新每台计算机上保存的服务器密钥。</string>
+    <string name="rotate_host_key">更换服务器密钥</string>
+    <string name="rotating_host_key">正在更换服务器密钥…</string>
+    <string name="host_key_rotated">已创建新的服务器密钥。重新连接前，请更新每台计算机上的 known_hosts。</string>
+    <string name="host_key_rotate_failed">无法更换服务器密钥：%1$s</string>
     <string name="quick_settings">添加快速设置磁贴</string>
     <string name="tile_added">添加了瓷砖。在快速设置编辑模式下将其移至第一行。</string>
     <string name="tile_not_added">未添加瓷砖。使用快速设置编辑模式。</string>

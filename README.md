@@ -91,6 +91,7 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Root ADB mode | Use the protected native root controller on a supported rooted device. |
 | Keep USB debugging (root) | Restore USB ADB and keep approved keys from expiring; new computers still need Android RSA confirmation. |
 | Key-only SSH | Keep the private key on your computer; import only its OpenSSH public key. |
+| Rotate the server key | In **More → Server public key**, tap **Rotate server key** to replace the phone's SSH host key pair in one step. Existing clients must verify and save the new fingerprint. |
 | Per-network access | Separate Wi-Fi SSID, mobile operator and Bluetooth PAN allowlists and blocklists; blocked entries win. |
 | Bluetooth PAN transport | Accept SSH over a Bluetooth PAN interface after you allow that interface; closed by default. |
 | Control API and CLI | Loopback JSON API described by OpenAPI, with a host CLI for status, rules, keys, USB, Bluetooth, ADB mode, diagnostics and language. |

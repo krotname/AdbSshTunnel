@@ -169,6 +169,11 @@
     <string name="host_key">Открытый ключ сервера</string>
     <string name="host_missing">Создаётся при первом запуске SSH. Проверьте по USB перед использованием.</string>
     <string name="host_failed">Не удалось прочитать отпечаток сервера: %1$s</string>
+    <string name="host_key_help">Проверьте этот отпечаток перед доверием подключению. Смена ключа заменяет ключ сервера телефона и закрывает активные SSH-сессии. Доверенные ключи клиентов сохраняются. Обновите сохранённый ключ на каждом компьютере перед повторным подключением.</string>
+    <string name="rotate_host_key">Сменить ключ сервера</string>
+    <string name="rotating_host_key">Смена ключа сервера…</string>
+    <string name="host_key_rotated">Новый ключ сервера создан. Обновите known_hosts на каждом компьютере перед повторным подключением.</string>
+    <string name="host_key_rotate_failed">Не удалось сменить ключ сервера: %1$s</string>
     <string name="quick_settings">Добавить плитку в шторку</string>
     <string name="tile_added">Плитка добавлена. Переместите её в первый ряд в режиме редактирования шторки.</string>
     <string name="tile_not_added">Плитка не добавлена. Используйте режим редактирования шторки.</string>

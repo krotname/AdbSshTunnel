@@ -1840,8 +1840,31 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void showHostKey() {
         Pane pane = new Pane(R.drawable.ic_lock, Look.ORANGE, s(R.string.host_key));
-        codeBox(pane.body, hostKey());
-        primary(pane.body, Look.ORANGE, s(R.string.close), pane::close);
+        TextView key = codeBox(pane.body, hostKey());
+        para(pane.body, s(R.string.host_key_help));
+        TextView notice = para(pane.body, "");
+        notice.setVisibility(View.GONE);
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        TextView problem = errorLine(pane.body);
+        MaterialButton rotate = primary(pane.body, Look.ORANGE, s(R.string.rotate_host_key), () -> {
+            rotate.setEnabled(false);
+            rotate.setText(R.string.rotating_host_key);
+            problem.setVisibility(View.GONE);
+            try {
+                SshdService.rotateHostKey(this);
+                key.setText(hostKey());
+                notice.setText(R.string.host_key_rotated);
+                notice.setVisibility(View.VISIBLE);
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                problem.setText(getString(R.string.host_key_rotate_failed, detail));
+                problem.setVisibility(View.VISIBLE);
+            } finally {
+                rotate.setEnabled(true);
+                rotate.setText(R.string.rotate_host_key);
+            }
+        });
+        secondary(pane.body, Look.ORANGE, s(R.string.close), pane::close);
         pane.show();
     }
     private LanguageOption languageOption() {

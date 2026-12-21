@@ -9,3 +9,6 @@
 -keep class com.hardbacknutter.sshd.SshdService {
     public static native java.lang.String getDropbearVersion();
 }
+-keep class name.krot.adbsshtunnel.HostKeyGenerator {
+    public static native byte[] generate();
+}

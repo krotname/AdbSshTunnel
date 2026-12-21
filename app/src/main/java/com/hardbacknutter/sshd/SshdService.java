@@ -139,6 +139,28 @@ public final class SshdService extends Service {
         TileService.requestListeningState(c, new ComponentName(c, TunnelTile.class));
         return true;
     }
+    /**
+     * Creates a fresh server host key, closes active SSH sessions and restarts an enabled tunnel.
+     * Must run on the main looper so the service state and its network callbacks stay serialized.
+     */
+    public static String rotateHostKey(Context context) throws IOException {
+        if (Looper.myLooper() != Looper.getMainLooper())
+            throw new IllegalStateException("Host key rotation must run on the main thread");
+        SshdService service = instance;
+        if (service != null) {
+            service.stopNative();
+            service.desiredPort = 0;
+            service.listenerNetworks = Collections.emptyList();
+        }
+        try {
+            return HostKeyStore.rotate(
+                new File(name.krot.adbsshtunnel.Settings.config(context), HostKeyStore.FILE_NAME),
+                HostKeyGenerator::generate);
+        } finally {
+            // A failed write leaves the old key in place; an enabled tunnel must resume either way.
+            if (name.krot.adbsshtunnel.Settings.enabled(context)) select(context, true);
+        }
+    }
     private Notification notification() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,

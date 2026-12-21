@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.9.1`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.10.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -61,6 +61,26 @@ The client target is always `127.0.0.1:5555`. Inside SSH, the server maps it to
 Android's current local Wireless Debugging connect port. It does not expose a new
 plain ADB listener. A port change closes existing SSH connections; reconnect with
 the same command. Other forwarding targets remain rejected.
+
+## Rotating the SSH host key
+
+**More → Server public key** shows the SHA256 fingerprint and OpenSSH public key
+of this phone's SSH server. Tap **Rotate server key** to generate a fresh Ed25519
+host key pair and replace the old one in one step. If the tunnel is enabled it
+restarts, and active SSH sessions close. Imported client keys, network rules and
+other settings are preserved.
+
+Every computer that trusted the old host key now rejects the connection as a
+changed host. On that computer remove only the old known_hosts entry, reconnect
+and verify the new fingerprint over a trusted channel before trusting it:
+
+```sh
+ssh-keygen -R "[PHONE]:19191"
+```
+
+If the key was pinned under a HostKeyAlias, remove that entry instead. A client
+that cannot update its saved host key must not bypass the warning. If generation
+or writing fails, the old key remains and the app reports the error.
 
 Android can stop Wireless Debugging on reboot or network change. In the full
 GitHub APK, the optional

@@ -1846,7 +1846,8 @@ public final class MainActivity extends AppCompatActivity {
         notice.setVisibility(View.GONE);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView problem = errorLine(pane.body);
-        MaterialButton rotate = primary(pane.body, Look.ORANGE, s(R.string.rotate_host_key), () -> {
+        MaterialButton rotate = primary(pane.body, Look.ORANGE, s(R.string.rotate_host_key), () -> { });
+        rotate.setOnClickListener(v -> {
             rotate.setEnabled(false);
             rotate.setText(R.string.rotating_host_key);
             problem.setVisibility(View.GONE);

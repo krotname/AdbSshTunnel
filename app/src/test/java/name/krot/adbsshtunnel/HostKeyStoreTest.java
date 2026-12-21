@@ -35,8 +35,13 @@ public class HostKeyStoreTest {
         return bytes.toByteArray();
     }
 
-    private static String publicLine(String base64) {
-        return "ssh-ed25519 " + base64;
+    private static String publicLine(String publicBase64) throws IOException {
+        byte[] type = "ssh-ed25519".getBytes(StandardCharsets.US_ASCII);
+        byte[] publicKey = Base64.getDecoder().decode(publicBase64);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(type.length); out.write(type); out.writeInt(publicKey.length); out.write(publicKey);
+        return "ssh-ed25519 " + Base64.getEncoder().encodeToString(bytes.toByteArray());
     }
 
     @Test public void rotatesToANewKeyAndLeavesNoTemporaryFile() throws Exception {

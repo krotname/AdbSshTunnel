@@ -169,6 +169,11 @@
     <string name="host_key">clave pública del servidor</string>
     <string name="host_missing">Creado en el primer inicio de SSH. Verifique vía USB antes de confiar en él.</string>
     <string name="host_failed">No se puede leer la huella digital del servidor: %1$s</string>
+    <string name="host_key_help">Verifique esta huella digital antes de confiar en una conexión. La rotación reemplaza la clave del servidor de este teléfono y cierra las sesiones SSH activas. Se conservan las claves de cliente de confianza. Actualice la clave de servidor guardada en cada computadora antes de reconectar.</string>
+    <string name="rotate_host_key">Rotar clave del servidor</string>
+    <string name="rotating_host_key">Rotando clave del servidor…</string>
+    <string name="host_key_rotated">Se creó una nueva clave del servidor. Actualice known_hosts en cada computadora antes de reconectar.</string>
+    <string name="host_key_rotate_failed">No se puede rotar la clave del servidor: %1$s</string>
     <string name="quick_settings">Agregar mosaico de Configuración rápida</string>
     <string name="tile_added">Se agregó mosaico. Muévalo a la primera fila en el modo de edición de Configuración rápida.</string>
     <string name="tile_not_added">No se agregó mosaico. Utilice el modo de edición de Configuración rápida.</string>

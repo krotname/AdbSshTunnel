@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 3.10.0
+
+- **More → Server public key** now has a **Rotate server key** button. One tap generates a new Ed25519 host key pair, replaces the old one, closes active SSH sessions and restarts an enabled tunnel with the new identity.
+- Trusted client keys, network rules and settings are preserved. Clients must update their saved host key and verify the new fingerprint before reconnecting. A failed generation or write keeps the old key.
+
 ## Android 3.7.0
 
 - Turn on **Chrome CDP → Keep Chrome active** to keep stable Chrome responsive when switching apps. The running tunnel uses Android Custom Tabs with either ADB mode and restores the choice when it starts again.

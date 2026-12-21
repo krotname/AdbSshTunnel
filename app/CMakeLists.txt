@@ -6,6 +6,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../vendor/native.cmake)
 foreach(target tomcrypt tommath dropbear)
     target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
 endforeach()
+target_sources(jni-dropbear PRIVATE src/main/cpp/hostkey-jni.c)
 add_executable(tunnel-server src/main/cpp/tunnel-server.c)
 target_include_directories(tunnel-server PRIVATE ${DROPBEAR_INCLUDES}
     ${CMAKE_CURRENT_LIST_DIR}/../vendor/Sshd4a/app/src/main/cpp)

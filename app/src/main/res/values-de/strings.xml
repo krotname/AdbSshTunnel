@@ -169,6 +169,11 @@
     <string name="host_key">Öffentlicher Serverschlüssel</string>
     <string name="host_missing">Wird beim ersten SSH-Start erstellt. Überprüfen Sie dies über USB, bevor Sie ihm vertrauen.</string>
     <string name="host_failed">Server-Fingerabdruck kann nicht gelesen werden: %1$s</string>
+    <string name="host_key_help">Prüfen Sie diesen Fingerabdruck, bevor Sie einer Verbindung vertrauen. Beim Wechsel werden der Serverschlüssel dieses Telefons ersetzt und aktive SSH-Sitzungen geschlossen. Vertrauenswürdige Clientschlüssel bleiben erhalten. Aktualisieren Sie den gespeicherten Hostschlüssel auf jedem Computer, bevor Sie sich erneut verbinden.</string>
+    <string name="rotate_host_key">Serverschlüssel wechseln</string>
+    <string name="rotating_host_key">Serverschlüssel wird gewechselt…</string>
+    <string name="host_key_rotated">Neuer Serverschlüssel erstellt. Aktualisieren Sie known_hosts auf jedem Computer, bevor Sie sich erneut verbinden.</string>
+    <string name="host_key_rotate_failed">Der Serverschlüssel kann nicht gewechselt werden: %1$s</string>
     <string name="quick_settings">Fügen Sie die Kachel „Schnelleinstellungen“ hinzu</string>
     <string name="tile_added">Kachel hinzugefügt. Verschieben Sie es im Bearbeitungsmodus „Schnelleinstellungen“ in die erste Zeile.</string>
     <string name="tile_not_added">Kachel wurde nicht hinzugefügt. Verwenden Sie den Bearbeitungsmodus „Schnelleinstellungen“.</string>

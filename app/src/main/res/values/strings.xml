@@ -169,7 +169,7 @@
     <string name="host_key">Server public key</string>
     <string name="host_missing">Created on first SSH startup. Verify via USB before trusting it.</string>
     <string name="host_failed">Cannot read server fingerprint: %1$s</string>
-    <string name="host_key_help">Verify this fingerprint before trusting a connection. Rotating replaces this phone's server key and closes active SSH sessions. Trusted client keys are kept. Update the saved host key on every computer before reconnecting.</string>
+    <string name="host_key_help">Verify this fingerprint before trusting a connection. Rotating replaces the server key of this phone and closes active SSH sessions. Trusted client keys are kept. Update the saved host key on every computer before reconnecting.</string>
     <string name="rotate_host_key">Rotate server key</string>
     <string name="rotating_host_key">Rotating server key…</string>
     <string name="host_key_rotated">New server key created. Update known_hosts on every computer before reconnecting.</string>

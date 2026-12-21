@@ -47,6 +47,8 @@ public final class HostKeyStore {
                 output.getFD().sync();
             }
             restrict(temporary);
+            String stored = HostKeyPublic.read(new ByteArrayInputStream(Files.readAllBytes(temporary)));
+            if (!stored.equals(replacementPublic)) throw new IOException("Server key write verification failed");
             try {
                 Files.move(temporary, file.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
@@ -54,9 +56,6 @@ public final class HostKeyStore {
                 Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             temporary = null;
-            restrict(file.toPath());
-            String stored = HostKeyPublic.read(new ByteArrayInputStream(Files.readAllBytes(file.toPath())));
-            if (!stored.equals(replacementPublic)) throw new IOException("Server key write verification failed");
             return replacementPublic;
         } finally {
             if (temporary != null) try { Files.deleteIfExists(temporary); } catch (IOException ignored) { }

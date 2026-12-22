@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 3.11.0
+
+- Keep mobile data available on Wi-Fi for an editable duration (two hours suggested) or until turned off. Edit or stop a running timer from Networks and keys.
+- Show a pending status while collecting the initial Wi-Fi and mobile connections on launch or return.
+
 ## Android 3.10.3
 
 - After a failed start because the saved SSH key was missing or invalid, saving a valid key clears the old error. The home screen returns to **Stopped** instead of leaving the previous error visible until the next start.

@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 
 /** One service-owned cellular request. Calls are serialized on the main looper. */
 public final class MobileStandby implements AutoCloseable {
-    private static final String KEY = "mobile_standby";
     private final Supplier<Runnable> acquire;
     private Runnable release;
     private boolean failed;
@@ -23,11 +22,7 @@ public final class MobileStandby implements AutoCloseable {
     }
 
     public static boolean selected(Context context) {
-        return Settings.prefs(context).getBoolean(KEY, false);
-    }
-
-    static void select(Context context, boolean selected) {
-        Settings.prefs(context).edit().putBoolean(KEY, selected).apply();
+        return StandbyTimer.current(context) != StandbyWindow.OFF;
     }
 
     private static Runnable request(Context context) {

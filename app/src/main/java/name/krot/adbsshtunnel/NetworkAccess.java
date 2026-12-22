@@ -30,6 +30,10 @@ public final class NetworkAccess {
     public static boolean known(String identity) {
         return identity != null && !identity.isEmpty() && !identity.equals("<unknown ssid>");
     }
+    /** The interface can arrive before the SSID or carrier. This is a display decision only. */
+    static boolean awaitingIdentity(boolean initialScan, String identity) {
+        return initialScan && !known(identity);
+    }
     public static Action action(NetworkPolicy policy, String identity) {
         if (policy.mode == NetworkPolicy.Mode.DISABLED) return Action.SETTINGS;
         if (!known(identity)) return Action.IDENTIFY;

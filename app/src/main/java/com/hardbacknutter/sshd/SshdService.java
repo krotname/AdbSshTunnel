@@ -181,6 +181,7 @@ public final class SshdService extends Service {
     }
     @Override public void onCreate() {
         super.onCreate();
+        name.krot.adbsshtunnel.StandbyTimer.restore(this);
         instance = this;
         if (!Settings.vpnOnly(this)) startControlApi(false);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("tunnel", "ADB SSH Tunnel", NotificationManager.IMPORTANCE_LOW));

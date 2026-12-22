@@ -97,4 +97,12 @@ public final class UiTextTest {
         assertEquals(UiText.Problem.NONE, UiText.visibleProblem(false, "Stopped"));
         for (String state : STATES) assertEquals(state, UiText.problem(state), UiText.visibleProblem(true, state));
     }
+
+    @Test public void staleRejectedKeyStateAppliesOnlyWhileTunnelIsOff() {
+        assertTrue(UiText.keyRejectedWhileOff(false, "Import between 1 and 32 public keys"));
+        assertTrue(UiText.keyRejectedWhileOff(false, "Invalid Base64 public key"));
+        assertFalse(UiText.keyRejectedWhileOff(true, "Import between 1 and 32 public keys"));
+        assertFalse(UiText.keyRejectedWhileOff(false, "SSH exited; enable the tunnel to retry"));
+        assertFalse(UiText.keyRejectedWhileOff(false, "Stopped"));
+    }
 }

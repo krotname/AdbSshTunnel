@@ -214,6 +214,10 @@ public final class UiText {
         return problem == Problem.KEYS || problem == Problem.SSH_FAILED || problem == Problem.UNKNOWN
             ? problem : Problem.NONE;
     }
+    /** A rejected saved-key state left after an off attempt; valid saved keys resolve it. */
+    public static boolean keyRejectedWhileOff(boolean enabled, String state) {
+        return !enabled && problem(state) == Problem.KEYS;
+    }
 
     static boolean isSuMissing(String error) {
         return error != null && (error.equals("Cannot run program \"su\": error=2")

@@ -101,8 +101,9 @@ a new pairing after reboot. Keep pairing and SSH host-key verification separate.
 Pin the SSH host key using a physical USB forward before trusting WAN.
 
 You can leave SSH and ADB connected. ADB data in either direction keeps the CPU
-awake briefly without turning on the screen. After 8 seconds of inactivity the
-app releases its wake lock. The listener, connection setup without ADB data,
+awake briefly without turning on the screen. At the start of each burst the app sets
+an idle timeout of 5 seconds on battery or 8 seconds while charging. It releases
+its wake lock when this time has passed since the last ADB data. The listener, connection setup without ADB data,
 SSH keepalives and control API requests do not renew it. Tap the sleep status
 for today's total and up to eight recent intervals. This measures the app's
 wake lock, not energy use or whether Android actually slept. Other clients

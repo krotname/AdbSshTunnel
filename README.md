@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.10.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.10.2** · **GPL-3.0**
 
 3.0 requires hybrid post-quantum SSH key exchange. Use OpenSSH 9.9+ for
 ML-KEM-768/X25519; Android also accepts SNTRUP761/X25519. Existing host and
@@ -97,7 +97,7 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Control API and CLI | Loopback JSON API described by OpenAPI, with a host CLI for status, rules, keys, USB, Bluetooth, ADB mode, diagnostics and language. |
 | Status at a glance | One Connections card for Wi-Fi, mobile, Bluetooth and USB, a tunnel switch, connection details, diagnostics and a Quick Settings tile. |
 | Five languages | In More, tap a flag for English, Russian, German, Spanish or Simplified Chinese. Tap the globe to follow the system language. |
-| Background use on Android | Leave SSH and ADB connected. The app lets the CPU sleep after 8 seconds without ADB data. For scripts with long silent periods, use the [desktop helper](docs/USAGE.md#silent-scripts). |
+| Background use on Android | Leave SSH and ADB connected. The app lets the CPU sleep after 5 seconds without ADB data on battery or 8 seconds while charging. For scripts with long silent periods, use the [desktop helper](docs/USAGE.md#silent-scripts). |
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
 rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).

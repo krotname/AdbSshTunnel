@@ -1,5 +1,9 @@
 # Changelog
 
+## Android 3.10.2
+
+- After an ADB transfer the tunnel now releases its CPU wake lock after 5 seconds of inactivity on battery. A burst that starts while charging keeps the 8-second window. Idle SSH and ADB connections stay open.
+
 ## Android 3.10.0
 
 - **More → Server public key** now has a **Rotate server key** button. One tap generates a new Ed25519 host key pair, replaces the old one, closes active SSH sessions and restarts an enabled tunnel with the new identity.

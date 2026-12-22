@@ -1,6 +1,7 @@
 package com.hardbacknutter.sshd;
 
 import android.content.Context;
+import android.os.BatteryManager;
 import android.os.FileObserver;
 import android.os.Handler;
 import android.os.PowerManager;
@@ -13,11 +14,11 @@ import java.io.IOException;
 
 /** Each burst gets a bounded CPU lease. No timer or polling runs when idle. */
 final class ForwardPower implements AutoCloseable {
-    static final long IDLE_MS = 8_000L;
+    private final BatteryManager battery;
     private final Context context;
     private final Handler main;
     private final Runnable expire = this::release;
-    private long deadline;
+    private ForwardWindow window;
     private final PowerManager.WakeLock cpu;
     private final FileObserver observer;
     private boolean closed;
@@ -25,6 +26,7 @@ final class ForwardPower implements AutoCloseable {
     ForwardPower(Context context, Handler main, ProcessBuilder builder) throws IOException {
         this.context = context.getApplicationContext();
         this.main = main;
+        battery = context.getSystemService(BatteryManager.class);
         cpu = context.getSystemService(PowerManager.class).newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK, "AdbSshTunnel:forward");
         cpu.setReferenceCounted(false);
@@ -45,10 +47,14 @@ final class ForwardPower implements AutoCloseable {
     // Events, expiry and service shutdown are serialized on the main thread.
     // The OS timeout is a backstop if the main looper is stalled.
     private void activity(long at) {
-        long remaining = at + IDLE_MS - SystemClock.elapsedRealtime();
-        if (closed || remaining <= 0) return;
-        if (deadline != 0 && at >= deadline) release();
-        deadline = at + IDLE_MS;
+        if (closed) return;
+        if (window != null && window.expired(at)) release();
+        // Read the power source once per burst, never per packet or on a timer.
+        ForwardWindow next = window != null ? window : new ForwardWindow(
+            battery != null && battery.isCharging());
+        long remaining = next.renew(at, SystemClock.elapsedRealtime());
+        if (remaining <= 0) return;
+        window = next;
         cpu.acquire(remaining + 2_000L);
         main.removeCallbacks(expire);
         main.postDelayed(expire, remaining);
@@ -60,8 +66,8 @@ final class ForwardPower implements AutoCloseable {
     private void release() {
         main.removeCallbacks(expire);
         if (held()) cpu.release();
-        if (deadline != 0) ForwardUsage.end(context, deadline);
-        deadline = 0;
+        if (window != null) ForwardUsage.end(context, window.deadline());
+        window = null;
     }
 
     @Override public void close() {

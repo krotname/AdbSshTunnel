@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 3.10.3
+
+- After a failed start because the saved SSH key was missing or invalid, saving a valid key clears the old error. The home screen returns to **Stopped** instead of leaving the previous error visible until the next start.
+- Found with a fresh Android 16 emulator install and fixed in the UI refresh state.
+
 ## Android 3.10.2
 
 - After an ADB transfer the tunnel now releases its CPU wake lock after 5 seconds of inactivity on battery. A burst that starts while charging keeps the 8-second window. Idle SSH and ADB connections stay open.

@@ -2095,6 +2095,10 @@ public final class MainActivity extends AppCompatActivity {
         if (refreshVpn != null) refreshVpn.run();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
+        if (UiText.keyRejectedWhileOff(enabled, state) && keysValid()) {
+            state = "Stopped";
+            SshdService.state = state;
+        }
         UiText.Problem problem = currentProblem(enabled, state);
         boolean settling = settling(enabled, problem);
         if (settling) problem = UiText.Problem.NONE;

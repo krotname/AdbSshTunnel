@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.10.3`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.11.0`. See the release profile and device acceptance before deployment.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,
@@ -144,6 +144,14 @@ only if you need a second connection while the tunnel runs. This can drain the b
 faster and may use your data plan. The switch is off by default. Stopping the service,
 turning the switch off or choosing **VPN only** releases the request. Android may
 keep mobile data active for other reasons, including system preferences and other apps.
+
+Choose **Start timer** (two hours suggested, adjustable from 1 minute to 99 hours
+59 minutes) or **Keep on until turned off**. Tap the remaining time to change the
+duration from now. Turning off the switch cancels the timer immediately. Sleep
+counts towards the duration, though Android may defer alarm delivery while idle.
+Rebooting ends temporary mode. Existing untimed selections remain untimed.
+On opening the app, missing connections briefly show **Checking network…** while
+Android reports available networks.
 
 This option does not turn on disabled mobile data, change the default route or
 allow a carrier. The usual access rules and carrier routing requirements still apply.

@@ -360,4 +360,13 @@
     <string name="mobile_standby_warning">При включении модем остаётся активным, пока работает туннель. Батарея разряжается быстрее. Возможен расход мобильного трафика.</string>
     <string name="mobile_standby_error">Android не смог изменить режим мобильной сети. Попробуйте переключить ещё раз.</string>
     <string name="mobile_standby_paused">В режиме «Только через VPN» эта настройка приостановлена.</string>
+    <string name="network_checking">Проверяем сеть…</string>
+    <string name="standby_recommend">Рекомендуем таймер для экономии заряда. Срок отсчитывается с момента включения таймера. Когда он истечёт, связь через оператора может прерваться.</string>
+    <string name="standby_hours">Часы</string>
+    <string name="standby_minutes">Минуты</string>
+    <string name="standby_start">Запустить таймер</string>
+    <string name="standby_manual">Оставить до ручного отключения</string>
+    <string name="standby_manual_edit">Без таймера · Изменить</string>
+    <string name="standby_remaining">Осталось %1$d ч %2$02d мин · Изменить</string>
+    <string name="standby_range">Укажите от 0 до 99 часов и от 0 до 59 минут. Минимум — 1 минута.</string>
 </resources>

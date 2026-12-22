@@ -91,6 +91,9 @@ public final class MainActivity extends AppCompatActivity {
     private TextView wifiSummary, mobileSummary, btSummary, rootStatus, wirelessHoldStatus, networkNow;
     private SwitchMaterial persistentAdb, persistentUsb;
     private TextView mobileStandbyStatus;
+    private SwitchMaterial standbyToggle;
+    private MaterialButton standbyEdit;
+    private final Runnable standbyTick = this::updateMobileStandbyStatus;
     private boolean rootRequest;
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
@@ -102,6 +105,11 @@ public final class MainActivity extends AppCompatActivity {
     private List<NetworkMonitor.Entry> accessNetworks = Collections.emptyList();
     /** A network refresh briefly reports no networks; the rows wait this long before showing that. */
     private static final long NETWORK_GRACE_MS = 800;
+    private boolean checkingNetworks = true;
+    private final Runnable initialNetworksReady = () -> {
+        checkingNetworks = false;
+        refresh();
+    };
     private final Runnable accessRecheck = () -> showNetworks(networks);
     /** A refused permission dialog that returns faster than this was never shown: Android remembers "Don't allow". */
     private static final long SILENT_DENIAL_MS = 900;
@@ -905,7 +913,7 @@ public final class MainActivity extends AppCompatActivity {
             }
             if (!connected) rows.add(new ConnRow(icon, tint, bg,
                 s(kind == NetworkSettings.Kind.WIFI ? R.string.access_wifi : R.string.access_mobile),
-                s(R.string.access_not_connected), R.color.muted, 0, "", R.color.ink, false, false, null));
+                s(checkingNetworks ? R.string.network_checking : R.string.access_not_connected), R.color.muted, 0, "", R.color.ink, false, false, null));
         }
         rows.add(bluetoothRow());
         rows.add(usbRow());
@@ -1192,6 +1200,9 @@ public final class MainActivity extends AppCompatActivity {
         cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
         chromeBackgroundHint = null;
         mobileStandbyStatus = null;
+        standbyToggle = null;
+        standbyEdit = null;
+        ui.removeCallbacks(standbyTick);
     }
     private void showSheet(String id) {
         switch (id) {
@@ -1563,17 +1574,75 @@ public final class MainActivity extends AppCompatActivity {
         mobileStandbyStatus = text(access, "", 14);
         mobileStandbyStatus.setTextColor(color(R.color.ink));
         mobileStandbyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        standbyToggle = toggle;
+        standbyEdit = action(access, R.string.standby_manual_edit, this::editStandby);
         updateMobileStandbyStatus();
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            MobileStandby.select(this, checked);
-            SshdService.refreshMobileStandby();
-            button.setEnabled(!vpnOnly() || checked);
-            updateMobileStandbyStatus();
+        toggle.setOnClickListener(button -> {
+            if (toggle.isChecked()) {
+                toggle.setChecked(false);
+                editStandby();
+            } else {
+                StandbyTimer.select(this, StandbyWindow.OFF);
+                updateMobileStandbyStatus();
+            }
         });
+    }
+
+    private TextInputEditText durationField(LinearLayout row, int hint, int value) {
+        TextInputEditText input = rootField(row, hint, String.valueOf(value));
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSelectAllOnFocus(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMargins(dp(4), dp(8), dp(4), dp(8));
+        row.getChildAt(row.getChildCount() - 1).setLayoutParams(params);
+        return input;
+    }
+
+    private void editStandby() {
+        Pane pane = new Pane(R.drawable.ic_network, Look.GREEN, s(R.string.mobile_standby));
+        para(pane.body, s(R.string.standby_recommend));
+        int initial = StandbyWindow.editorMinutes(StandbyTimer.current(this), android.os.SystemClock.elapsedRealtime());
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        pane.body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        TextInputEditText hours = durationField(row, R.string.standby_hours, initial / 60);
+        TextInputEditText minutes = durationField(row, R.string.standby_minutes, initial % 60);
+        TextView problem = errorLine(pane.body);
+        primary(pane.body, Look.GREEN, s(R.string.standby_start), () -> {
+            int duration = StandbyWindow.minutes(String.valueOf(hours.getText()), String.valueOf(minutes.getText()));
+            if (duration < 1) {
+                problem.setText(R.string.standby_range);
+                problem.setVisibility(View.VISIBLE);
+                return;
+            }
+            StandbyTimer.select(this, android.os.SystemClock.elapsedRealtime() + duration * 60_000L);
+            updateMobileStandbyStatus();
+            pane.close();
+        });
+        secondary(pane.body, Look.GREEN, s(R.string.standby_manual), () -> {
+            StandbyTimer.select(this, StandbyWindow.MANUAL);
+            updateMobileStandbyStatus();
+            pane.close();
+        });
+        action(pane.body, R.string.cancel, pane::close);
+        pane.show();
     }
 
     private void updateMobileStandbyStatus() {
         if (mobileStandbyStatus == null) return;
+        ui.removeCallbacks(standbyTick);
+        long deadline = StandbyTimer.current(this);
+        boolean selected = deadline != StandbyWindow.OFF;
+        standbyToggle.setChecked(selected);
+        standbyToggle.setEnabled(!vpnOnly() || selected);
+        standbyEdit.setVisibility(selected ? View.VISIBLE : View.GONE);
+        standbyEdit.setEnabled(!vpnOnly());
+        if (deadline > 0) {
+            long remaining = Math.max(1, deadline - android.os.SystemClock.elapsedRealtime());
+            long mins = (remaining + 59_999) / 60_000;
+            standbyEdit.setText(getString(R.string.standby_remaining, mins / 60, mins % 60));
+            if (visible) ui.postDelayed(standbyTick, (remaining - 1) % 60_000 + 1);
+        } else if (selected) standbyEdit.setText(R.string.standby_manual_edit);
         int reason = SshdService.mobileStandbyFailed() ? R.string.mobile_standby_error
                 : vpnOnly() ? R.string.mobile_standby_paused : 0;
         mobileStandbyStatus.setVisibility(reason == 0 ? View.GONE : View.VISIBLE);
@@ -2052,6 +2121,7 @@ public final class MainActivity extends AppCompatActivity {
             for (String address : entry.addresses) value.append(entry.interfaceName).append(": ").append(address)
                 .append(entry.decision.allowed ? ":" + BuildConfig.SSH_PORT : "").append("\n");
         }
+        if (checkingNetworks && value.length() == 0) return s(R.string.network_checking);
         if (value.length() == 0) return s(kind == NetworkSettings.Kind.BLUETOOTH
             ? R.string.no_bluetooth_pan : R.string.no_network);
         return value.toString().trim();
@@ -2063,6 +2133,12 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void watchNetworks() {
         if (networkMonitor != null) networkMonitor.close();
+        ui.removeCallbacks(accessRecheck);
+        ui.removeCallbacks(initialNetworksReady);
+        checkingNetworks = true;
+        networks = Collections.emptyList();
+        showNetworks(networks);
+        ui.postDelayed(initialNetworksReady, NETWORK_GRACE_MS);
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
             ui.removeCallbacks(accessRecheck);
@@ -2158,6 +2234,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        StandbyTimer.restore(this);
         ForwardUsage.observe(usageChanged);
         showUsageState();
         IntentFilter stateFilter = new IntentFilter("name.krot.adbsshtunnel.STATE");
@@ -2208,6 +2285,8 @@ public final class MainActivity extends AppCompatActivity {
         networkMonitor = null; unregisterReceiver(receiver);
         if (usbObserverRegistered) { getContentResolver().unregisterContentObserver(usbObserver); usbObserverRegistered = false; }
         visible = false;
+        ui.removeCallbacks(standbyTick);
+        ui.removeCallbacks(initialNetworksReady);
         ForwardUsage.remove(usageChanged);
         ui.removeCallbacks(attentionRecheck);
         ui.removeCallbacks(accessRecheck);

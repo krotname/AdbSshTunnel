@@ -7,8 +7,8 @@ android {
         applicationId 'name.krot.adbsshtunnel'
         minSdk 29
         targetSdk 36
-        versionName '3.10.3'
-        versionCode 41
+        versionName '3.11.0'
+        versionCode 42
         buildConfigField 'int', 'SSH_PORT', '19191'
         buildConfigField 'int', 'API_PORT', '19192'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }

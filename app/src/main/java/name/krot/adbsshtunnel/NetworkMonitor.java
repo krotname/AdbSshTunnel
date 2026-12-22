@@ -58,7 +58,7 @@ public final class NetworkMonitor implements AutoCloseable {
     private ScheduledExecutorService bluetoothScanner;
     private ScheduledExecutorService rootWifiScanner;
     private RootWifiSnapshot rootWifi;
-    private long rootWifiGeneration;
+    private long rootWifiGeneration, resolvedWifiGeneration = -1;
     private boolean rootWifiReading, rootRegistration;
     private volatile List<Entry> bluetoothEntries = Collections.emptyList();
     private final BroadcastReceiver location = new BroadcastReceiver() {
@@ -281,6 +281,10 @@ public final class NetworkMonitor implements AutoCloseable {
         phones.clear();
     }
 
+    /** Only the UI waits. An unsuccessful lookup also completes the initial check. */
+    boolean awaitingWifiName() {
+        return rootRegistration && rootWifiScanner != null && resolvedWifiGeneration != rootWifiGeneration;
+    }
     private void invalidateRootWifi() { ++rootWifiGeneration; rootWifi = null; }
     private static boolean sameWifiBinding(LinkProperties before, LinkProperties after) {
         if (before == null || after == null || !Objects.equals(before.getInterfaceName(), after.getInterfaceName())) return false;
@@ -324,6 +328,7 @@ public final class NetworkMonitor implements AutoCloseable {
                 rootWifiReading = false;
                 if (closed) return;
                 if (generation != rootWifiGeneration) { requestRootWifi(true); return; }
+                resolvedWifiGeneration = generation;
                 rootWifi = usesRootWifi(context) ? reply : null;
                 emit();
                 if (rootWifi != null) {

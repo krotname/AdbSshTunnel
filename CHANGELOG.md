@@ -1,5 +1,9 @@
 # Changelog
 
+## Android 3.11.1
+
+- Wait for the first Wi-Fi name lookup before suggesting that root access needs attention.
+
 ## Android 3.11.0
 
 - Keep mobile data available on Wi-Fi for an editable duration (two hours suggested) or until turned off. Edit or stop a running timer from Networks and keys.

@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.11.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.11.1** · **GPL-3.0**
 
 3.0 requires hybrid post-quantum SSH key exchange. Use OpenSSH 9.9+ for
 ML-KEM-768/X25519; Android also accepts SNTRUP761/X25519. Existing host and

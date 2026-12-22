@@ -7,12 +7,14 @@ import org.junit.Test;
 public final class NetworkAccessTest {
     @Test public void waitForDelayedIdentityOnlyDuringEachInitialScan() {
         for (int resume = 0; resume < 1000; resume++) {
-            assertTrue(NetworkAccess.awaitingIdentity(true, null));
-            assertTrue(NetworkAccess.awaitingIdentity(true, ""));
-            assertTrue(NetworkAccess.awaitingIdentity(true, "<unknown ssid>"));
-            assertFalse(NetworkAccess.awaitingIdentity(true, "Office"));
-            assertFalse(NetworkAccess.awaitingIdentity(false, null));
-            assertFalse(NetworkAccess.awaitingIdentity(false, "Office"));
+            assertTrue(NetworkAccess.awaitingIdentity(true, false, null));
+            assertTrue(NetworkAccess.awaitingIdentity(true, false, ""));
+            assertTrue(NetworkAccess.awaitingIdentity(true, false, "<unknown ssid>"));
+            assertFalse(NetworkAccess.awaitingIdentity(true, false, "Office"));
+            assertTrue(NetworkAccess.awaitingIdentity(false, true, null));
+            assertFalse(NetworkAccess.awaitingIdentity(false, true, "Office"));
+            assertFalse(NetworkAccess.awaitingIdentity(false, false, null));
+            assertFalse(NetworkAccess.awaitingIdentity(false, false, "Office"));
         }
     }
 

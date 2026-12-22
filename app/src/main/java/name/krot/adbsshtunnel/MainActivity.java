@@ -885,9 +885,13 @@ public final class MainActivity extends AppCompatActivity {
             int icon = kind == NetworkSettings.Kind.WIFI ? R.drawable.ic_wifi : R.drawable.ic_cellular;
             int tint = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green : R.color.tile_blue;
             int bg = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green_bg : R.color.tile_blue_bg;
-            boolean connected = false;
+            boolean connected = false, pending = checkingNetworks;
             for (NetworkMonitor.Entry entry : accessNetworks) {
-                if (entry.kind != kind || NetworkAccess.awaitingIdentity(checkingNetworks, entry.identity)) continue;
+                if (entry.kind != kind) continue;
+                if (waitingForName(entry)) {
+                    pending = true;
+                    continue;
+                }
                 connected = true;
                 NetworkAccess.Action action = NetworkAccess.action(policy, entry.identity);
                 String identity = entry.identity;
@@ -913,7 +917,7 @@ public final class MainActivity extends AppCompatActivity {
             }
             if (!connected) rows.add(new ConnRow(icon, tint, bg,
                 s(kind == NetworkSettings.Kind.WIFI ? R.string.access_wifi : R.string.access_mobile),
-                s(checkingNetworks ? R.string.network_checking : R.string.access_not_connected), R.color.muted, 0, "", R.color.ink, false, false, null));
+                s(pending ? R.string.network_checking : R.string.access_not_connected), R.color.muted, 0, "", R.color.ink, false, false, null));
         }
         rows.add(bluetoothRow());
         rows.add(usbRow());
@@ -2111,19 +2115,27 @@ public final class MainActivity extends AppCompatActivity {
             }
         } catch (Exception e) { return getString(R.string.host_failed, e.getMessage()); }
     }
+    private boolean waitingForName(NetworkMonitor.Entry entry) {
+        boolean readingWifi = entry.kind == NetworkSettings.Kind.WIFI
+                && networkMonitor != null && networkMonitor.awaitingWifiName();
+        return NetworkAccess.awaitingIdentity(checkingNetworks, readingWifi, entry.identity);
+    }
     private String networkDescription(NetworkSettings.Kind kind) {
         if (vpnOnly()) return s(R.string.vpn_paused);
+        boolean pending = checkingNetworks;
         StringBuilder value = new StringBuilder();
         for (NetworkMonitor.Entry entry : networks) {
             if (kind != null && entry.kind != kind) continue;
-            if (entry.kind != NetworkSettings.Kind.BLUETOOTH
-                    && NetworkAccess.awaitingIdentity(checkingNetworks, entry.identity)) continue;
+            if (entry.kind != NetworkSettings.Kind.BLUETOOTH && waitingForName(entry)) {
+                pending = true;
+                continue;
+            }
             value.append(entry.identity == null ? s(R.string.identity_unknown) : entry.identity)
                 .append(" · ").append(UiText.reason(this, entry.decision.reason)).append("\n");
             for (String address : entry.addresses) value.append(entry.interfaceName).append(": ").append(address)
                 .append(entry.decision.allowed ? ":" + BuildConfig.SSH_PORT : "").append("\n");
         }
-        if (checkingNetworks && value.length() == 0) return s(R.string.network_checking);
+        if (pending && value.length() == 0) return s(R.string.network_checking);
         if (value.length() == 0) return s(kind == NetworkSettings.Kind.BLUETOOTH
             ? R.string.no_bluetooth_pan : R.string.no_network);
         return value.toString().trim();

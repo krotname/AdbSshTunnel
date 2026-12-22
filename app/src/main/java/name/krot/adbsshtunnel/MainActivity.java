@@ -887,7 +887,7 @@ public final class MainActivity extends AppCompatActivity {
             int bg = kind == NetworkSettings.Kind.WIFI ? R.color.tile_green_bg : R.color.tile_blue_bg;
             boolean connected = false;
             for (NetworkMonitor.Entry entry : accessNetworks) {
-                if (entry.kind != kind) continue;
+                if (entry.kind != kind || NetworkAccess.awaitingIdentity(checkingNetworks, entry.identity)) continue;
                 connected = true;
                 NetworkAccess.Action action = NetworkAccess.action(policy, entry.identity);
                 String identity = entry.identity;
@@ -1589,7 +1589,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private TextInputEditText durationField(LinearLayout row, int hint, int value) {
-        TextInputEditText input = rootField(row, hint, String.valueOf(value));
+        TextInputEditText input = rootField(row, hint, value == 0 ? "00" : String.valueOf(value));
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setSelectAllOnFocus(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
@@ -2116,6 +2116,8 @@ public final class MainActivity extends AppCompatActivity {
         StringBuilder value = new StringBuilder();
         for (NetworkMonitor.Entry entry : networks) {
             if (kind != null && entry.kind != kind) continue;
+            if (entry.kind != NetworkSettings.Kind.BLUETOOTH
+                    && NetworkAccess.awaitingIdentity(checkingNetworks, entry.identity)) continue;
             value.append(entry.identity == null ? s(R.string.identity_unknown) : entry.identity)
                 .append(" · ").append(UiText.reason(this, entry.decision.reason)).append("\n");
             for (String address : entry.addresses) value.append(entry.interfaceName).append(": ").append(address)

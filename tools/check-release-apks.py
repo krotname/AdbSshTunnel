@@ -8,6 +8,16 @@ import zipfile
 
 
 ABIS = {'armeabi-v7a': (1, 40), 'arm64-v8a': (2, 183), 'x86_64': (2, 62)}
+TUNNEL_SERVICE = 'com.hardbacknutter.sshd.SshdService'
+FGS_REQUIRED = {
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE',
+}
+FGS_FORBIDDEN = {
+    'android.permission.FOREGROUND_SERVICE_LOCATION',
+    'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+}
+CONNECTED_DEVICE_TYPE = 0x10
 
 
 def validate_executable(image, abi):
@@ -29,6 +39,33 @@ def validate_executable(image, abi):
     if not any(struct.unpack_from('<I', image, phoff + i * phsize)[0] == 3
                for i in range(phcount)):
         raise ValueError('native daemon has no ELF interpreter')
+
+
+def validate_foreground_service(permissions, manifest_tree, flavor):
+    """The user-started tunnel is a connectedDevice FGS, never location/specialUse."""
+    forbidden = sorted(FGS_FORBIDDEN & permissions)
+    if forbidden:
+        raise SystemExit(flavor + ': forbidden foreground-service permission: ' + ', '.join(forbidden))
+    missing = sorted(FGS_REQUIRED - permissions)
+    if missing:
+        raise SystemExit(flavor + ': missing foreground-service permission: ' + ', '.join(missing))
+    lines = manifest_tree.splitlines()
+    for index, line in enumerate(lines):
+        if 'E: service' not in line:
+            continue
+        block = []
+        for following in lines[index + 1:]:
+            if following.lstrip().startswith('E: '):
+                break
+            block.append(following)
+        if not any('android:name(' in row and '="' + TUNNEL_SERVICE + '"' in row for row in block):
+            continue
+        declared = [row for row in block if 'android:foregroundServiceType(' in row]
+        match = re.search(r'\)(0x[0-9a-fA-F]+)\s*$', declared[0]) if len(declared) == 1 else None
+        if not match or int(match.group(1), 16) != CONNECTED_DEVICE_TYPE:
+            raise SystemExit(flavor + ': ' + TUNNEL_SERVICE + ' must declare only connectedDevice foreground type')
+        return
+    raise SystemExit(flavor + ': ' + TUNNEL_SERVICE + ' service declaration not found')
 
 
 def main():
@@ -57,8 +94,9 @@ def main():
         if set(re.findall(r"'([^']+)'", native_line)) != set(ABIS):
             raise SystemExit(f'{flavor}: unexpected packaged ABIs: {native_line}')
         permissions = set(re.findall(r"uses-permission(?:-sdk-23)?: name='([^']+)'", badging))
-        if 'android.permission.FOREGROUND_SERVICE_LOCATION' in permissions:
-            raise SystemExit(f'{flavor}: FOREGROUND_SERVICE_LOCATION must not be declared')
+        manifest_tree = subprocess.check_output(
+            [args.aapt, 'dump', 'xmltree', str(apk), 'AndroidManifest.xml'], text=True)
+        validate_foreground_service(permissions, manifest_tree, flavor)
         has_hold = 'android.permission.WRITE_SECURE_SETTINGS' in permissions
         if has_hold != (flavor == 'full'):
             raise SystemExit(f'{flavor}: incorrect WRITE_SECURE_SETTINGS declaration')

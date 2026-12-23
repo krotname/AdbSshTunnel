@@ -1,4 +1,4 @@
-"""Regression coverage for the 32-bit and 64-bit release payload checks."""
+"""Regression coverage for release payload and foreground-service checks."""
 import importlib.util
 from pathlib import Path
 import struct
@@ -40,6 +40,50 @@ class NativePayloadTests(unittest.TestCase):
         for abi in release_apks.ABIS:
             with self.subTest(abi=abi), self.assertRaisesRegex(ValueError, 'invalid ELF program headers'):
                 release_apks.validate_executable(executable(abi)[:-1], abi)
+
+
+def manifest_tree(service_type='0x10', service_name=None):
+    name = service_name or release_apks.TUNNEL_SERVICE
+    return '\n'.join([
+        '      E: service (line=75)',
+        f'        A: android:name(0x01010003)="{name}" (Raw: "{name}")',
+        f'        A: android:foregroundServiceType(0x01010599)=(type 0x11){service_type}',
+        '      E: service (line=83)',
+        '        A: android:name(0x01010003)="name.krot.adbsshtunnel.TunnelTile"',
+        '        A: android:foregroundServiceType(0x01010599)=(type 0x11)0x40000000',
+    ])
+
+
+class ForegroundServiceTests(unittest.TestCase):
+    def permissions(self, *extra):
+        return release_apks.FGS_REQUIRED | set(extra)
+
+    def test_connected_device_is_accepted(self):
+        release_apks.validate_foreground_service(self.permissions(), manifest_tree(), 'rustore')
+
+    def test_legacy_special_use_permission_is_rejected(self):
+        permissions = self.permissions('android.permission.FOREGROUND_SERVICE_SPECIAL_USE')
+        with self.assertRaisesRegex(SystemExit, 'forbidden foreground-service permission'):
+            release_apks.validate_foreground_service(permissions, manifest_tree(), 'rustore')
+
+    def test_location_permission_is_rejected(self):
+        permissions = self.permissions('android.permission.FOREGROUND_SERVICE_LOCATION')
+        with self.assertRaisesRegex(SystemExit, 'forbidden foreground-service permission'):
+            release_apks.validate_foreground_service(permissions, manifest_tree(), 'full')
+
+    def test_connected_device_permission_is_required(self):
+        permissions = self.permissions() - {'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE'}
+        with self.assertRaisesRegex(SystemExit, 'missing foreground-service permission'):
+            release_apks.validate_foreground_service(permissions, manifest_tree(), 'rustore')
+
+    def test_wrong_service_type_is_rejected(self):
+        for value in ('0x40000000', '0x8', '0x18'):
+            with self.subTest(value=value), self.assertRaisesRegex(SystemExit, 'connectedDevice'):
+                release_apks.validate_foreground_service(self.permissions(), manifest_tree(value), 'full')
+
+    def test_other_services_do_not_satisfy_tunnel_check(self):
+        with self.assertRaisesRegex(SystemExit, 'declaration not found'):
+            release_apks.validate_foreground_service(self.permissions(), manifest_tree(service_name='x.Other'), 'full')
 
 
 if __name__ == '__main__':

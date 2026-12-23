@@ -1,5 +1,9 @@
 # Changelog
 
+## Android 3.12.0
+
+- The tunnel now uses Android's `connectedDevice` foreground-service type for the user-started network connection to the computer. This replaces `specialUse` and declares no location or special-use foreground-service permission, while keeping the ongoing notification and Stop action.
+
 ## Android 3.11.1
 
 - Wait for the first Wi-Fi name lookup before suggesting that root access needs attention.

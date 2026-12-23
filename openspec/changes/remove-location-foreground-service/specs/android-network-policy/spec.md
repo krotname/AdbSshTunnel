@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: Wi-Fi без location foreground service
-Android SHALL NOT объявлять разрешение FOREGROUND_SERVICE_LOCATION и SHALL NOT запускать foreground service типа location. Служба туннеля SHALL объявлять только тип specialUse. Root-режим SHALL по-прежнему читать SSID ограниченным root-запросом без разрешений геолокации.
+Android SHALL NOT объявлять разрешение FOREGROUND_SERVICE_LOCATION и SHALL NOT запускать foreground service типа location. Служба туннеля SHALL объявлять и запускать только тип connectedDevice с разрешением FOREGROUND_SERVICE_CONNECTED_DEVICE; разрешение FOREGROUND_SERVICE_SPECIAL_USE и тип specialUse SHALL NOT использоваться. Root-режим SHALL по-прежнему читать SSID ограниченным root-запросом без разрешений геолокации.
 
 #### Scenario: Запуск службы без location FGS
 - **WHEN** служба туннеля запущена из приложения, плитки или после перезагрузки
-- **THEN** манифест не объявляет FOREGROUND_SERVICE_LOCATION, а у службы только тип specialUse
-- **AND** приложение не вызывает startForeground с типом location
+- **THEN** манифест не объявляет FOREGROUND_SERVICE_LOCATION и FOREGROUND_SERVICE_SPECIAL_USE, а у службы только тип connectedDevice
+- **AND** приложение не вызывает startForeground с типами location или specialUse
 
 #### Scenario: Root-режим не затронут
 - **WHEN** root-режим включён

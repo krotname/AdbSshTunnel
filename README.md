@@ -48,7 +48,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.11.1** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.12.0** · **GPL-3.0**
 
 3.0 requires hybrid post-quantum SSH key exchange. Use OpenSSH 9.9+ for
 ML-KEM-768/X25519; Android also accepts SNTRUP761/X25519. Existing host and
@@ -196,7 +196,8 @@ See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabl
 ## Know the boundaries
 
 - New installations start with empty network allowlists. Explicitly allow a network before expecting an SSH listener.
-- Root ADB mode reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle. The app uses no location foreground service; background location ("Allow all the time") is needed to keep reading the SSID while the window is hidden and after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
+ - Root ADB mode reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle. The app uses no location foreground service; background location ("Allow all the time") is needed to keep reading the SSID while the window is hidden and after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
+ - While the tunnel is on, the app runs one user-started `connectedDevice` foreground service for the network connection to your computer. It shows an ongoing status notification with a Stop action and can restart after reboot only if you left the tunnel enabled. It is neither a location nor a special-use foreground service.
 - Android may disable Wireless Debugging after reboot or a network change and may require network confirmation or pairing again.
 - This is an ADB-only SSH tunnel. SSH shell, PTY, SSH file transfer, SSH agent/X11 and reverse forwarding are disabled; other forwarding targets are rejected. Authorized ADB commands, including `adb shell`, remain available.
 - Mobile access needs a reachable route to the phone. Carrier NAT can prevent incoming connections; the app does not provide a relay or configure a VPN.

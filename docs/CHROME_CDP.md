@@ -23,12 +23,9 @@ No root is needed. The SSH server still accepts only virtual ADB 127.0.0.1:5555.
 - The status describes that binding only (`GET /v1/tunnel`, `chrome_background`).
   Check CDP separately from the authorized computer. After reboot, allow Android
   to unlock and restore ADB. Without root you may need to reactivate Wireless
-  Debugging. Open Chrome once after reboot to initialize DevTools.
-- In Root ADB mode you can also enable **Open after reboot**. After Android
-  unlocks and the ADB protection check succeeds, the app can open Chrome briefly
-  from the home screen and return there. This can briefly show the last tab.
-  It skips a locked phone or another foreground app. It never opens a URL.
-  No separate Magisk script is needed for Chrome.
+  Debugging. Open Chrome once after reboot to initialize DevTools. The tunnel
+  itself is not restored automatically after a reboot or app update: enable it
+  again in the app or tile before connecting.
 - USB: USB debugging enabled, cable attached, exact serial from `adb devices -l`,
   Android RSA authorization accepted. The SSH tunnel is not required.
 - SSH/Wi-Fi: existing [SSH connection](USAGE.md), allowed network and SSH key,

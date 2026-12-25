@@ -48,7 +48,9 @@ public final class RootHelper {
         notifySsh(context);
     }
     private static void notifySsh(Context context) {
-        if (Settings.enabled(context) && Settings.prefs(context).getBoolean("root_mode", false))
+        // Root maintenance and controller updates run in the background. They may reload an
+        // already user-started tunnel, but must never start the foreground service when it is off.
+        if (SshdService.isActive() && Settings.enabled(context) && Settings.prefs(context).getBoolean("root_mode", false))
             context.startForegroundService(new Intent(context, SshdService.class).putExtra("root_guard_ready", true));
     }
     public static void verifyGuard() throws IOException, InterruptedException {

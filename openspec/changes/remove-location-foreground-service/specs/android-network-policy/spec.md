@@ -4,9 +4,14 @@
 Android SHALL NOT объявлять разрешение FOREGROUND_SERVICE_LOCATION и SHALL NOT запускать foreground service типа location. Служба туннеля SHALL объявлять и запускать только тип connectedDevice с разрешением FOREGROUND_SERVICE_CONNECTED_DEVICE; разрешение FOREGROUND_SERVICE_SPECIAL_USE и тип specialUse SHALL NOT использоваться. Root-режим SHALL по-прежнему читать SSID ограниченным root-запросом без разрешений геолокации.
 
 #### Scenario: Запуск службы без location FGS
-- **WHEN** служба туннеля запущена из приложения, плитки или после перезагрузки
+- **WHEN** пользователь запускает службу туннеля из приложения или плитки быстрого доступа
 - **THEN** манифест не объявляет FOREGROUND_SERVICE_LOCATION и FOREGROUND_SERVICE_SPECIAL_USE, а у службы только тип connectedDevice
 - **AND** приложение не вызывает startForeground с типами location или specialUse
+
+#### Scenario: Автозапуск после перезагрузки отсутствует
+- **WHEN** система присылает BOOT_COMPLETED или MY_PACKAGE_REPLACED
+- **THEN** foreground service не запускается, а сохранённый признак включённого туннеля сбрасывается
+- **AND** для запуска туннеля требуется явное действие пользователя в приложении или плитке
 
 #### Scenario: Root-режим не затронут
 - **WHEN** root-режим включён

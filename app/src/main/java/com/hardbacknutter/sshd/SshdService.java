@@ -85,8 +85,9 @@ public final class SshdService extends Service {
     }
 
     private static volatile SshdService instance;
+    /** True while the user-started service instance is alive in this process. */
+    public static boolean isActive() { return instance != null; }
     private final ChromeBackground chrome = new ChromeBackground(this);
-    private boolean chromeBootPending;
 
     public static String chromeBackgroundState(Context context) {
         if (!ChromeBackground.requested(context)) return "off";
@@ -258,10 +259,6 @@ public final class SshdService extends Service {
             return START_NOT_STICKY;
         }
         chrome.sync();
-        if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
-            chromeBootPending = ChromeBackground.bootRequested(this);
-        }
-        if (!ChromeBackground.bootRequested(this)) chromeBootPending = false;
         // Retry a pending guard check or failed ADB probe after the controller
         // becomes ready. Reconcile keeps healthy servers and pending probes intact.
         if (intent != null && intent.getBooleanExtra("root_guard_ready", false)
@@ -345,10 +342,6 @@ public final class SshdService extends Service {
                 rootGuardStatus = error;
                 if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
                 desiredPort = 5555; reconcile();
-                if (chromeBootPending) {
-                    chromeBootPending = false;
-                    chrome.afterBoot();
-                }
             });
         });
     }

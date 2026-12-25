@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 3.12.1
+
+- The tunnel's connectedDevice foreground service now starts only from an explicit user action in the app or Quick Settings tile. It is no longer restored automatically after a reboot or app update; start it again from the main switch or tile.
+- Removed the root-only "Open after reboot" option because Chrome warm-up depends on that automatic service start. **Keep Chrome active** still works while the tunnel is running.
+- Clarified Google Play foreground-service declaration and demo video for the continuous network connection to the computer. The service remains connectedDevice, with no location or special-use foreground-service permission.
+
 ## Android 3.12.0
 
 - The tunnel now uses Android's `connectedDevice` foreground-service type for the user-started network connection to the computer. This replaces `specialUse` and declares no location or special-use foreground-service permission, while keeping the ongoing notification and Stop action.

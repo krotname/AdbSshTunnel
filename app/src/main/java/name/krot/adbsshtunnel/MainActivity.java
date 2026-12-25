@@ -1452,22 +1452,7 @@ public final class MainActivity extends AppCompatActivity {
         chromeBackgroundHint.setTextColor(color(R.color.muted));
         chromeBackgroundHint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         refreshChromeBackground();
-        LinearLayout boot = new LinearLayout(this);
-        boot.setOrientation(LinearLayout.VERTICAL);
-        body.addView(boot, new LinearLayout.LayoutParams(-1, -2));
-        SwitchMaterial launch = new SwitchMaterial(this);
-        launch.setText(R.string.cdp_boot);
-        launch.setTextSize(15);
-        launch.setTextColor(color(R.color.ink));
-        launch.setMinHeight(dp(48));
-        launch.setSwitchPadding(dp(12));
-        launch.setChecked(ChromeBackground.bootSelected(this));
-        launch.setOnCheckedChangeListener((v, enabled) -> ChromeBackground.requestBoot(this, enabled));
-        boot.addView(launch, new LinearLayout.LayoutParams(-1, -2));
-        text(boot, s(R.string.cdp_boot_hint), 14).setTextColor(color(R.color.muted));
-        boot.setVisibility(rootMode() && background.isChecked() ? View.VISIBLE : View.GONE);
         background.setOnCheckedChangeListener((v, enabled) -> {
-            boot.setVisibility(rootMode() && enabled ? View.VISIBLE : View.GONE);
             SshdService.setChromeBackground(this, enabled);
             refreshChromeBackground();
         });

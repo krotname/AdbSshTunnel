@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 3.12.3
+
+- Root-mode Wi-Fi identity and Bluetooth PAN maintenance now reuse long-lived root helper processes instead of starting `su` on every poll. This stops repeated Magisk superuser toasts and reduces process-start overhead.
+- A failed or timed-out root helper session closes and retries with a 5-second delay that doubles up to 60 seconds; a successful read resets the delay. Network policy and fail-closed access remain unchanged.
+- Closing a UI network monitor no longer interrupts the shared root Wi-Fi session or revokes healthy service access; the outstanding fixed-command reply is drained before the interrupt is restored.
+
 ## Android 3.12.1
 
 - The tunnel's connectedDevice foreground service now starts only from an explicit user action in the app or Quick Settings tile. It is no longer restored automatically after a reboot or app update; start it again from the main switch or tile.

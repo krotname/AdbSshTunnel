@@ -59,7 +59,7 @@ public final class NetworkMonitor implements AutoCloseable {
     private ScheduledExecutorService rootWifiScanner;
     private RootWifiSnapshot rootWifi;
     private long rootWifiGeneration, resolvedWifiGeneration = -1;
-    private boolean rootWifiReading, rootRegistration;
+    private boolean rootWifiReading, rootRegistration, rootWifiLease;
     private volatile List<Entry> bluetoothEntries = Collections.emptyList();
     private final BroadcastReceiver location = new BroadcastReceiver() {
         @SuppressWarnings("deprecation")
@@ -127,6 +127,10 @@ public final class NetworkMonitor implements AutoCloseable {
                 identities, ContextCompat.RECEIVER_NOT_EXPORTED);
             receiverRegistered = true;
             registerNetworks();
+            if (rootRegistration) {
+                rootWifiLease = true;
+                RootHelper.acquireWifiSession(context);
+            }
             startBluetoothScan();
             startRootWifiScan();
             subscriptions = context.getSystemService(SubscriptionManager.class);
@@ -159,6 +163,13 @@ public final class NetworkMonitor implements AutoCloseable {
         try {
             if (wasRegistered) manager.unregisterNetworkCallback(previous);
             registerNetworks();
+            if (rootRegistration && !rootWifiLease) {
+                rootWifiLease = true;
+                RootHelper.acquireWifiSession(context);
+            } else if (!rootRegistration && rootWifiLease) {
+                rootWifiLease = false;
+                RootHelper.releaseWifiSession();
+            }
         } catch (RuntimeException e) { close(); listener.onNetworks(Collections.emptyList()); }
     }
     private boolean canReadWifi() {
@@ -265,6 +276,10 @@ public final class NetworkMonitor implements AutoCloseable {
         closed = true;
         synchronized (this) { if (bluetoothScanner != null) { bluetoothScanner.shutdownNow(); bluetoothScanner = null; } }
         if (rootWifiScanner != null) { rootWifiScanner.shutdownNow(); rootWifiScanner = null; }
+        if (rootWifiLease) {
+            rootWifiLease = false;
+            RootHelper.releaseWifiSession();
+        }
         invalidateRootWifi();
         if (registered) { manager.unregisterNetworkCallback(callback); registered = false; }
         if (receiverRegistered) { context.unregisterReceiver(location); receiverRegistered = false; }

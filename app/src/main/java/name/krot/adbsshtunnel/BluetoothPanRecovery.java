@@ -16,6 +16,7 @@ public final class BluetoothPanRecovery implements AutoCloseable {
     private volatile boolean closed;
     private volatile String state = "waiting";
     private final ScheduledFuture<?> task;
+    private RootSession panSession;
     public BluetoothPanRecovery(Context context) {
         this.context = context.getApplicationContext();
         task = worker.scheduleWithFixedDelay(this::tick, 0, 3, TimeUnit.SECONDS);
@@ -41,7 +42,18 @@ public final class BluetoothPanRecovery implements AutoCloseable {
             long now = SystemClock.elapsedRealtime();
             if (!budget.mayProbe(now)) return;
             if (closed || Thread.currentThread().isInterrupted()) return;
-            String result = RootHelper.repairBluetoothPan(context, allowed);
+            RootSession session = panSession;
+            if (session == null) {
+                session = RootHelper.openBluetoothPanSession(context);
+                panSession = session;
+            }
+            String result;
+            try {
+                result = RootHelper.repairBluetoothPan(session, allowed);
+            } catch (Exception failure) {
+                closePanSession();
+                throw failure;
+            }
             state = result;
             budget.completed(SystemClock.elapsedRealtime(), result.startsWith("RESTARTED "));
         } catch (InterruptedException error) {
@@ -53,10 +65,23 @@ public final class BluetoothPanRecovery implements AutoCloseable {
         }
     }
     public String state() { return state; }
+    private synchronized void closePanSession() {
+        RootSession closing = panSession;
+        panSession = null;
+        if (closing != null) closing.close();
+    }
     @Override public void close() {
+        if (closed) return;
         closed = true;
         // Do not kill a bounded stop/start request between its two API calls.
         task.cancel(false);
         worker.shutdown();
+        Thread closer = new Thread(() -> {
+            try {
+                if (worker.awaitTermination(30, TimeUnit.SECONDS)) closePanSession();
+            } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        }, "bluetooth-pan-close");
+        closer.setDaemon(true);
+        closer.start();
     }
 }

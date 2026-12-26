@@ -11,28 +11,59 @@ import android.net.wifi.SupplicantState;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Looper;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /** Fixed read-only root entry point; no SSID or network input is accepted from a shell. */
 public final class RootWifiIdentityRoot {
     private RootWifiIdentityRoot() { }
     public static void main(String[] args) throws Exception {
-        if (args.length != 0 || android.os.Process.myUid() != 0) throw new SecurityException("Root required");
+        boolean stream = args.length == 1 && "--stream".equals(args[0]);
+        if ((!stream && args.length != 0) || android.os.Process.myUid() != 0)
+            throw new SecurityException("Root required");
+        if (stream) {
+            stream();
+            return;
+        }
         Thread deadline = new Thread(() -> {
             try { Thread.sleep(2500); System.exit(2); } catch (InterruptedException ignored) { }
         }, "wifi-read-deadline");
         deadline.setDaemon(true); deadline.start();
         try {
-            Looper.prepareMainLooper();
-            Class<?> activity = Class.forName("android.app.ActivityThread");
-            Object thread = activity.getMethod("systemMain").invoke(null);
-            Context context = (Context) activity.getMethod("getSystemContext").invoke(thread);
+            Context context = systemContext();
             String reply = read(context);
             System.out.println(reply == null ? "WIFI1\tNONE" : reply);
             System.exit(0);
         } catch (Throwable error) { System.err.println("Wi-Fi root read failed"); System.exit(1); }
+    }
+    private static Context systemContext() throws Exception {
+        Looper.prepareMainLooper();
+        Class<?> activity = Class.forName("android.app.ActivityThread");
+        Object thread = activity.getMethod("systemMain").invoke(null);
+        return (Context) activity.getMethod("getSystemContext").invoke(thread);
+    }
+    private static void stream() throws Exception {
+        Context context = systemContext();
+        BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        PrintWriter output = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true);
+        String command;
+        while ((command = input.readLine()) != null) {
+            String reply = null;
+            if ("WIFI".equals(command)) {
+                try { reply = read(context); } catch (Exception ignored) { }
+                output.println(reply == null ? "WIFI1\tNONE" : reply);
+            } else {
+                output.println("ERROR");
+            }
+            output.flush();
+        }
+        System.exit(0);
     }
     @SuppressLint("MissingPermission")
     @SuppressWarnings("deprecation")

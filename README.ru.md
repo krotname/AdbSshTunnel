@@ -54,7 +54,7 @@ https://github.com/krotname/AdbSshTunnel/blob/main/README.ru.md
 [Подробная инструкция](docs/USAGE.md) ·
 [Задать вопрос](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 3.12.1** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 3.12.2** · **GPL-3.0**
 
 3.0 требует гибридный постквантовый обмен ключами SSH. Для ML-KEM-768/X25519
 нужен OpenSSH 9.9+; Android также принимает SNTRUP761/X25519. Сохранённые

@@ -108,7 +108,11 @@ public final class RootHelper {
             if (!reply.startsWith("WIFI1\t")) throw new IOException("Invalid root Wi-Fi reply");
             synchronized (WIFI_LOCK) { if (wifiSession == session) WIFI_BACKOFF.succeeded(); }
             return reply;
-        } catch (IOException | InterruptedException failure) {
+        } catch (InterruptedException interrupted) {
+            // Cancellation of one monitor must not tear down the shared root session.
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        } catch (IOException failure) {
             RootSession failed = null;
             synchronized (WIFI_LOCK) {
                 if (wifiSession == session) {

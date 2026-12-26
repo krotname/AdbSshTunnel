@@ -55,6 +55,35 @@ public final class RootSessionTest {
         }
     }
 
+    @Test public void interruptingOneWaiterDoesNotDesynchronizeTheSharedSession() throws Exception {
+        FakeProcess process = new FakeProcess(true, 500);
+        try (RootSession session = new RootSession(process)) {
+            String[] reply = new String[1];
+            boolean[] interrupted = new boolean[1];
+            Throwable[] failure = new Throwable[1];
+            Thread waiter = new Thread(() -> {
+                try {
+                    reply[0] = session.request("WIFI", 3_000);
+                    interrupted[0] = Thread.interrupted();
+                } catch (Throwable error) {
+                    failure[0] = error;
+                }
+            }, "root-session-waiter");
+            waiter.start();
+            Thread.sleep(50);
+            waiter.interrupt();
+            waiter.join(4_000);
+            assertFalse(waiter.isAlive());
+            assertNull(failure[0]);
+            assertEquals("WIFI1\tNONE", reply[0]);
+            assertTrue(interrupted[0]);
+            assertEquals("OFF_OR_HEALTHY", session.request("PAN bt-pan", 3_000));
+            assertEquals(2, process.requests.get());
+            assertEquals(1, process.destroyed.getCount());
+        }
+        assertEquals(0, process.destroyed.getCount());
+    }
+
     private static final class FakeProcess extends Process {
         final AtomicInteger requests = new AtomicInteger();
         final CountDownLatch destroyed = new CountDownLatch(1);
@@ -63,18 +92,21 @@ public final class RootSessionTest {
         private final PipedOutputStream childWriter = new PipedOutputStream();
         private final PipedInputStream clientReader = new PipedInputStream(childWriter);
 
-        FakeProcess(boolean answer) throws IOException {
+        FakeProcess(boolean answer) throws IOException { this(answer, 0); }
+
+        FakeProcess(boolean answer, long delayMs) throws IOException {
             Thread responder = new Thread(() -> {
                 try (BufferedReader input = new BufferedReader(new InputStreamReader(childReader, StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = input.readLine()) != null) {
                         requests.incrementAndGet();
                         if (!answer) continue;
+                        if (delayMs > 0) Thread.sleep(delayMs);
                         String reply = "WIFI".equals(line) ? "WIFI1\tNONE" : "OFF_OR_HEALTHY";
                         childWriter.write((reply + "\n").getBytes(StandardCharsets.UTF_8));
                         childWriter.flush();
                     }
-                } catch (IOException ignored) { }
+                } catch (IOException ignored) { } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }, "fake-root-helper");
             responder.setDaemon(true);
             responder.start();

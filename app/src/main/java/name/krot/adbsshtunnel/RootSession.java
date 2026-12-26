@@ -67,10 +67,28 @@ final class RootSession implements AutoCloseable {
         } catch (IOException failure) {
             throw new IOException("Root helper write failed" + detail(), failure);
         }
-        String reply = replies.poll(timeoutMs, TimeUnit.MILLISECONDS);
-        if (reply == null) throw new IOException("Root helper timed out" + detail());
-        if (reply == EOF) throw new IOException("Root helper closed its output" + detail());
-        return reply;
+        boolean interrupted = false;
+        try {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            String reply;
+            for (;;) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new IOException("Root helper timed out" + detail());
+                try {
+                    reply = replies.poll(remaining, TimeUnit.NANOSECONDS);
+                    break;
+                } catch (InterruptedException ignored) {
+                    // A closing monitor interrupts only its own worker. Drain the fixed
+                    // command's reply so the shared root session stays synchronized.
+                    interrupted = true;
+                }
+            }
+            if (reply == null) throw new IOException("Root helper timed out" + detail());
+            if (reply == EOF) throw new IOException("Root helper closed its output" + detail());
+            return reply;
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
     }
 
     private String detail() {

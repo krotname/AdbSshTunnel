@@ -3,6 +3,7 @@ import java.io.*;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.SystemClock;
 import com.hardbacknutter.sshd.SshdService;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
@@ -10,6 +11,11 @@ import java.util.concurrent.TimeUnit;
 /** Installs the APK's controller; fixed root operations never start SSH as root. */
 public final class RootHelper {
     private static final String CONTROLLER = "/data/adb/adb-ssh-tunnel/root-controller";
+    private static final Object WIFI_LOCK = new Object();
+    private static final RootRetryBackoff WIFI_BACKOFF = new RootRetryBackoff();
+    private static RootSession wifiSession;
+    private static Context wifiContext;
+    private static int wifiUsers;
     private enum Operation { INSTALL, APPLY, MAINTAIN, CHECK, ENABLE, DISABLE, STATUS, USB_ON, USB_OFF }
     private RootHelper() { }
     public static synchronized String configure(Context context, RootPolicy policy) throws IOException, InterruptedException {
@@ -62,25 +68,83 @@ public final class RootHelper {
         process.getOutputStream().close();
         awaitResult(process, 12);
     }
-    static String readWifiIdentity(Context context) throws IOException, InterruptedException {
-        String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
-        String command = "CLASSPATH='" + apk.replace("'", "'\\''")
-            + "' /system/bin/app_process /system/bin name.krot.adbsshtunnel.RootWifiIdentityRoot";
-        Process process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
-        process.getOutputStream().close();
-        return awaitResult(process, 4);
+    static void acquireWifiSession(Context context) {
+        synchronized (WIFI_LOCK) {
+            wifiUsers++;
+            wifiContext = context.getApplicationContext();
+            if (wifiUsers == 1) WIFI_BACKOFF.reset();
+        }
     }
-    static String repairBluetoothPan(Context context, java.util.List<String> allowed) throws IOException, InterruptedException {
-        String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
-        StringBuilder command = new StringBuilder("CLASSPATH='").append(apk.replace("'", "'\\''"))
-            .append("' /system/bin/app_process /system/bin name.krot.adbsshtunnel.BluetoothPanRecoveryRoot");
+    static void releaseWifiSession() {
+        RootSession closing = null;
+        synchronized (WIFI_LOCK) {
+            if (wifiUsers > 0) wifiUsers--;
+            if (wifiUsers == 0) {
+                closing = wifiSession;
+                wifiSession = null;
+                wifiContext = null;
+                WIFI_BACKOFF.reset();
+            }
+        }
+        if (closing != null) closing.close();
+    }
+    static String readWifiIdentity(Context context) throws IOException, InterruptedException {
+        RootSession session = null;
+        synchronized (WIFI_LOCK) {
+            if (!WIFI_BACKOFF.ready(SystemClock.elapsedRealtime())) throw new IOException("Root helper retry is delayed");
+            if (wifiSession == null) {
+                if (wifiUsers == 0 || wifiContext == null) throw new IOException("Root Wi-Fi session is not active");
+                try {
+                    wifiSession = startRootSession(wifiContext, "name.krot.adbsshtunnel.RootWifiIdentityRoot", "--stream");
+                } catch (IOException failure) {
+                    WIFI_BACKOFF.failed(SystemClock.elapsedRealtime());
+                    throw failure;
+                }
+            }
+            session = wifiSession;
+        }
+        try {
+            String reply = session.request("WIFI", 4_000);
+            if (!reply.startsWith("WIFI1\t")) throw new IOException("Invalid root Wi-Fi reply");
+            synchronized (WIFI_LOCK) { if (wifiSession == session) WIFI_BACKOFF.succeeded(); }
+            return reply;
+        } catch (IOException | InterruptedException failure) {
+            RootSession failed = null;
+            synchronized (WIFI_LOCK) {
+                if (wifiSession == session) {
+                    wifiSession = null;
+                    failed = session;
+                    WIFI_BACKOFF.failed(SystemClock.elapsedRealtime());
+                }
+            }
+            if (failed != null) failed.close();
+            throw failure;
+        }
+    }
+    static RootSession openBluetoothPanSession(Context context) throws IOException {
+        return startRootSession(context, "name.krot.adbsshtunnel.BluetoothPanRecoveryRoot", "--stream");
+    }
+    static String repairBluetoothPan(RootSession session, java.util.List<String> allowed) throws IOException, InterruptedException {
+        StringBuilder command = new StringBuilder("PAN");
         for (String iface : allowed) {
             if (!BluetoothTransport.isPanInterface(iface)) throw new IOException("Invalid PAN identity");
-            command.append(" '").append(iface).append("'");
+            command.append(' ').append(iface);
         }
-        Process process = new ProcessBuilder("su", "-c", command.toString()).redirectErrorStream(true).start();
-        process.getOutputStream().close();
-        return awaitResult(process);
+        String reply = session.request(command.toString(), 25_000);
+        if ("ERROR".equals(reply)) throw new IOException("Bluetooth PAN helper failed");
+        if (!"OFF".equals(reply) && !"OFF_OR_HEALTHY".equals(reply) && !reply.startsWith("RESTARTED "))
+            throw new IOException("Invalid Bluetooth PAN reply");
+        return reply;
+    }
+    private static RootSession startRootSession(Context context, String className, String argument) throws IOException {
+        String apk = new File(context.getApplicationInfo().sourceDir).getCanonicalPath();
+        String command = "CLASSPATH='" + apk.replace("'", "'\\''") + "' /system/bin/app_process /system/bin "
+            + className + " " + argument;
+        try {
+            return new RootSession(new ProcessBuilder("su", "-c", command).start());
+        } catch (IOException failure) {
+            throw new IOException("Cannot start root helper", failure);
+        }
     }
     private static File extract(Context context) throws IOException {
         String abi = controllerAbi(Build.SUPPORTED_ABIS);

@@ -3,34 +3,80 @@ package name.krot.adbsshtunnel;
 import java.lang.reflect.*;
 import java.io.*;
 import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 
 /** One bounded root request, loaded from the installed APK by app_process. */
 public final class BluetoothPanRecoveryRoot {
+    private static final int PAN_MAX = 256;
     private BluetoothPanRecoveryRoot() { }
     public static void main(String[] args) throws Exception {
-        if (Class.forName("android.os.Process").getMethod("myUid").invoke(null).equals(0) == false)
-            throw new SecurityException("Root required");
+        if (android.os.Process.myUid() != 0) throw new SecurityException("Root required");
+        if (args.length == 1 && "--stream".equals(args[0])) {
+            stream();
+            return;
+        }
+        runOnce(parseAllowed(args));
+    }
+    private static Set<String> parseAllowed(String[] args) {
+        if (args.length > PAN_MAX) throw new IllegalArgumentException("Too many PAN interfaces");
         Set<String> allowed = new HashSet<>();
         for (String arg : args) {
-            if (!arg.matches("(bnep[0-9]{1,2}|bt-pan[0-9]{0,2})")) throw new IllegalArgumentException("PAN identity");
+            if (!BluetoothTransport.isPanInterface(arg)) throw new IllegalArgumentException("PAN identity");
             allowed.add(arg);
         }
+        return allowed;
+    }
+    private static Object systemContext() throws Exception {
+        Class<?> activity = Class.forName("android.app.ActivityThread");
+        Object thread = activity.getMethod("systemMain").invoke(null);
+        return activity.getMethod("getSystemContext").invoke(thread);
+    }
+    private static Object tetheringManager(Object context) throws Exception {
+        return Class.forName("android.content.Context").getMethod("getSystemService", String.class).invoke(context, "tethering");
+    }
+    private static void runOnce(Set<String> allowed) throws Exception {
         if (allowed.isEmpty()) { System.out.println("OFF"); return; }
         Class<?> looper = Class.forName("android.os.Looper");
         looper.getMethod("prepareMainLooper").invoke(null);
-        Class<?> activity = Class.forName("android.app.ActivityThread");
-        Object thread = activity.getMethod("systemMain").invoke(null);
-        Object context = activity.getMethod("getSystemContext").invoke(thread);
-        Object manager = Class.forName("android.content.Context").getMethod("getSystemService", String.class).invoke(context, "tethering");
+        Object context = systemContext();
+        Object manager = tetheringManager(context);
         new Thread(() -> {
             int result = 1;
-            try { repair(context, manager, allowed); result = 0; }
+            try { System.out.println(repair(context, manager, allowed)); result = 0; }
             catch (Throwable error) { error.printStackTrace(); }
             finally { System.exit(result); }
         }, "pan-repair").start();
         looper.getMethod("loop").invoke(null);
+    }
+    private static void stream() throws Exception {
+        Class<?> looper = Class.forName("android.os.Looper");
+        looper.getMethod("prepareMainLooper").invoke(null);
+        Object context = systemContext();
+        Object manager = tetheringManager(context);
+        Thread reader = new Thread(() -> streamCommands(context, manager), "pan-stream");
+        reader.start();
+        looper.getMethod("loop").invoke(null);
+    }
+    private static void streamCommands(Object context, Object manager) {
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+             PrintWriter output = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true)) {
+            String line;
+            while ((line = input.readLine()) != null) {
+                String result = "ERROR";
+                try {
+                    String[] fields = line.split(" ", -1);
+                    if (fields.length >= 1 && "PAN".equals(fields[0])) {
+                        Set<String> allowed = parseAllowed(Arrays.copyOfRange(fields, 1, fields.length));
+                        result = allowed.isEmpty() ? "OFF" : repair(context, manager, allowed);
+                    }
+                } catch (Exception ignored) { }
+                output.println(result);
+                output.flush();
+            }
+        } catch (IOException ignored) { }
+        System.exit(0);
     }
     private static Set<String> missing(Object manager, Set<String> allowed) throws Exception {
         Set<String> stale = new HashSet<>();
@@ -64,12 +110,12 @@ public final class BluetoothPanRecoveryRoot {
                 && panEnabled(bytes.toString("UTF-8"));
         } finally { process.destroy(); }
     }
-    private static void repair(Object context, Object manager, Set<String> allowed) throws Exception {
+    private static String repair(Object context, Object manager, Set<String> allowed) throws Exception {
         Set<String> stale = missing(manager, allowed);
-        if (stale.isEmpty() || !tetheringOn()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        if (stale.isEmpty() || !tetheringOn()) return "OFF_OR_HEALTHY";
         Thread.sleep(750);
         stale.retainAll(missing(manager, allowed));
-        if (stale.isEmpty() || !tetheringOn()) { System.out.println("OFF_OR_HEALTHY"); return; }
+        if (stale.isEmpty() || !tetheringOn()) return "OFF_OR_HEALTHY";
         manager.getClass().getMethod("stopTethering", int.class).invoke(manager, 2);
         Thread.sleep(1500);
         Class<?> builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
@@ -77,7 +123,7 @@ public final class BluetoothPanRecoveryRoot {
         Class<?> callback = Class.forName("android.net.TetheringManager$StartTetheringCallback");
         PanStartRetry.run(() -> start(manager, request, callback), () -> Thread.sleep(500));
         // API success is not proof of DHCP or client reachability.
-        System.out.println("RESTARTED " + String.join(",", stale));
+        return "RESTARTED " + String.join(",", stale);
     }
     private static int start(Object manager, Object request, Class<?> callback) throws Exception {
         CountDownLatch done = new CountDownLatch(1);

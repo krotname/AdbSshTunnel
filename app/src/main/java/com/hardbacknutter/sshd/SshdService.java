@@ -373,6 +373,13 @@ public final class SshdService extends Service {
         boolean active = s != null;
         boolean busy = active && (running || s.serverProcess != null || s.pendingPort != 0
             || s.guest != null || (s.rootCheck != null && !s.rootCheck.isDone()));
+        if (active && TunnelActions.retryBind(Settings.enabled(activity), busy,
+                s.vpnMonitor != null, s.vpnBindFailed)) {
+            s.vpnBindFailed = false;
+            s.vpnRetries.cancel();
+            s.reconcile();
+            return true;
+        }
         switch (TunnelActions.retry(active, Settings.enabled(activity), busy,
                 active && s.wirelessHold != null, active && s.wirelessEnabled(), active ? s.desiredPort : 0)) {
             case START: return select(activity, true);

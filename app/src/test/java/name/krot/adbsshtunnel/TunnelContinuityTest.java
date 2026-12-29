@@ -31,6 +31,13 @@ public class TunnelContinuityTest {
         }
     }
 
+    @Test public void explicitBindRetryRequiresAnIdleFailedVpnService() {
+        for (int mask = 0; mask < 16; ++mask) {
+            assertEquals(mask == 13, retryBind((mask & 1) != 0, (mask & 2) != 0,
+                    (mask & 4) != 0, (mask & 8) != 0));
+        }
+    }
+
     @Test public void silentDiscoveryHasAFiniteBudget() {
         assertEquals(0, discoveryDelayMillis(-1));
         assertEquals(15000, discoveryDelayMillis(0));

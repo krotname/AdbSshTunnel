@@ -20,6 +20,10 @@ public final class TunnelActions {
         return attempt >= 0 && attempt < 3 ? 15_000L << attempt : 0L;
     }
 
+    public static boolean retryBind(boolean enabled, boolean busy, boolean vpn, boolean bindFailed) {
+        return enabled && !busy && vpn && bindFailed;
+    }
+
     public enum Retry { START, KEEP, REDISCOVER, RECHECK }
 
     public static Retry retry(boolean active, boolean enabled, boolean busy,

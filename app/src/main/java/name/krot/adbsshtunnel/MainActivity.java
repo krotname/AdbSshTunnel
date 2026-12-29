@@ -1278,6 +1278,7 @@ public final class MainActivity extends AppCompatActivity {
         note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView endpoint = codeBox(body, "");
         MaterialButton approve = action(body, R.string.vpn_allow, () -> {});
+        MaterialButton retryBind = action(body, R.string.try_again, () -> {});
         MaterialButton adb = action(body, R.string.adb_mode, () -> showSheet(SHEET_ADB));
         TextView routes = para(body, s(R.string.vpn_route));
         action(body, R.string.vpn_ordinary, this::changeVpnMode);
@@ -1293,6 +1294,12 @@ public final class MainActivity extends AppCompatActivity {
             }
             if (!TextUtils.equals(note.getText(), summary)) note.setText(summary);
             approve.setVisibility(confirm ? View.VISIBLE : View.GONE);
+            boolean failed = SshdService.vpnFailed() && name.krot.adbsshtunnel.Settings.enabled(this);
+            retryBind.setVisibility(failed ? View.VISIBLE : View.GONE);
+            if (failed) {
+                long revision = name.krot.adbsshtunnel.Settings.tunnelRevision();
+                retryBind.setOnClickListener(v -> { if (SshdService.vpnFailed()) retry(revision); });
+            }
             String parameters = vpnParameters();
             if (!TextUtils.equals(endpoint.getText(), parameters)) endpoint.setText(parameters);
             endpoint.setVisibility(parameters.isEmpty() ? View.GONE : View.VISIBLE);

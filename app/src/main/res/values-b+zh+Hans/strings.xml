@@ -266,7 +266,7 @@
     <string name="problem_adb_todo">1. 打开ADB模式并检查所选模式.\n2.无需root：开启Wireless Debugging.\n3。使用 root：点击安装/更新 ADB 控制器.\n4。然后点击重试。</string>
     <string name="problem_discovery_title">找不到Wireless Debugging</string>
     <string name="problem_discovery_what">Android 没有告诉应用程序 Wireless Debugging 端口。</string>
-    <string name="problem_discovery_todo">1. 在Developer options中，关闭并再次打开Wireless Debugging。\n2。返回并点击重试。</string>
+    <string name="problem_discovery_todo">ADB · 再试一次</string>
     <string name="problem_noroot_title">这个手机没有root</string>
     <string name="problem_noroot_what">Root ADB模式需要root权限，而这款手机没有。</string>
     <string name="problem_noroot_todo">1.打开ADB模式.\n2.选择Wireless Debugging（无根）.\n3。再次打开隧道。</string>

@@ -19,7 +19,7 @@ public final class AdbDiscovery implements AutoCloseable {
     private final java.util.Map<String, Long> sightings = new java.util.HashMap<>();
     private long nextSighting;
     private volatile boolean closed;
-    private volatile String activeName;
+    private final WirelessEndpoint endpoint = new WirelessEndpoint();
     private static final class ResolveRequest {
         final NsdServiceInfo service;
         final long sighting;
@@ -46,13 +46,25 @@ public final class AdbDiscovery implements AutoCloseable {
             synchronized (AdbDiscovery.this) {
                 sightings.remove(s.getServiceName());
                 resolveQueue.remove(s.getServiceName());
-                if (s.getServiceName().equals(activeName) && !closed) {
-                    activeName = null;
-                    callback.onPort(0, "Wireless Debugging stopped; enable it in Developer options");
-                }
+                WirelessEndpoint.Check check = endpoint.lost(s.getServiceName());
+                if (check == null || closed) return;
+                // An announcement can disappear while adbd is still serving this port.
+                try { resolver.execute(() -> verifyLost(check)); }
+                catch (RejectedExecutionException ignored) { /* closed */ }
             }
         }
     };
+    private void verifyLost(WirelessEndpoint.Check check) {
+        if (closed) return;
+        boolean verified = false;
+        try { AdbTlsProbe.verify(check.port); verified = true; }
+        catch (Exception ignored) { /* revoke below unless superseded */ }
+        synchronized (this) {
+            if (!closed && endpoint.revoke(check, verified))
+                callback.onPort(0, "ADB discovery unavailable");
+        }
+    }
+
     private synchronized boolean current(ResolveRequest request) {
         return !closed && Long.valueOf(request.sighting).equals(sightings.get(request.service.getServiceName()));
     }
@@ -93,7 +105,7 @@ public final class AdbDiscovery implements AutoCloseable {
                             AdbTlsProbe.verify(port);
                             synchronized (AdbDiscovery.this) {
                                 if (!current(request)) return;
-                                activeName = request.service.getServiceName();
+                                endpoint.verified(request.service.getServiceName(), port);
                                 callback.onPort(port, "Wireless Debugging: " + port);
                             }
                         } catch (Exception ignored) { retry(request); }
@@ -119,7 +131,7 @@ public final class AdbDiscovery implements AutoCloseable {
     private synchronized void releaseMulticast() { if (multicastLock != null && multicastLock.isHeld()) multicastLock.release(); }
     public synchronized void close() {
         closed = true;
-        sightings.clear(); activeName = null;
+        sightings.clear(); endpoint.clear();
         resolveQueue.close();
         /* Cleanup must never fail the service: discovery may already be stopped,
          * unregistered or unavailable on this device. */

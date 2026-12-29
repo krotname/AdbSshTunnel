@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 3.12.4
+
+- The Quick Settings tile now shows the requested state separately from SSH readiness. Stopping from the tile requires confirmation; stale taps cannot stop a new session.
+- Try again no longer restarts a working server. Wireless discovery retries are bounded, and losing an advertisement triggers a loopback ADB check rather than an immediate disconnect.
+- Keep an independent management path when installing an update. An Android package replacement still stops the running app.
+
 ## Android 3.12.3
 
 - Root-mode Wi-Fi identity and Bluetooth PAN maintenance now reuse long-lived root helper processes instead of starting `su` on every poll. This stops repeated Magisk superuser toasts and reduces process-start overhead.

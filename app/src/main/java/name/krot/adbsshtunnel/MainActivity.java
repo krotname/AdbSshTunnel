@@ -590,10 +590,11 @@ public final class MainActivity extends AppCompatActivity {
         }
         refresh();
     }
-    /** Starts the tunnel again with the current settings; used by "Try again". */
-    private void retry() {
+    /** A retry must not restart SSH or tear down a working ADB connection. */
+    private void retry(long revision) {
+        if (revision != name.krot.adbsshtunnel.Settings.tunnelRevision()) return;
         try {
-            if (!SshdService.select(this, true)) showProblem();
+            if (!SshdService.retry(this)) showProblem();
         } catch (Exception e) { error(e.getMessage()); }
         refresh();
     }
@@ -694,6 +695,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         Pane pane = problemPane(problem);
+        long revision = name.krot.adbsshtunnel.Settings.tunnelRevision();
         boolean direct = false;
         // A closed or unnamed current network is fixed right here, one tap per network.
         if (problem == UiText.Problem.NETWORK_BLOCKED || problem == UiText.Problem.WIFI_IDENTITY)
@@ -710,12 +712,12 @@ public final class MainActivity extends AppCompatActivity {
                 });
                 direct = true;
             }
-        Runnable open = () -> { pane.close(); fix(problem.fix); };
+        Runnable open = () -> { pane.close(); fix(problem.fix, revision); };
         MaterialButton main = direct ? secondary(pane.body, Look.ROSE, s(fixLabel(problem.fix)), open)
             : primary(pane.body, Look.ROSE, s(fixLabel(problem.fix)), open);
         if (problem.fix == UiText.Fix.RETRY) main.setIconResource(R.drawable.ic_refresh);
         if (problem.retry && problem.fix != UiText.Fix.RETRY)
-            secondary(pane.body, Look.ROSE, s(R.string.try_again), () -> { pane.close(); retry(); })
+            secondary(pane.body, Look.ROSE, s(R.string.try_again), () -> { pane.close(); retry(revision); })
                 .setIconResource(R.drawable.ic_refresh);
         else secondary(pane.body, Look.ROSE, s(R.string.close), pane::close);
         details(pane.body, raw);
@@ -740,7 +742,7 @@ public final class MainActivity extends AppCompatActivity {
             default: return R.string.try_again;
         }
     }
-    private void fix(UiText.Fix fix) {
+    private void fix(UiText.Fix fix, long revision) {
         switch (fix) {
             case KEYS: editKeys(); break;
             case PERMISSIONS: permissions(); break;
@@ -748,7 +750,7 @@ public final class MainActivity extends AppCompatActivity {
             case ACCESS: showSheet(SHEET_ACCESS); break;
             case DEVELOPER: developerOptions(); break;
             case ADB: showSheet(SHEET_ADB); break;
-            default: retry();
+            default: retry(revision);
         }
     }
     private void internetSettings() {
@@ -1276,6 +1278,7 @@ public final class MainActivity extends AppCompatActivity {
         note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView endpoint = codeBox(body, "");
         MaterialButton approve = action(body, R.string.vpn_allow, () -> {});
+        MaterialButton retryBind = action(body, R.string.try_again, () -> {});
         MaterialButton adb = action(body, R.string.adb_mode, () -> showSheet(SHEET_ADB));
         TextView routes = para(body, s(R.string.vpn_route));
         action(body, R.string.vpn_ordinary, this::changeVpnMode);
@@ -1291,6 +1294,12 @@ public final class MainActivity extends AppCompatActivity {
             }
             if (!TextUtils.equals(note.getText(), summary)) note.setText(summary);
             approve.setVisibility(confirm ? View.VISIBLE : View.GONE);
+            boolean failed = SshdService.vpnFailed() && name.krot.adbsshtunnel.Settings.enabled(this);
+            retryBind.setVisibility(failed ? View.VISIBLE : View.GONE);
+            if (failed) {
+                long revision = name.krot.adbsshtunnel.Settings.tunnelRevision();
+                retryBind.setOnClickListener(v -> { if (SshdService.vpnFailed()) retry(revision); });
+            }
             String parameters = vpnParameters();
             if (!TextUtils.equals(endpoint.getText(), parameters)) endpoint.setText(parameters);
             endpoint.setVisibility(parameters.isEmpty() ? View.GONE : View.VISIBLE);

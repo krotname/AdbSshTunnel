@@ -266,7 +266,7 @@
     <string name="problem_adb_todo">1. Откройте «Режим ADB» и проверьте выбранный режим.\n2. Без root включите беспроводную отладку.\n3. С root нажмите «Установить / обновить управление ADB».\n4. Затем нажмите «Попробовать снова».</string>
     <string name="problem_discovery_title">Не удаётся найти беспроводную отладку</string>
     <string name="problem_discovery_what">Android не сообщил приложению порт беспроводной отладки.</string>
-    <string name="problem_discovery_todo">1. В «Для разработчиков» выключите и снова включите «Беспроводная отладка».\n2. Вернитесь и нажмите «Попробовать снова».</string>
+    <string name="problem_discovery_todo">Не выключайте беспроводную отладку. Нажмите «Попробовать снова» для повторного поиска. Если ADB работает, сохраните соединение и сверьте текущие IP-адрес и порт в настройках разработчика.</string>
     <string name="problem_noroot_title">На телефоне нет root</string>
     <string name="problem_noroot_what">Режиму «Root ADB» нужен root, а на этом телефоне его нет.</string>
     <string name="problem_noroot_todo">1. Откройте «Режим ADB».\n2. Выберите «Беспроводная отладка (без root)».\n3. Снова включите туннель.</string>

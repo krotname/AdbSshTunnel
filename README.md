@@ -17,6 +17,11 @@ Complete the available setup steps on my trusted computer yourself.
 First inspect connected devices and identify the intended phone precisely.
 If several devices are present or the connection method is unclear, ask me.
 
+Preserve the only working path. Identify what each forward leads to. Never cycle the
+tile, debugging or Wi-Fi to diagnose a missing port. Before updating the tunnel
+app or switching networks, verify an independent path to the same phone.
+Check the current connect port before asking for pairing again.
+
 For Wi-Fi, use ADB SSH Tunnel with a dedicated SSH key, verify the server's
 host key and allow only trusted networks. Keep the private key on the
 computer and add only the public key to the phone. Do not expose ADB
@@ -48,7 +53,9 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.12.3** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.12.4** · **GPL-3.0**
+
+**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
 
 3.0 requires hybrid post-quantum SSH key exchange. Use OpenSSH 9.9+ for
 ML-KEM-768/X25519; Android also accepts SNTRUP761/X25519. Existing host and

@@ -23,8 +23,12 @@ public final class Settings {
         prefs(c).edit().putString("api_token", token).commit();
         return token;
     }
-    public static void setEnabled(Context c, boolean enabled) {
+    // In-memory only: dialogs and pending unlock callbacks cannot outlive this process.
+    private static volatile long tunnelRevision;
+    static long tunnelRevision() { return tunnelRevision; }
+    public static synchronized void setEnabled(Context c, boolean enabled) {
         if (!prefs(c).edit().putBoolean("enabled", enabled).commit()) throw new IllegalStateException("Cannot save SSH state");
+        tunnelRevision++;
     }
     public static void saveKeys(Context c, String text) throws IOException {
         List<String> parsed = KeyPolicy.parse(text);

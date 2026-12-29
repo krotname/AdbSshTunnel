@@ -269,9 +269,8 @@ public final class SshdService extends Service {
         }
         cancelRootCheck();
         stopNative();
-        ++discoveryGeneration;
+        cancelDiscovery();
         if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
-        if (discovery != null) { discovery.close(); discovery = null; }
         if (networkMonitor != null) networkMonitor.close();
         closeVpn();
         if (Settings.vpnOnly(this)) {
@@ -304,28 +303,90 @@ public final class SshdService extends Service {
             reconcile();
         }
         else {
-            wirelessHold = new WirelessDebuggingHold(this, enabled -> {
-                int token = ++discoveryGeneration;
-                if (discovery != null) { discovery.close(); discovery = null; }
-                vpnRetries.cancel();
-                desiredPort = 0;
-                if (vpnMonitor != null) reconcile();
-                else { stopNative(); publish("Waiting for Wireless Debugging"); }
-                if (!enabled) return;
-                discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
-                    if (token != discoveryGeneration || !Settings.enabled(this) || Settings.prefs(this).getBoolean("root_mode", false)) return;
-                    if (port == 0 || desiredPort != port) vpnRetries.cancel();
-                    desiredPort = port;
-                    if (port == 0 && vpnMonitor == null) { stopNative(); publish(message); }
-                    else reconcile();
-                }));
-                discovery.start();
-            });
+            wirelessHold = new WirelessDebuggingHold(this, this::wirelessChanged);
             wirelessHold.start();
             wirelessHold.networksChanged(networks);
         }
         return START_STICKY;
     }
+    private boolean wirelessEnabled() {
+        return wirelessHold != null && android.provider.Settings.Global.getInt(
+            getContentResolver(), "adb_wifi_enabled", 0) == 1;
+    }
+
+    private final Runnable retryDiscovery = () -> {
+        if (instance == this && Settings.enabled(this) && wirelessEnabled()
+                && desiredPort == 0 && !Settings.prefs(this).getBoolean("root_mode", false))
+            discoverWireless(false);
+    };
+    private int discoveryAttempt;
+
+    private void cancelDiscovery() {
+        main.removeCallbacks(retryDiscovery);
+        ++discoveryGeneration;
+        if (discovery != null) { discovery.close(); discovery = null; }
+    }
+
+    private void wirelessChanged(boolean enabled) {
+        cancelDiscovery();
+        vpnRetries.cancel();
+        desiredPort = 0;
+        if (vpnMonitor != null) reconcile();
+        else {
+            stopNative();
+            publish(enabled ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
+        }
+        if (enabled) discoverWireless(true);
+    }
+
+    private void discoverWireless(boolean resetBudget) {
+        cancelDiscovery();
+        if (resetBudget) discoveryAttempt = 0;
+        int token = discoveryGeneration;
+        discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
+            if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
+                    || Settings.prefs(this).getBoolean("root_mode", false)) return;
+            if (port == 0 || desiredPort != port) vpnRetries.cancel();
+            boolean lost = desiredPort > 0 && port == 0;
+            desiredPort = port;
+            if (port != 0) main.removeCallbacks(retryDiscovery);
+            if (port == 0 && vpnMonitor == null) { stopNative(); publish(message); }
+            else reconcile();
+            if (lost) { discoveryAttempt = 0; scheduleDiscoveryRetry(); }
+        }));
+        discovery.start();
+        scheduleDiscoveryRetry();
+    }
+
+    private void scheduleDiscoveryRetry() {
+        main.removeCallbacks(retryDiscovery);
+        long delay = TunnelActions.discoveryDelayMillis(discoveryAttempt);
+        if (delay > 0) {
+            ++discoveryAttempt;
+            main.postDelayed(retryDiscovery, delay);
+        }
+    }
+
+    /** Recheck from the UI without replaying the configuration/start intent. Main thread only. */
+    public static boolean retry(Activity activity) {
+        SshdService s = instance;
+        boolean active = s != null;
+        boolean busy = active && (running || s.serverProcess != null || s.pendingPort != 0
+            || s.guest != null || (s.rootCheck != null && !s.rootCheck.isDone()));
+        switch (TunnelActions.retry(active, Settings.enabled(activity), busy,
+                active && s.wirelessHold != null, active && s.wirelessEnabled(), active ? s.desiredPort : 0)) {
+            case START: return select(activity, true);
+            case KEEP: break;
+            case REDISCOVER: s.discoverWireless(true); break;
+            case RECHECK:
+                if (Settings.prefs(activity).getBoolean("root_mode", false) && s.desiredPort == 0)
+                    s.checkRootGuard();
+                else s.reconcile();
+                break;
+        }
+        return true;
+    }
+
     private void checkRootGuard() {
         cancelRootCheck();
         int token = ++discoveryGeneration;
@@ -413,7 +474,8 @@ public final class SshdService extends Service {
             return;
         }
         if (desiredPort == 0) {
-            publish(rootGuardStatus != null ? rootGuardStatus : "Waiting for local ADB: configure the selected mode");
+            if (wirelessHold != null) publish(wirelessEnabled() ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
+            else publish(rootGuardStatus != null ? rootGuardStatus : "Waiting for local ADB: configure the selected mode");
             return;
         }
         if (activePort == desiredPort && (running || pendingPort == desiredPort)) return;
@@ -610,10 +672,10 @@ public final class SshdService extends Service {
         stopControlApi();
         closeVpn();
         if (instance == this) instance = null;
-        ++discoveryGeneration;
+        cancelDiscovery();
         if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
         cancelRootCheck();
-        stopNative(); if (discovery != null) discovery.close(); discovery = null;
+        stopNative();
         if (networkMonitor != null) networkMonitor.close(); networkMonitor = null; networks = Collections.emptyList();
         probes.shutdownNow(); main.removeCallbacksAndMessages(null);
         if (!startupFailed) state = "Stopped";

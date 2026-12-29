@@ -3,7 +3,16 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.12.3`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.12.4`. See the release profile and device acceptance before deployment.
+
+## Preserve an existing connection
+
+**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
+
+- Distinguish the SSH listener, the local Android connect port, and the temporary pairing port. A loopback forward on a computer might lead to the Android port directly, not through this app. A notification or a listening control API is not proof of a working SSH-to-ADB path.
+- For an already paired computer, check the current IP address and **connect** port on the phone. Verify the exact device identity through the authorized route. Missing multicast discovery across networks or a failed probe does not mean debugging was disabled. Never ask for a new pairing code just because the port changed.
+- If Android does not announce a local port, discovery is renewed after 15, 30 and 60 seconds. The last listener stays subscribed. Losing an announcement first triggers a check of the previously verified local port. Turning off debugging or revoking network access still closes access.
+- Do not automate a restart with two tile clicks, switch modes, grant settings permissions or cycle Wi-Fi to troubleshoot the only path. With no independent connection, keep the session intact and request the current status on the device.
 
 The main screen adapts to the window, with scrolling for short windows or large fonts. One large round button turns the tunnel
 on or off and changes colour with its state (grey — off, amber — getting ready,

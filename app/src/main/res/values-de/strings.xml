@@ -266,7 +266,7 @@
     <string name="problem_adb_todo">1. Öffnen Sie den ADB-Modus und überprüfen Sie den ausgewählten Modus.\n2. Ohne Root: Wireless Debugging.\n3 einschalten. Mit Root: Tippen Sie auf ADB-Controller installieren/aktualisieren.\n4. Tippen Sie dann auf „Erneut versuchen“.</string>
     <string name="problem_discovery_title">Kann Wireless Debugging nicht finden</string>
     <string name="problem_discovery_what">Android hat der App den Port Wireless Debugging nicht mitgeteilt.</string>
-    <string name="problem_discovery_todo">1. Schalten Sie in Developer options Wireless Debugging aus und wieder ein.\n2. Kommen Sie zurück und tippen Sie auf „Erneut versuchen“.</string>
+    <string name="problem_discovery_todo">ADB · Versuchen Sie es erneut</string>
     <string name="problem_noroot_title">Dieses Telefon hat kein Root</string>
     <string name="problem_noroot_what">Der Root-ADB-Modus erfordert Root-Zugriff, und dieses Telefon verfügt nicht darüber.</string>
     <string name="problem_noroot_todo">1. Öffnen Sie den ADB-Modus.\n2. Wählen Sie Wireless Debugging (kein Root).\n3. Schalten Sie den Tunnel wieder ein.</string>

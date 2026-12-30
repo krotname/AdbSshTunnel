@@ -64,7 +64,7 @@ public final class Distribution implements DistributionApi {
 
     @Override public void onBoot(Context context, Intent intent, Runnable finished) { finished.run(); }
     @Override public boolean chromeBootRequested(Context context) { return false; }
-    @Override public void openChromeFromHome() { }
+    @Override public void openChromeFromHome() throws IOException, InterruptedException { }
 
     @Override public WirelessMonitor createWirelessMonitor(Context context, Consumer<Boolean> listener) {
         return new BasicWirelessDebuggingMonitor(context, listener);

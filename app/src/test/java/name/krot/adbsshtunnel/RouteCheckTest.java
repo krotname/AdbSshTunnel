@@ -38,6 +38,17 @@ public class RouteCheckTest {
         assertFalse(gate.failed());
     }
 
+    @Test public void losingTheFailedRouteClearsOnlyItsOwnWarning() {
+        RouteCheck gate = new RouteCheck();
+        gate.changed(30);
+        assertEquals(UPDATED, gate.finish(gate.begin(), false));
+        assertFalse(gate.lost(29));
+        assertTrue(gate.failed());
+        assertTrue(gate.lost(30));
+        assertFalse(gate.failed());
+        assertFalse(gate.lost(30));
+    }
+
     @Test public void explicitStopAndRouteLossCancelLateFailures() {
         RouteCheck gate = new RouteCheck();
         gate.changed(40);

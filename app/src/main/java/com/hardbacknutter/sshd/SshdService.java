@@ -41,7 +41,7 @@ public final class SshdService extends Service {
                 if (routeCheck.changed(network.getNetworkHandle())) checkListener();
             }
             @Override public void onLost(android.net.Network network) {
-                if (watchingDefault) routeCheck.lost(network.getNetworkHandle());
+                if (watchingDefault && routeCheck.lost(network.getNetworkHandle())) signalDiagnostics();
             }
         };
 
@@ -423,6 +423,7 @@ public final class SshdService extends Service {
     }
 
     private void wirelessChanged(boolean enabled) {
+        String before = state;
         debuggingOn = enabled; discovered = false; adbRejected = false;
         cancelDiscovery();
         vpnRetries.cancel();
@@ -432,6 +433,7 @@ public final class SshdService extends Service {
             stopNative();
             publish(enabled ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
         }
+        if (before.equals(state)) signalDiagnostics();
         if (enabled) discoverWireless(true);
     }
 
@@ -443,6 +445,8 @@ public final class SshdService extends Service {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
                     || Distribution.get().rootMode(this)) return;
             if (port == 0 || desiredPort != port) vpnRetries.cancel();
+            boolean changed = desiredPort != port || adbRejected;
+            String previousState = state;
             boolean lost = desiredPort > 0 && port == 0;
             discovered = port > 0;
             adbRejected = false;
@@ -450,6 +454,7 @@ public final class SshdService extends Service {
             if (port != 0) main.removeCallbacks(retryDiscovery);
             if (port == 0 && vpnMonitor == null) { stopNative(); publish(message); }
             else reconcile();
+            if (changed && previousState.equals(state)) signalDiagnostics();
             if (lost) { discoveryAttempt = 0; scheduleDiscoveryRetry(); }
         }));
         discovery.start();
@@ -616,7 +621,10 @@ public final class SshdService extends Service {
             main.post(() -> {
                 if (token != generation || !Settings.enabled(this) || rootMode != Distribution.get().rootMode(this)) return;
                 if (vpnOnly != Settings.vpnOnly(this)) return;
+            boolean changed = port != 0 && adbRejected != (error != null);
             if (port != 0) adbRejected = error != null;
+            if (changed) signalDiagnostics();
+            if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
                 if (vpnOnly && error != null) {
                     desiredPort = 0;
                     reconcile();

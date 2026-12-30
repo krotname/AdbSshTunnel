@@ -23,6 +23,23 @@ public class WirelessSightingsTest {
         assertTrue(AdbDiscovery.local(Collections.singletonList(loopback)));
     }
 
+    @Test public void rejectedSecondHandshakeRearmsExactPortOnce() {
+        assertTrue(events.verified(events.found(WIFI), OLD));
+        events.listenerProbe(NEW, false);
+        assertTrue(events.duplicate(events.found(WIFI), OLD));
+        events.listenerProbe(OLD, false);
+        WirelessSightings.Sighting next = events.found(WIFI);
+        assertFalse(events.duplicate(next, OLD));
+        assertTrue(events.verified(next, OLD));
+        assertTrue(events.duplicate(events.found(WIFI), OLD));
+        events.listenerProbe(OLD, false);
+        events.listenerProbe(OLD, true);
+        assertTrue(events.duplicate(events.found(WIFI), OLD));
+        events.listenerProbe(OLD, false);
+        events.clear();
+        assertTrue(events.verified(events.found(WIFI), OLD));
+    }
+
     @Test public void duplicateFloodDoesNotHideSameNameReplacement() {
         assertTrue(events.verified(events.found(WIFI), OLD));
         for (int i = 0; i < 10000; ++i) assertTrue(events.duplicate(events.found(WIFI), OLD));

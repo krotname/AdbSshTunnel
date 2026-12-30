@@ -166,6 +166,11 @@ public final class AdbDiscovery implements AutoCloseable {
         catch (Exception ignored) { return false; }
     }
 
+    /** The service does a second handshake immediately before binding. */
+    public synchronized void listenerProbe(int port, boolean ok) {
+        if (!closed) sightings.listenerProbe(port, ok);
+    }
+
     public AdbDiscovery(Context c, Listener callback) {
         manager = c.getSystemService(NsdManager.class); this.callback = callback;
         WifiManager wifi = c.getApplicationContext().getSystemService(WifiManager.class);

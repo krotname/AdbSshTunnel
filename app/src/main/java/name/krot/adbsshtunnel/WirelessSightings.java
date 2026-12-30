@@ -23,6 +23,11 @@ final class WirelessSightings {
     private String publishedKey;
     private int publishedPort;
     private boolean announced;
+    private boolean recheck;
+
+    void listenerProbe(int port, boolean ok) {
+        if (port > 0 && port == publishedPort) recheck = !ok;
+    }
 
     Sighting found(String key) {
         Sighting sighting = new Sighting(key, ++next);
@@ -38,7 +43,7 @@ final class WirelessSightings {
     boolean duplicate(Sighting sighting, int port) {
         // Found has no reliable port. Deduplicate only after resolving it, and
         // never reuse a verification across a lost/found boundary.
-        if (!current(sighting) || !announced || port != publishedPort
+        if (!current(sighting) || !announced || recheck || port != publishedPort
                 || !sighting.key.equals(publishedKey)) return false;
         accepted = sighting.sequence;
         return true;
@@ -46,7 +51,8 @@ final class WirelessSightings {
 
     boolean verified(Sighting sighting, int port) {
         if (!current(sighting)) return false;
-        boolean changed = port != publishedPort;
+        boolean changed = port != publishedPort || recheck;
+        recheck = false;
         accepted = sighting.sequence;
         publishedKey = sighting.key;
         publishedPort = port;
@@ -99,6 +105,7 @@ final class WirelessSightings {
         announced = false;
         publishedKey = null;
         publishedPort = 0;
+        recheck = false;
     }
 
     void clear() {

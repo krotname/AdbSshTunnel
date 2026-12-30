@@ -14,10 +14,13 @@ public final class RouteCheck {
         return true;
     }
 
-    public void lost(long handle) {
-        if (handle != route) return;
+    public boolean lost(long handle) {
+        if (handle != route) return false;
         route = 0;
         revision++;
+        boolean notify = failed;
+        failed = false;
+        return notify;
     }
 
     public long begin() {

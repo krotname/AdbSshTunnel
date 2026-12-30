@@ -53,7 +53,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.12.4** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.13.0** · **GPL-3.0**
 
 **Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
 
@@ -92,10 +92,10 @@ pairing and any later confirmation prompts still need the owner's involvement.
 
 | Feature | How it helps |
 |---|---|
-| [VPN only (Android)](docs/USAGE.md#vpn-only) | Confirm the current home VPN on the phone. Read minimal status from your LAN even when Android has stopped ADB. Requires an inbound route, IPv4 and kernel support for interface binding. |
+| [VPN only (Android)](docs/USAGE.md#vpn-only) | Confirm the current home VPN on the phone. Read minimal status from your LAN even when Android has stopped ADB. Requires an inbound route, one usable IPv4 or IPv6 address and kernel support for interface binding. |
 | Wireless Debugging without root | Pair with Android's ADB; the app discovers its current local connect port. |
 | Android 10 without root | Activate ADB once over USB after each reboot; the app tunnels the RSA-authenticated local ADB endpoint. |
-| Root ADB mode | Use the protected native root controller on a supported rooted device. |
+| Root ADB mode (full and RuStore builds) | Use the protected native root controller on a supported rooted device. |
 | Keep USB debugging (root) | Restore USB ADB and keep approved keys from expiring; new computers still need Android RSA confirmation. |
 | Key-only SSH | Keep the private key on your computer; import only its OpenSSH public key. |
 | Rotate the server key | In **More → Server public key**, tap **Rotate server key** to replace the phone's SSH host key pair in one step. Existing clients must verify and save the new fingerprint. |
@@ -107,7 +107,9 @@ pairing and any later confirmation prompts still need the owner's involvement.
 | Background use on Android | Leave SSH and ADB connected. The app lets the CPU sleep after 5 seconds without ADB data on battery or 8 seconds while charging. For scripts with long silent periods, use the [desktop helper](docs/USAGE.md#silent-scripts). |
 
 No account, advertising, in-app purchases or analytics SDKs. Settings, network
-rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md).
+rules and imported public keys stay on the device. See the [privacy policy](docs/PRIVACY.md)
+([English](docs/PRIVACY.en.md)). The Huawei AppGallery build asks for explicit
+acceptance of the policy before the first use and includes a policy link in **More**.
 
 ## Connections card
 
@@ -187,13 +189,15 @@ connect port, reopen SSH using the same command.
 
 ## Choose the distribution
 
-| APK | Wireless Debugging recovery |
+| APK | Wireless Debugging and root mode |
 |---|---|
-| Full APK from GitHub | Optional **Keep Wireless Debugging enabled** after a one-time permission grant from a trusted ADB computer. |
-| RuStore variant | Turn Wireless Debugging back on manually when Android disables it; no keep-enabled permission or switch. |
+| Full APK from GitHub | Optional **Keep Wireless Debugging enabled** after a one-time permission grant from a trusted ADB computer; includes the optional Root ADB mode. |
+| RuStore variant | Turn Wireless Debugging back on manually when Android disables it; no keep-enabled permission or switch. Optional Root ADB remains available. |
+| Huawei AppGallery variant | Manual Wireless Debugging only. No Root ADB, root controller, `su`, early boot hook, root policy, `WRITE_SECURE_SETTINGS`, root screens or root suggestions. Includes the first-run privacy policy gate and policy link in More. |
 
-Both variants retain SSH keys, network rules, pairing, port discovery and Root ADB.
-They share the package and signing key, so switching variants preserves app data.
+All variants retain SSH keys, network rules, pairing, port discovery and
+ordinary IPv4/IPv6 networks. They share the package and signing key, so switching
+variants preserves app data.
 See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabling it.
 
 ## Guest Wi-Fi
@@ -203,7 +207,8 @@ See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabl
 ## Know the boundaries
 
 - New installations start with empty network allowlists. Explicitly allow a network before expecting an SSH listener.
-- Root ADB mode reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle. The app uses no location foreground service; background location ("Allow all the time") is needed to keep reading the SSID while the window is hidden and after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
+- Root ADB mode (full and RuStore builds only) reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle. The app uses no location foreground service; background location ("Allow all the time") is needed to keep reading the SSID while the window is hidden and after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
+- Physical networks with a usable global or unique-local IPv6 address are supported alongside IPv4, including IPv6-only Wi-Fi and mobile networks. Root-mode Wi-Fi identity snapshots remain IPv4-bound; the root-free Huawei build has no such dependency.
  - While the tunnel is on, the app runs one user-started `connectedDevice` foreground service for the network connection to your computer. It shows an ongoing status notification with a Stop action. The service starts only when you enable the tunnel in the app or its Quick Settings tile; it is not restored automatically after a reboot or app update. It is neither a location nor a special-use foreground service.
 - Android may disable Wireless Debugging after reboot or a network change and may require network confirmation or pairing again.
 - This is an ADB-only SSH tunnel. SSH shell, PTY, SSH file transfer, SSH agent/X11 and reverse forwarding are disabled; other forwarding targets are rejected. Authorized ADB commands, including `adb shell`, remain available.
@@ -217,7 +222,7 @@ See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabl
 - [Root controller](docs/root-controller-acceptance.md)
 - [Report a bug or request a feature](https://github.com/krotname/AdbSshTunnel/issues)
 - [4PDA discussion](https://4pda.to/forum/index.php?showtopic=1128500)
-- [Privacy policy](docs/PRIVACY.md) · [License](LICENSE)
+- [Privacy policy](docs/PRIVACY.md) · [Privacy policy (English)](docs/PRIVACY.en.md) · [License](LICENSE)
 
 **Linux phone or desktop?** The [Linux edition](linux/README.md) uses a native,
 adaptive GTK interface and a restricted tunnel to the Linux SDK ADB server.

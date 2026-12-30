@@ -27,7 +27,7 @@ public final class AdbTlsProbe {
         verifyPlain(port, true);
     }
     private static void verifyPlain(int port, boolean requireAuth) throws IOException {
-        if (port < 1024 || port > 65535) throw new IOException("Invalid root ADB port");
+        if (port < 1024 || port > 65535) throw new IOException("Invalid legacy ADB port");
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress("127.0.0.1", port), 750);
             socket.setSoTimeout(1000);
@@ -64,7 +64,7 @@ public final class AdbTlsProbe {
         boolean connected = command == CNXN && (arg0 == 0x01000000 || arg0 == 0x01000001) &&
                 arg1 >= 4096 && arg1 <= 1048576 && length > 0 && length <= 4096;
         if (requireAuth && !auth) throw new IOException("Legacy ADB must require Android RSA authentication");
-        if (magic != ~command || !(auth || connected)) throw new IOException("Endpoint is not root ADB");
+        if (magic != ~command || !(auth || connected)) throw new IOException("Endpoint is not legacy ADB");
         byte[] payload = new byte[length]; stream.readFully(payload);
         int sum = 0; for (byte b : payload) sum += b & 0xff;
         if (checksum != 0 && checksum != sum) throw new IOException("Invalid ADB checksum");

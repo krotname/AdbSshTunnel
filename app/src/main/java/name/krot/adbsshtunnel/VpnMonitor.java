@@ -9,7 +9,6 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.Handler;
 
-import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
@@ -57,7 +56,7 @@ public final class VpnMonitor extends ConnectivityManager.NetworkCallback implem
         Set<String> ips = new HashSet<>();
         for (LinkAddress item : properties.getLinkAddresses()) {
             InetAddress address = item.getAddress();
-            if (address instanceof Inet4Address) ips.add(address.getHostAddress());
+            if (VpnPolicy.usable(address.getHostAddress())) ips.add(address.getHostAddress());
         }
         links.properties(network, properties.getInterfaceName(), ips);
     }
@@ -65,10 +64,16 @@ public final class VpnMonitor extends ConnectivityManager.NetworkCallback implem
     public void refresh() { links.refresh(); }
 
     private static int uniqueInterface(String name, String ip) throws SocketException {
+        InetAddress expected;
+        try {
+            expected = InetAddress.getByName(ip);
+        } catch (java.net.UnknownHostException invalid) {
+            return 0;
+        }
         int index = 0;
         for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
             for (InetAddress address : Collections.list(nic.getInetAddresses())) {
-                if (!ip.equals(address.getHostAddress())) continue;
+                if (!expected.equals(address)) continue;
                 if (index != 0 || !name.equals(nic.getName()) || !nic.isUp() || nic.isLoopback()) return 0;
                 index = nic.getIndex();
             }

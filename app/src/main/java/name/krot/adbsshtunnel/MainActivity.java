@@ -50,7 +50,7 @@ public final class MainActivity extends AppCompatActivity {
         SHEET_ADB = "adb", SHEET_MORE = "more", SHEET_CDP = "cdp";
     private boolean cdpUsb;
     /** Colour family of a sheet or pane: strong accent, soft background, filled button. */
-    private enum Look {
+    enum Look {
         BLUE(R.color.tile_blue, R.color.tile_blue_bg, R.color.tile_blue),
         GREEN(R.color.tile_green, R.color.tile_green_bg, R.color.tone_ready),
         VIOLET(R.color.tile_violet, R.color.tile_violet_bg, R.color.tile_violet),
@@ -88,13 +88,13 @@ public final class MainActivity extends AppCompatActivity {
     private MaterialButton problemChip;
     private boolean usbObserverRegistered;
     private TextView accessTile, adbTile, moreTile;
-    private TextView wifiSummary, mobileSummary, btSummary, rootStatus, wirelessHoldStatus, networkNow;
-    private SwitchMaterial persistentAdb, persistentUsb;
+    private TextView wifiSummary, mobileSummary, btSummary, networkNow;
     private TextView mobileStandbyStatus;
     private SwitchMaterial standbyToggle;
     private MaterialButton standbyEdit;
     private final Runnable standbyTick = this::updateMobileStandbyStatus;
-    private boolean rootRequest;
+    private AdbPanel adbPanel;
+    private boolean uiStarted;
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
     private List<NetworkMonitor.Entry> networks = Collections.emptyList();
@@ -126,11 +126,11 @@ public final class MainActivity extends AppCompatActivity {
         }
     };
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private String s(int resource) { return getString(resource); }
-    private int color(int resource) { return ContextCompat.getColor(this, resource); }
-    private static int fade(int color, int alpha) { return (color & 0x00FFFFFF) | (alpha << 24); }
-    private TextView text(LinearLayout parent, String value, int size) {
+    int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    String s(int resource) { return getString(resource); }
+    int color(int resource) { return ContextCompat.getColor(this, resource); }
+    static int fade(int color, int alpha) { return (color & 0x00FFFFFF) | (alpha << 24); }
+    TextView text(LinearLayout parent, String value, int size) {
         TextView view = new TextView(this);
         view.setText(value); view.setTextSize(size);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -138,7 +138,7 @@ public final class MainActivity extends AppCompatActivity {
         parent.addView(view, params);
         return view;
     }
-    private TextView label(LinearLayout parent, String value, int size, boolean bold, int colorRes, int lines) {
+    TextView label(LinearLayout parent, String value, int size, boolean bold, int colorRes, int lines) {
         TextView view = new TextView(this);
         view.setText(value); view.setTextSize(size); view.setTextColor(color(colorRes));
         if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -147,10 +147,10 @@ public final class MainActivity extends AppCompatActivity {
         return view;
     }
     /** Large rounded row button used inside the bottom sheets. */
-    private MaterialButton action(LinearLayout parent, int label, Runnable run) {
+    MaterialButton action(LinearLayout parent, int label, Runnable run) {
         return action(parent, s(label), run);
     }
-    private MaterialButton action(LinearLayout parent, CharSequence label, Runnable run) {
+    MaterialButton action(LinearLayout parent, CharSequence label, Runnable run) {
         MaterialButton view = new MaterialButton(this);
         view.setText(label); view.setAllCaps(false); view.setTextSize(16);
         view.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -179,7 +179,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     /** Filled main button of a pane. */
-    private MaterialButton primary(LinearLayout parent, Look look, CharSequence label, Runnable run) {
+    MaterialButton primary(LinearLayout parent, Look look, CharSequence label, Runnable run) {
         MaterialButton view = new MaterialButton(this);
         view.setText(label); view.setAllCaps(false); view.setTextSize(16);
         view.setBackgroundTintList(ColorStateList.valueOf(color(look.button)));
@@ -192,7 +192,7 @@ public final class MainActivity extends AppCompatActivity {
         return view;
     }
     /** Outlined second button of a pane. */
-    private MaterialButton secondary(LinearLayout parent, Look look, CharSequence label, Runnable run) {
+    MaterialButton secondary(LinearLayout parent, Look look, CharSequence label, Runnable run) {
         MaterialButton view = new MaterialButton(this, null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle);
         view.setText(label); view.setAllCaps(false); view.setTextSize(16);
@@ -207,7 +207,7 @@ public final class MainActivity extends AppCompatActivity {
         parent.addView(view, params);
         return view;
     }
-    private TextView para(LinearLayout parent, CharSequence value) {
+    TextView para(LinearLayout parent, CharSequence value) {
         TextView view = new TextView(this);
         view.setText(value); view.setTextSize(15); view.setTextColor(color(R.color.ink));
         view.setLineSpacing(0, 1.15f); view.setTextIsSelectable(true);
@@ -216,7 +216,7 @@ public final class MainActivity extends AppCompatActivity {
         parent.addView(view, params);
         return view;
     }
-    private TextView section(LinearLayout parent, int title, Look look) {
+    TextView section(LinearLayout parent, int title, Look look) {
         TextView view = new TextView(this);
         view.setText(title); view.setTextSize(14); view.setTextColor(color(look.strong));
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -226,7 +226,7 @@ public final class MainActivity extends AppCompatActivity {
         parent.addView(view, params);
         return view;
     }
-    private TextView codeBox(LinearLayout parent, String value) {
+    TextView codeBox(LinearLayout parent, String value) {
         TextView view = new TextView(this);
         view.setText(value); view.setTextSize(13); view.setTypeface(Typeface.MONOSPACE);
         view.setTextColor(color(R.color.ink)); view.setTextIsSelectable(true);
@@ -240,7 +240,7 @@ public final class MainActivity extends AppCompatActivity {
         return view;
     }
     /** Red inline note for a mistake inside a pane; hidden until there is something to say. */
-    private TextView errorLine(LinearLayout parent) {
+    TextView errorLine(LinearLayout parent) {
         TextView view = new TextView(this);
         view.setTextSize(14); view.setTextColor(color(R.color.tone_attention));
         view.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_warning, 0, 0, 0);
@@ -259,7 +259,7 @@ public final class MainActivity extends AppCompatActivity {
         return view;
     }
     /** Raw backend text, folded away under "Technical details". */
-    private void details(LinearLayout parent, String raw) {
+    void details(LinearLayout parent, String raw) {
         if (raw == null || raw.trim().isEmpty()) return;
         MaterialButton toggle = new MaterialButton(this);
         toggle.setText(R.string.technical_details); toggle.setAllCaps(false); toggle.setTextSize(14);
@@ -318,7 +318,7 @@ public final class MainActivity extends AppCompatActivity {
         return body;
     }
     /** A nested sheet opened from the main screen or another sheet: messages, editors, choices. */
-    private final class Pane {
+    final class Pane {
         final BottomSheetDialog dialog = new BottomSheetDialog(MainActivity.this);
         final LinearLayout body;
         Runnable after;
@@ -333,16 +333,16 @@ public final class MainActivity extends AppCompatActivity {
         void show() { if (!isFinishing() && !isDestroyed()) dialog.show(); }
         void close() { dialog.dismiss(); }
     }
-    private void info(int icon, Look look, CharSequence title, CharSequence value) {
+    void info(int icon, Look look, CharSequence title, CharSequence value) {
         Pane pane = new Pane(icon, look, title);
         para(pane.body, value);
         primary(pane.body, look, s(R.string.close), pane::close);
         pane.show();
     }
-    private void done(String value) {
+    void done(String value) {
         info(R.drawable.ic_check, Look.GREEN, s(R.string.done_title), value);
     }
-    private void error(String raw) {
+    void error(String raw) {
         Pane pane = new Pane(R.drawable.ic_warning, Look.ROSE, s(R.string.error_title));
         String shown = UiText.status(this, raw);
         para(pane.body, shown.isEmpty() ? s(R.string.problem_unknown_what) : shown);
@@ -357,6 +357,12 @@ public final class MainActivity extends AppCompatActivity {
             openSheet = state.getString("open_sheet");
             cdpUsb = state.getBoolean("cdp_usb");
         }
+        if (!Distribution.get().showPolicyGateIfNeeded(this)) return;
+        startUi();
+    }
+
+    private void startUi() {
+        uiStarted = true;
         showHome();
         if (openSheet != null) showSheet(openSheet);
         if (Build.VERSION.SDK_INT >= 33
@@ -465,6 +471,10 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (!uiStarted) {
+            Distribution.get().showPolicyGateIfNeeded(this);
+            return;
+        }
         if (!layoutKey(newConfig).equals(homeConfigKey)) {
             showHome();
             layoutCdpActions();
@@ -723,7 +733,10 @@ public final class MainActivity extends AppCompatActivity {
         details(pane.body, raw);
         pane.show();
     }
-    private Pane problemPane(UiText.Problem problem) {
+    Pane newPane(int icon, Look look, CharSequence title) {
+        return new Pane(icon, look, title);
+    }
+    Pane problemPane(UiText.Problem problem) {
         Pane pane = new Pane(problem.icon, Look.ROSE, s(problem.title));
         section(pane.body, R.string.what_happened, Look.ROSE);
         para(pane.body, s(problem.what));
@@ -760,7 +773,7 @@ public final class MainActivity extends AppCompatActivity {
             catch (ActivityNotFoundException ignored) { }
         }
     }
-    private void developerOptions() {
+    void developerOptions() {
         try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
         catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     }
@@ -1154,7 +1167,7 @@ public final class MainActivity extends AppCompatActivity {
         return UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) + "|" + UiText.locationOn(this)
             + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE) + "|" + NetworkMonitor.usesRootWifi(this);
     }
-    private void openSettings(Intent intent, int hint) {
+    void openSettings(Intent intent, int hint) {
         try {
             startActivity(intent);
             Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
@@ -1184,10 +1197,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     /** One of the four main bottom sheets; it is restored after rotation. */
-    private LinearLayout sheetBody(String id, int icon, Look look, int title) {
+    LinearLayout sheetBody(String id, int icon, Look look, int title) {
         return sheetBody(id, icon, look, title, true);
     }
-    private LinearLayout sheetBody(String id, int icon, Look look, int title, boolean scrollable) {
+    LinearLayout sheetBody(String id, int icon, Look look, int title, boolean scrollable) {
         if (sheet != null) { sheet.setOnDismissListener(null); sheet.dismiss(); }
         clearSheetViews();
         BottomSheetDialog dialog = new BottomSheetDialog(this);
@@ -1200,9 +1213,10 @@ public final class MainActivity extends AppCompatActivity {
         return body;
     }
     private void clearSheetViews() {
-        wifiSummary = null; mobileSummary = null; btSummary = null; rootStatus = null; wirelessHoldStatus = null;
+        wifiSummary = null; mobileSummary = null; btSummary = null;
+        adbPanel = null;
         refreshVpn = null;
-        networkNow = null; persistentAdb = null; persistentUsb = null;
+        networkNow = null;
         cdpFirstRow = null; cdpSecondRow = null; cdpActions = null;
         chromeBackgroundHint = null;
         mobileStandbyStatus = null;
@@ -1329,13 +1343,13 @@ public final class MainActivity extends AppCompatActivity {
             config.append(getString(R.string.share_endpoint, address, BuildConfig.SSH_PORT)).append("\n")
                 .append("ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes")
                 .append(" -L 15555:127.0.0.1:5555 -p ").append(BuildConfig.SSH_PORT).append(" -i YOUR_KEY USER@")
-                .append(address).append("\n\n");
+                .append(NetworkAddresses.sshHost(address)).append("\n\n");
         }
         config.append("adb connect 127.0.0.1:15555\n\n")
             .append(s(R.string.share_client_help)).append("\n\n")
             .append(s(R.string.host_key)).append("\n").append(hostKey()).append("\n\n")
             .append(s(R.string.share_host_help)).append("\n\n");
-        if (!rootMode()) config.append(s(Build.VERSION.SDK_INT < 30
+        if (!Distribution.get().rootMode(this)) config.append(s(Build.VERSION.SDK_INT < 30
             ? R.string.android10_legacy_setup : R.string.wireless_manual_help)).append("\n");
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, s(R.string.share_connection_title))
@@ -1587,7 +1601,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private TextInputEditText durationField(LinearLayout row, int hint, int value) {
-        TextInputEditText input = rootField(row, hint, value == 0 ? "00" : String.valueOf(value));
+        TextInputEditText input = singleLineField(row, hint, value == 0 ? "00" : String.valueOf(value));
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setSelectAllOnFocus(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
@@ -1669,7 +1683,7 @@ public final class MainActivity extends AppCompatActivity {
         if (vpnOnly()) { error(s(R.string.vpn_guest)); return; }
         Pane pane = new Pane(R.drawable.ic_network, Look.GREEN, s(R.string.guest_title));
         para(pane.body, s(R.string.guest_help));
-        TextInputEditText address = rootField(pane.body, R.string.guest_address, "");
+        TextInputEditText address = singleLineField(pane.body, R.string.guest_address, "");
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
                 android.text.InputType.TYPE_TEXT_VARIATION_URI);
         address.setSaveEnabled(false);
@@ -1703,10 +1717,7 @@ public final class MainActivity extends AppCompatActivity {
         return Arrays.stream(name.krot.adbsshtunnel.Settings.keys(this).split("\n"))
             .filter(line -> !line.trim().isEmpty()).count();
     }
-    private boolean rootMode() {
-        return name.krot.adbsshtunnel.Settings.prefs(this).getBoolean("root_mode", false);
-    }
-    private MaterialButton modeChoice(MaterialButtonToggleGroup group, int label) {
+    MaterialButton modeChoice(MaterialButtonToggleGroup group, int label) {
         MaterialButton choice = new MaterialButton(this, null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle);
         choice.setId(View.generateViewId());
@@ -1717,147 +1728,10 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void adbSettings() {
         LinearLayout adb = sheetBody(SHEET_ADB, R.drawable.ic_adb, Look.VIOLET, R.string.adb_mode);
-        MaterialButtonToggleGroup mode = new MaterialButtonToggleGroup(this);
-        mode.setOrientation(LinearLayout.VERTICAL);
-        mode.setSingleSelection(true); mode.setSelectionRequired(true);
-        mode.setContentDescription(s(R.string.adb_mode));
-        MaterialButton wirelessChoice = modeChoice(mode, Build.VERSION.SDK_INT < 30 ? R.string.legacy_adb_mode : R.string.wireless_mode);
-        MaterialButton rootChoice = modeChoice(mode, R.string.root_adb);
-        mode.check(rootMode() ? rootChoice.getId() : wirelessChoice.getId());
-        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, -2);
-        modeParams.bottomMargin = dp(12);
-        adb.addView(mode, modeParams);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); adb.addView(root);
-        LinearLayout wireless = new LinearLayout(this); wireless.setOrientation(LinearLayout.VERTICAL); adb.addView(wireless);
-        Runnable displayMode = () -> {
-            root.setVisibility(rootMode() ? View.VISIBLE : View.GONE);
-            wireless.setVisibility(rootMode() ? View.GONE : View.VISIBLE);
-        };
-        mode.addOnButtonCheckedListener((group, checkedId, checked) -> {
-            if (!checked) return;
-            boolean selected = checkedId == rootChoice.getId();
-            if (selected != rootMode()) {
-                name.krot.adbsshtunnel.Settings.prefs(MainActivity.this).edit().putBoolean("root_mode", selected).commit();
-                if (networkMonitor != null) networkMonitor.refreshPolicies();
-                if (name.krot.adbsshtunnel.Settings.enabled(MainActivity.this)) SshdService.select(MainActivity.this, true);
-            }
-            displayMode.run(); refresh();
-        });
-        displayMode.run();
-        persistentAdb = new SwitchMaterial(this);
-        persistentAdb.setText(R.string.persistent_adb);
-        persistentAdb.setChecked(RootSettings.read(this).enabled);
-        root.addView(persistentAdb);
-        persistentAdb.setOnCheckedChangeListener((v, enabled) -> {
-            if (enabled == RootSettings.read(this).enabled || rootRequest) return;
-            configureRoot(RootSettings.read(this).withEnabled(enabled));
-        });
-        persistentUsb = new SwitchMaterial(this);
-        persistentUsb.setText(R.string.persistent_usb);
-        persistentUsb.setChecked(RootSettings.read(this).usbEnabled);
-        root.addView(persistentUsb);
-        persistentUsb.setOnCheckedChangeListener((v, enabled) -> {
-            if (enabled == RootSettings.read(this).usbEnabled || rootRequest) return;
-            configureRoot(RootSettings.read(this).withUsbEnabled(enabled));
-        });
-        text(root, s(R.string.persistent_usb_help), 14);
-        rootStatus = text(root, s(R.string.root_unconfigured), 14);
-        action(root, R.string.root_helper, () -> configureRoot(RootSettings.read(this)));
-        action(root, R.string.direct_adb_rules, this::editDirectAdb);
-        action(root, R.string.root_status, this::showRootStatus);
-        action(root, R.string.adb_help, () -> info(R.drawable.ic_shield, Look.VIOLET, s(R.string.root_adb), s(R.string.root_help)));
-        text(wireless, s(Build.VERSION.SDK_INT < 30 ? R.string.android10_legacy_setup : R.string.wireless_short), 15);
-        if (Build.VERSION.SDK_INT >= 30 && BuildConfig.WIRELESS_HOLD_SUPPORTED) {
-            SwitchMaterial hold = new SwitchMaterial(this);
-            hold.setText(R.string.wireless_hold);
-            hold.setChecked(WirelessDebuggingHold.selected(this));
-            wireless.addView(hold);
-            hold.setOnCheckedChangeListener((v, selected) -> {
-                if (selected && !WirelessDebuggingHold.permitted(this)) {
-                    hold.setChecked(false);
-                    info(R.drawable.ic_adb, Look.VIOLET, s(R.string.wireless_hold), s(R.string.wireless_hold_setup));
-                    return;
-                }
-                android.content.SharedPreferences.Editor edit = name.krot.adbsshtunnel.Settings.prefs(this)
-                    .edit().putBoolean("wireless_hold", selected);
-                if (!selected) edit.putBoolean("wireless_hold_armed", false);
-                edit.commit();
-                if (name.krot.adbsshtunnel.Settings.enabled(this)) SshdService.select(this, true);
-                refresh();
-            });
-        }
-        wirelessHoldStatus = text(wireless, s(WirelessDebuggingHold.status(this)), 14);
-        action(wireless, R.string.developer_options, this::developerOptions);
-        action(wireless, R.string.adb_help, () -> info(R.drawable.ic_adb, Look.VIOLET,
-            s(Build.VERSION.SDK_INT < 30 ? R.string.legacy_adb_mode : R.string.wireless_title),
-            Build.VERSION.SDK_INT < 30 ? s(R.string.android10_legacy_setup) : BuildConfig.WIRELESS_HOLD_SUPPORTED
-                ? s(R.string.wireless_help) + "\n\n" + s(R.string.wireless_hold_setup)
-                : s(R.string.wireless_manual_help)));
+        adbPanel = Distribution.get().createAdbPanel(this);
+        adbPanel.build(adb);
     }
-    private void configureRoot(RootPolicy policy) {
-        if (rootRequest) return;
-        rootRequest = true;
-        if (persistentAdb != null) persistentAdb.setEnabled(false);
-        if (persistentUsb != null) persistentUsb.setEnabled(false);
-        if (rootStatus != null) rootStatus.setText(R.string.checking_root);
-        new Thread(() -> {
-            String result; boolean success;
-            try {
-                result = RootHelper.configure(this, policy);
-                name.krot.adbsshtunnel.Settings.prefs(this).edit().remove("root_controller_error").apply();
-                success = true;
-            } catch (Exception e) {
-                result = e.getMessage(); success = false;
-                name.krot.adbsshtunnel.Settings.prefs(this).edit().putString("root_controller_error", result).apply();
-            }
-            final String raw = result, value = UiText.rootError(this, result); final boolean configured = success;
-            runOnUiThread(() -> {
-                rootRequest = false;
-                if (isFinishing() || isDestroyed()) return;
-                if (persistentAdb != null) {
-                    persistentAdb.setChecked(RootSettings.read(this).enabled);
-                    persistentAdb.setEnabled(true);
-                }
-                if (persistentUsb != null) {
-                    persistentUsb.setChecked(RootSettings.read(this).usbEnabled);
-                    persistentUsb.setEnabled(true);
-                }
-                if (rootStatus != null) rootStatus.setText(configured ? s(R.string.root_guard_verified) : value);
-                if (configured) info(R.drawable.ic_shield, Look.GREEN, s(R.string.root_status), value);
-                else rootProblem(raw, policy);
-            });
-        }, "root-controller").start();
-    }
-    /** A failed root set-up: explained in plain words, with the exact error under details. */
-    private void rootProblem(String raw, RootPolicy policy) {
-        boolean missing = UiText.isSuMissing(raw);
-        Pane pane = problemPane(missing ? UiText.Problem.ROOT_MISSING : UiText.Problem.ROOT_FAILED);
-        if (missing) primary(pane.body, Look.ROSE, s(R.string.close), pane::close);
-        else {
-            primary(pane.body, Look.ROSE, s(R.string.try_again), () -> { pane.close(); configureRoot(policy); })
-                .setIconResource(R.drawable.ic_refresh);
-            secondary(pane.body, Look.ROSE, s(R.string.close), pane::close);
-        }
-        details(pane.body, raw);
-        pane.show();
-    }
-    private void showRootStatus() {
-        if (!RootSettings.configured(this)) {
-            info(R.drawable.ic_shield, Look.VIOLET, s(R.string.root_status), s(R.string.root_unconfigured));
-            return;
-        }
-        new Thread(() -> {
-            String result;
-            try { result = RootHelper.status(); }
-            catch (Exception e) { result = e.getMessage(); }
-            final String value = UiText.rootError(this, result);
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed())
-                    info(R.drawable.ic_shield, Look.VIOLET, s(R.string.root_status), value);
-            });
-        }, "root-status").start();
-    }
-    private TextInputLayout field(LinearLayout body, int hint) {
+    TextInputLayout field(LinearLayout body, int hint) {
         TextInputLayout layout = new TextInputLayout(this);
         layout.setHint(s(hint));
         layout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
@@ -1868,37 +1742,16 @@ public final class MainActivity extends AppCompatActivity {
         body.addView(layout, params);
         return layout;
     }
-    private TextInputEditText rootField(LinearLayout body, int hint, String value) {
+    TextInputEditText singleLineField(LinearLayout body, int hint, String value) {
         TextInputLayout layout = field(body, hint);
         TextInputEditText input = new TextInputEditText(layout.getContext());
         input.setSingleLine(true); input.setText(value); layout.addView(input);
         return input;
     }
-    private void editDirectAdb() {
-        RootPolicy policy = RootSettings.read(this);
-        Pane pane = new Pane(R.drawable.ic_adb, Look.VIOLET, s(R.string.direct_adb_rules));
-        para(pane.body, s(R.string.direct_adb_help));
-        TextInputEditText wifi = rootField(pane.body, R.string.adb_wifi_prefix, policy.wifiPrefix);
-        TextInputEditText hotspot = rootField(pane.body, R.string.adb_hotspot_ssid, policy.hotspotSsid);
-        TextInputEditText wireguard = rootField(pane.body, R.string.adb_wireguard_iface, policy.wireguardInterface);
-        TextView problem = errorLine(pane.body);
-        primary(pane.body, Look.VIOLET, s(R.string.save), () -> {
-            try {
-                RootPolicy updated = new RootPolicy(policy.enabled, String.valueOf(wifi.getText()),
-                    String.valueOf(hotspot.getText()), String.valueOf(wireguard.getText()), policy.usbEnabled);
-                if (rootRequest) return;
-                pane.close(); configureRoot(updated);
-            } catch (IllegalArgumentException e) {
-                problem.setText(UiText.status(this, e.getMessage()));
-                problem.setVisibility(View.VISIBLE);
-            }
-        });
-        secondary(pane.body, Look.VIOLET, s(R.string.cancel), pane::close);
-        pane.show();
-    }
     private void advancedSettings() {
         LinearLayout preferences = sheetBody(SHEET_MORE, R.drawable.ic_settings, Look.ORANGE, R.string.advanced_settings);
         languageRow(preferences);
+        Distribution.get().addSettingsLink(this, preferences);
         action(preferences, R.string.quick_settings, this::addTile);
         action(preferences, R.string.host_key, this::showHostKey);
         action(preferences, R.string.status_details, this::showStatus);
@@ -2159,6 +2012,9 @@ public final class MainActivity extends AppCompatActivity {
         });
         networkMonitor.start();
     }
+    void refreshNetworkMonitorPolicies() {
+        if (networkMonitor != null) networkMonitor.refreshPolicies();
+    }
     private void refreshChromeBackground() {
         if (chromeBackgroundHint == null) return;
         int hint;
@@ -2173,7 +2029,7 @@ public final class MainActivity extends AppCompatActivity {
         if (!TextUtils.equals(chromeBackgroundHint.getText(), message)) chromeBackgroundHint.setText(message);
     }
 
-    private void refresh() {
+    void refresh() {
         refreshChromeBackground();
         if (refreshGuest != null) refreshGuest.run();
         if (refreshVpn != null) refreshVpn.run();
@@ -2206,20 +2062,15 @@ public final class MainActivity extends AppCompatActivity {
             ViewCompat.setStateDescription(power, s(enabled ? R.string.state_on : R.string.state_off));
         }
         if (accessTile != null) accessTile.setText(vpnOnly() ? s(R.string.vpn_only) : getString(R.string.key_count, keys));
-        if (adbTile != null) adbTile.setText(s(rootMode() ? R.string.root_adb : Build.VERSION.SDK_INT < 30 ? R.string.legacy_adb_mode : R.string.wireless_title));
+        if (adbTile != null) adbTile.setText(s(Distribution.get().adbTileLabel(this)));
         if (moreTile != null) moreTile.setText(languageName());
         if (networkNow != null) networkNow.setText(networkDescription(null));
-        if (wirelessHoldStatus != null) wirelessHoldStatus.setText(WirelessDebuggingHold.status(this));
         if (status != null) status.setText(vpnOnly() ? vpnSummary() : UiText.status(this, state));
         if (wifiSummary != null) wifiSummary.setText(summary(NetworkSettings.Kind.WIFI));
         if (mobileSummary != null) mobileSummary.setText(summary(NetworkSettings.Kind.MOBILE));
         updateMobileStandbyStatus();
         if (btSummary != null) btSummary.setText(summary(NetworkSettings.Kind.BLUETOOTH));
-        if (rootStatus != null && !rootRequest) {
-            String error = name.krot.adbsshtunnel.Settings.prefs(this).getString("root_controller_error", "");
-            rootStatus.setText(!error.isEmpty() ? UiText.rootError(this, error) : s(RootSettings.configured(this)
-                ? R.string.root_configured : R.string.root_unconfigured));
-        }
+        if (adbPanel != null) adbPanel.refresh();
         renderConnections();
     }
     /** True while an enabled tunnel's problem is too fresh to show; refresh runs again when the grace ends. */
@@ -2241,6 +2092,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     @Override protected void onStart() {
         super.onStart();
+        if (!uiStarted) return;
         visible = true;
         StandbyTimer.restore(this);
         ForwardUsage.observe(usageChanged);
@@ -2289,6 +2141,10 @@ public final class MainActivity extends AppCompatActivity {
         watchNetworks(); rulesChanged();
     }
     @Override protected void onStop() {
+        if (!uiStarted) {
+            super.onStop();
+            return;
+        }
         if (networkMonitor != null) networkMonitor.close();
         networkMonitor = null; unregisterReceiver(receiver);
         if (usbObserverRegistered) { getContentResolver().unregisterContentObserver(usbObserver); usbObserverRegistered = false; }

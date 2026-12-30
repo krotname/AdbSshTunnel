@@ -3,7 +3,7 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.12.4`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.13.0`. See the release profile and device acceptance before deployment.
 
 ## Preserve an existing connection
 
@@ -44,9 +44,12 @@ data role. Turning USB off also stops its root hold and restores the prior key-e
 timeout; turning it on does not silently restore indefinite trust. Android RSA and the
 SSH network policy remain unchanged.
 
-Both ADB modes, independent network policies, key management, diagnostics, language
-selection and the Quick Settings tile remain available. Upgrades preserve settings
-and keys. Missing `su` is explained explicitly; Wireless Debugging works without root.
+Full and RuStore builds offer both ADB modes; the Huawei AppGallery build offers
+Wireless Debugging only and has no root mode or root-controller setup. Independent
+network policies, key management, diagnostics, language selection and the Quick
+Settings tile remain available in every build. Upgrades preserve settings and keys.
+In builds with root support, missing `su` is explained explicitly; Wireless
+Debugging works without root.
 
 ## Without root
 
@@ -124,11 +127,16 @@ wake lock, not energy use or whether Android actually slept. Other clients
 that poll ADB can still generate traffic. Android or the network can drop TCP.
 
 The RuStore APK requires enabling Wireless Debugging manually again when Android
-turns it off. It omits the keep-enabled switch and `WRITE_SECURE_SETTINGS` permission.
-Both distributions retain pairing, automatic port discovery, network policies,
-SSH keys and Root ADB. They use the same package and release signing key, so
-installing either over the other preserves app data. Saved keep-enabled preferences
-are ignored in RuStore; the full APK can use them again.
+turns it off. It omits the keep-enabled switch and `WRITE_SECURE_SETTINGS`
+permission, while retaining optional Root ADB. The separate Huawei AppGallery APK
+also omits the permission and switch, and has no Root ADB, root controller, `su`,
+early boot hook, root policy or root UI; it shows an explicit privacy policy gate
+before first use and a policy link in More. All three distributions use the same
+package and release signing key, so installing another variant preserves ordinary
+app data. Saved keep-enabled preferences are ignored in RuStore and Huawei; the
+full APK can use them again. The public policy is at
+https://github.com/krotname/AdbSshTunnel/blob/main/docs/PRIVACY.md
+(English: https://github.com/krotname/AdbSshTunnel/blob/main/docs/PRIVACY.en.md).
 
 ## Silent scripts
 
@@ -209,9 +217,15 @@ Release SSH uses 19191 and debug SSH uses 19193. The only virtual targets are
 127.0.0.1:19192 for the API and, when verified, 127.0.0.1:5555 for ADB.
 The API itself stays on loopback (19192 or debug 19194). A local ready state
 does not establish LAN reachability. Check the LAN route, inbound rules, client
-isolation, split routes and the return path including any NAT. IPv6-only,
-ambiguous networks or addresses and devices that deny SO_BINDTODEVICE stay
-closed. WireGuard and a second VPN must pass physical acceptance independently.
+isolation, split routes and the return path including any NAT. Physical networks
+support IPv4 and usable global or unique-local IPv6 addresses, including
+IPv6-only Wi-Fi and mobile networks. Dropbear listeners use bracketed IPv6
+literals; VPN-only mode accepts one usable IPv4 or IPv6 address and binds it to
+the confirmed interface. Link-local, mapped, ambiguous or conflicting addresses
+and devices that deny SO_BINDTODEVICE stay closed. Root-mode Wi-Fi identity
+snapshots remain IPv4-bound, so a root-mode Wi-Fi connection without IPv4 stays
+closed; the root-free Huawei build does not use that path. WireGuard and a second
+VPN must pass physical acceptance independently.
 
 ## Network rules
 
@@ -237,7 +251,7 @@ the open app when the name becomes readable.
 Unknown network identities, unavailable permissions, suspended or blocked
 networks cannot open SSH. Mobile identity refers to the connected operator,
 including roaming. IMS and VPN interfaces are not incoming Internet endpoints.
-SSH listens on the allowed physical IPv4 addresses and loopback while a network
+SSH listens on the allowed physical IPv4/IPv6 addresses and loopback while a network
 is allowed. WireGuard's configuration and status are independent. Changing a rule
 or network identity closes existing sessions before the listener is replaced.
 See [acceptance scenarios](network-policy-acceptance.md).
@@ -246,10 +260,10 @@ See [acceptance scenarios](network-policy-acceptance.md).
 
 Android does not let a regular app start Bluetooth tethering; enable it on the phone
 (Hotspot & tethering → Bluetooth tethering) or connect the phone as a PAN client.
-The app then sees the kernel PAN interface (`bnep0` or `bt-pan*`) with its IPv4 and
+The app then sees the kernel PAN interface (`bnep0` or `bt-pan*`) with its usable IP
 lists it in the Connections card as its own transport. The identity is the interface
 name. Access is closed by default: allow it in the Bluetooth transport editor or with
-one tap on the Bluetooth row, and the SSH listener opens on the PAN IPv4:19191.
+one tap on the Bluetooth row, and the SSH listener opens on the PAN address:19191.
 The saved rule survives reconnects; the listener and sessions close when the
 interface disappears. This is the same restricted SSH/ADB tunnel, not a new service.
 The app never changes Bluetooth tethering, operator settings or the system proxy.
@@ -282,9 +296,14 @@ disabled Bluetooth adapter) need the app in the foreground; the API reports a co
 instead of faking success. Debug builds use ports 19193/19194 and the package suffix
 `.test` so a test build can live next to the release build.
 
-## With root
+## With root (full and RuStore builds)
 
 In **ADB mode**, choose **Root ADB**, install the APK's native root controller and select persistent protected ADB. The controller lives in a root-owned directory and receives only fixed operations and a validated policy. SSH stays under the app UID.
+
+The Huawei AppGallery build has no Root ADB screen or choice, no root policy, no
+native root-controller target or asset, no `su` helper code and no
+`WRITE_SECURE_SETTINGS` permission. Use Android Developer options to enable
+Wireless Debugging manually as described above.
 
 Persistent ADB is independent of the SSH switch and can be disabled explicitly. Its own trust settings contain a Wi-Fi SSID prefix, an exact personal hotspot SSID and a WireGuard interface. Empty settings permit loopback only; unknown Wi-Fi and mobile direct ADB remain closed. SSH retains separate allowlists and blocklists. USB debugging and authorization keys are preserved.
 
@@ -292,8 +311,9 @@ One minimal post-fs-data hook applies protection before Android finishes booting
 
 Use the verified migration procedure in [root-controller acceptance](root-controller-acceptance.md) when replacing the legacy helper or PhoneDebug watchdog. Retire old chains only after the new guard passes. AdAway remains independent with its existing recovery budget and 15-minute checks. Other root modules and firewall rules remain outside this migration.
 
-Incoming mobile connections require a routable public IPv4 and operator support;
-an interface address or open TCP socket alone does not establish reachability.
+Incoming mobile connections require a routable public IPv4 or IPv6 address and
+operator support; an interface address or open TCP socket alone does not
+establish reachability.
 
 ## Build
 
@@ -305,17 +325,24 @@ CMake 3.22.1. JNI/Dropbear is compiled from Sshd4a commit
 git clone https://github.com/tfonteyn/Sshd4a.git vendor/Sshd4a
 git -C vendor/Sshd4a checkout --detach bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82
 python3 tools/prepare-native.py
-gradle --offline --no-daemon testFullReleaseUnitTest testRustoreReleaseUnitTest lintFullRelease lintRustoreRelease assembleFullRelease assembleRustoreRelease
+gradle --offline --no-daemon testFullReleaseUnitTest testRustoreReleaseUnitTest testHuaweiReleaseUnitTest \
+  lintFullRelease lintRustoreRelease lintHuaweiRelease \
+  assembleFullRelease assembleRustoreRelease assembleHuaweiRelease bundleRustoreRelease
 python3 tools/check-release-apks.py --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt"
 ```
 
 Use an isolated unprivileged environment without user secrets for compilation.
 The Red ARC workflow uses the repository's persistent toolchain/dependency cache
-and its existing network isolation from home services. Sign
-the reviewed APK in a separate process. One permanent signing key is used for
-GitHub and every future store, including the Play App Signing key. Publish the
-`full` APK as the full GitHub download and the `rustore` APK for RuStore. Each APK
-contains arm64-v8a and x86_64; CI checks both manifests and native payloads.
+and its existing network isolation from home services. Sign the reviewed APK in
+a separate process. One permanent signing key is used for GitHub and every
+future store, including the Play App Signing key. Publish the `full` APK as the
+full GitHub download, the `rustore` APK for RuStore and the canonical
+`ADB-SSH-Tunnel-<version>-huawei.apk` for Huawei AppGallery. The main-only
+`Huawei APK` workflow runs `tools/build-huawei-release.sh` on the Red ARC runner,
+checks the unsigned APK and root-free boundary, signs it with the permanent
+certificate and verifies the exact certificate SHA-256 before uploading a private
+artifact. Each APK contains armeabi-v7a, arm64-v8a and x86_64; CI checks
+manifests, root-free Huawei content and native payloads.
 
 ## Licenses
 

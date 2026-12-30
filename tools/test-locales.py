@@ -19,9 +19,12 @@ def placeholders(text):
 
 class LocaleTest(unittest.TestCase):
     def test_android_complete_and_format_safe(self):
-        base = {n.attrib['name']: n.text or '' for n in ET.parse(ROOT / 'app/src/main/res/values/strings.xml').getroot()}
+        res = ROOT / 'app/src/main/res'
+        rootful_res = ROOT / 'app/src/rootful/res'
+        base = {n.attrib['name']: n.text or '' for n in ET.parse(res / 'values/strings.xml').getroot()}
+        rootful_base = {n.attrib['name']: n.text or '' for n in ET.parse(rootful_res / 'values/strings.xml').getroot()}
         for folder in ('values-ru', 'values-de', 'values-es', 'values-b+zh+Hans'):
-            entries = list(ET.parse(ROOT / 'app/src/main/res' / folder / 'strings.xml').getroot())
+            entries = list(ET.parse(res / folder / 'strings.xml').getroot())
             strings = {n.attrib['name']: n.text or '' for n in entries}
             self.assertEqual(len(entries), len(strings), folder)
             self.assertEqual(set(base), set(strings), folder)
@@ -37,13 +40,27 @@ class LocaleTest(unittest.TestCase):
                 self.assertIn(token, strings['cdp_security'])
             for token in ('PHONE_ADDRESS', 'USER', 'YOUR_KEY', 'known_hosts'):
                 self.assertIn(token, strings['cdp_wifi_help'])
-            for key in ('wireless_manual_help', 'wireless_help'):
+            for key in ('wireless_manual_help',):
                 self.assertIn('adb pair PHONE:PAIR_PORT', strings[key])
+            rootful_entries = list(ET.parse(rootful_res / folder / 'strings.xml').getroot())
+            rootful_strings = {n.attrib['name']: n.text or '' for n in rootful_entries}
+            self.assertEqual(len(rootful_entries), len(rootful_strings), folder)
+            self.assertEqual(set(rootful_base), set(rootful_strings), folder)
+            for key, text in rootful_strings.items():
+                with self.subTest(locale=folder, rootful_key=key):
+                    self.assertTrue(text.strip())
+                    self.assertEqual(placeholders(rootful_base[key]), placeholders(text))
+                    for token in ('ADB', 'SSH', 'Chrome', 'PAN', 'USB', 'CDP'):
+                        if token in rootful_base[key]:
+                            self.assertIn(token, text)
+            for key in ('wireless_help', 'wireless_hold_setup'):
+                self.assertIn('adb pair PHONE:PAIR_PORT' if key == 'wireless_help'
+                              else 'adb shell pm grant name.krot.adbsshtunnel android.permission.WRITE_SECURE_SETTINGS',
+                              rootful_strings[key])
             commands = {
                 'cdp_usb_help': ('adb devices -l',),
                 'share_client_help': ('adb connect',),
                 'android10_legacy_setup': ('adb -d tcpip 5555', 'adb usb'),
-                'wireless_hold_setup': ('adb shell pm grant name.krot.adbsshtunnel android.permission.WRITE_SECURE_SETTINGS',),
             }
             for key, tokens in commands.items():
                 for token in tokens:

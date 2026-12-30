@@ -58,7 +58,7 @@ public final class ChromeBackground implements ChromeBinding.Host {
 
     public static boolean bootRequested(Context context) {
         return Settings.enabled(context) && requested(context) && bootSelected(context)
-                && Settings.prefs(context).getBoolean("root_mode", false);
+                && Distribution.get().chromeBootRequested(context);
     }
 
     /** Only reached for BOOT_COMPLETED after successful root guard verification. */
@@ -82,7 +82,7 @@ public final class ChromeBackground implements ChromeBinding.Host {
             android.os.UserManager user = context.getSystemService(android.os.UserManager.class);
             if (lock == null || user == null || lock.isKeyguardLocked() || !user.isUserUnlocked()
                     || !user.isSystemUser() || !bootRequested(context) || !"bound".equals(binding.state())) return;
-            try { RootHelper.openChromeFromHome(); }
+            try { Distribution.get().openChromeFromHome(); }
             catch (java.io.IOException | SecurityException ignored) { /* Manual launch remains available. */ }
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
         });

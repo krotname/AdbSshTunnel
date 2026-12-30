@@ -6,11 +6,58 @@
 ## Requirements
 
 ### Requirement: Общая native-сборка дистрибутивов
-Full и RuStore SHALL использовать одинаковые native sources, flags и job-local CMake outputs для каждой из трёх ABI. Упаковка SHALL проверять байтовое совпадение всех native payloads между APK, сохраняя отдельные Java-ресурсы, manifest permissions, unit tests и lint обоих дистрибутивов. Результаты сборки SHALL NOT попадать в общий кэш зависимостей.
+Full, RuStore и Huawei SHALL использовать одинаковые native sources, flags и job-local CMake outputs для общих библиотек каждой из трёх ABI; только Full и RuStore SHALL собирать цель `root-controller`. Упаковка SHALL проверять байтовое совпадение общих native payloads между APK и отсутствие root-controller в Huawei, сохраняя отдельные Java-ресурсы, manifest permissions, unit tests и lint трёх дистрибутивов. Результаты сборки SHALL NOT попадать в общий кэш зависимостей.
 
-#### Scenario: Оба release APK собраны из общей native-конфигурации
-- **WHEN** CI собирает Full APK, RuStore APK и RuStore AAB
-- **THEN** все native payloads присутствуют для armeabi-v7a, arm64-v8a и x86_64 и совпадают между APK; различие WRITE_SECURE_SETTINGS сохраняется
+#### Scenario: Все три release APK собраны из общей native-конфигурации
+- **WHEN** CI собирает Full APK, RuStore APK, Huawei APK и RuStore AAB
+- **THEN** `libjni-dropbear.so` и `libtunnel-server.so` присутствуют для armeabi-v7a, arm64-v8a и x86_64 и совпадают между APK; `root-controller` присутствует только в Full и RuStore; различие WRITE_SECURE_SETTINGS сохраняется
+
+### Requirement: Отдельный дистрибутив Huawei без root
+Сборка `huawei` для AppGallery SHALL NOT содержать Root ADB, `su`, root-контроллер, boot-hook, root-политику, `WRITE_SECURE_SETTINGS`, root-строки, экраны, предложения и root-ассеты. Full и RuStore SHALL сохранять root-возможности, а основной сценарий без root SHALL работать в Huawei.
+
+#### Scenario: Huawei release APK проверяется до публикации
+- **WHEN** CI собирает `assembleHuaweiRelease`
+- **THEN** APK не содержит компонентов `RootSetupReceiver`/`RootMaintenanceJob`, permission `WRITE_SECURE_SETTINGS`, root-assets, root-строк/ресурсов/DEX-литералов и root-классов в R8 mapping, а общие native-библиотеки совпадают с Full
+- **AND** CMake-цель `root-controller` не определена и не собирается для Huawei
+
+#### Scenario: Пользователь Huawei открывает ADB mode
+- **WHEN** открыт экран ADB mode в сборке Huawei
+- **THEN** доступны только инструкция и действия ручной беспроводной отладки, без выбора Root ADB, установки контроллера и root-подсказок
+
+#### Scenario: Сохранённые настройки полной версии после смены на Huawei
+- **WHEN** на Huawei установлены настройки с ранее включённым root-режимом
+- **THEN** root-режим игнорируется, root-helper и controller не запускаются, а SSH, сети и ключи работают через non-root путь
+
+#### Scenario: Исходники и основной сценарий Huawei
+- **WHEN** собирается Huawei APK
+- **THEN** root-исходники подключены только в source set `rootful` для Full/RuStore, а main и Huawei используют нейтральный контракт дистрибутива
+- **AND** в Huawei сохранены SSH только к локальному ADB, ручное включение беспроводной отладки по инструкции, обычные сети и туннель
+- **AND** удержание беспроводной отладки остаётся только в Full
+
+### Requirement: Явное согласие с политикой конфиденциальности Huawei
+Сборка Huawei до первого использования функций SHALL показывать явный экран политики с публичной ссылкой и действиями принятия и отказа. Без принятия функции SHALL NOT запускаться; отказ завершает приложение, смена конфигурации не обходит экран, а в настройках SHALL быть постоянная ссылка на политику.
+
+#### Scenario: Первый запуск Huawei
+- **WHEN** пользователь впервые открывает Huawei APK
+- **THEN** показан только экран политики с кратким фактическим описанием данных и разрешений, ссылкой `https://github.com/krotname/AdbSshTunnel/blob/main/docs/PRIVACY.md` и действиями «Принять и продолжить» / «Отклонить и выйти»
+- **AND** до принятия не запускаются главный экран, монитор сети и служба туннеля
+
+#### Scenario: Принятие и отказ
+- **WHEN** пользователь нажимает «Принять и продолжить» или «Отклонить и выйти»
+- **THEN** принятие сохраняется и открывается главный экран только после явного согласия; отказ завершает приложение без сохранения согласия
+
+#### Scenario: Поворот во время политики
+- **WHEN** экран политики открыт и конфигурация окна меняется без пересоздания Activity
+- **THEN** экран политики остаётся обязательным и главный экран не открывается
+
+#### Scenario: Попытка запуска плиткой до принятия
+- **WHEN** в Huawei до принятия политики нажата плитка быстрых настроек или вызван запуск службы
+- **THEN** запуск отклоняется, туннель и служба не стартуют до явного принятия политики
+
+#### Scenario: Ссылка в настройках
+- **WHEN** пользователь открывает «Дополнительно» после принятия
+- **THEN** доступна кнопка «Политика конфиденциальности», открывающая публичную политику в браузере
+- **AND** полный и RuStore варианты сохраняют прежнее поведение без обязательного экрана политики
 
 ### Requirement: Ограниченное назначение
 Android SHALL принимать локальный TCP forwarding только к двум виртуальным адресам: `127.0.0.1:5555` для локального adbd и `127.0.0.1:19192` для control API приложения. Порт SSH по умолчанию SHALL быть `19191`. Любой другой host/port, shell, exec, PTY, SFTP и reverse forwarding SHALL отклоняться.
@@ -48,7 +95,7 @@ Android SHALL принимать локальный TCP forwarding только 
 - **THEN** освобождение ресурсов не выбрасывает исключение и не останавливает службу туннеля
 
 ### Requirement: Root требует отдельного контроллера
-Root ADB SHALL работать только через поддерживаемый native controller и предоставленное root-разрешение, с отказом при отсутствии предпосылок.
+Root ADB SHALL быть доступен только в Full и RuStore, SHALL работать только через поддерживаемый native controller и предоставленное root-разрешение, с отказом при отсутствии предпосылок. Huawei SHALL NOT предоставлять этот режим.
 
 #### Scenario: Нет root-разрешения или контроллера
 - **WHEN** выбран root-режим, но разрешение или контроллер недоступны
@@ -102,6 +149,10 @@ Root ADB SHALL работать только через поддерживаем
 #### Scenario: Новый бинарный релиз
 - **WHEN** готовится новый бинарный пакет Android
 - **THEN** versionCode больше всех ранее выпущенных, а versionName отражает характер изменений по SemVer
+
+#### Scenario: Выпуск 3.13.0 с отдельным Huawei APK
+- **WHEN** готовится Android 3.13.0 (versionCode 49)
+- **THEN** versionName равен 3.13.0 по SemVer, а versionCode 49 больше ранее выпущенного 48
 
 ### Requirement: Chrome CDP через штатный ADB
 Android SHALL предоставлять отдельную кнопку Chrome CDP на главном экране, оформленную в существующем стиле, и локализованную инструкцию для USB и SSH/Wi-Fi. CDP SHALL использовать SDK ADB forwarding к фиксированному localabstract:chrome_devtools_remote после Android RSA/pairing. Root SHALL NOT требоваться для CDP. SSH SHALL сохранять единственное разрешённое назначение 127.0.0.1:5555; прямой сетевой CDP listener на телефоне SHALL NOT создаваться.
@@ -284,11 +335,12 @@ Android SHALL показывать в дополнительных настро�
 - **THEN** Full и RuStore удаляют неиспользуемые части библиотек и ресурсов с сохранением всех трёх ABI, ключей обновления, локалей и обязательных точек входа JNI и app_process
 
 ### Requirement: R8-оптимизация релизного Java-кода
-Release-сборки Full и RuStore SHALL проходить R8 с оптимизацией и обфускацией private-members. R8 SHALL сохранять имена только внешних точек входа: app_process-классов с `main(String[])` и JNI-класса `com.hardbacknutter.sshd.SshdService` с native-методом `getDropbearVersion()`. Остальные классы приложения могут быть переименованы.
+Release-сборки Full, RuStore и Huawei SHALL проходить R8 с оптимизацией и обфускацией private-members. R8 SHALL сохранять имена только внешних точек входа: app_process-классов с `main(String[])` и JNI-класса `com.hardbacknutter.sshd.SshdService` с native-методом `getDropbearVersion()`. В Huawei R8 mapping SHALL NOT содержать root-классы. Остальные классы приложения могут быть переименованы.
 
 #### Scenario: Обфускация включена, внешние имена сохранены
-- **WHEN** собраны Full и RuStore release APK
-- **THEN** R8 сохраняет `name.krot.adbsshtunnel.RootWifiIdentityRoot` и `name.krot.adbsshtunnel.BluetoothPanRecoveryRoot` с их `main(String[])`, а также `com.hardbacknutter.sshd.SshdService` и native-метод `getDropbearVersion()`, потому что их имена используются вне Java-байткода
+- **WHEN** собраны Full, RuStore и Huawei release APK
+- **THEN** в Full и RuStore R8 сохраняет `name.krot.adbsshtunnel.RootWifiIdentityRoot` и `name.krot.adbsshtunnel.BluetoothPanRecoveryRoot` с их `main(String[])`, а во всех трёх вариантах сохраняет `com.hardbacknutter.sshd.SshdService` и native-метод `getDropbearVersion()`, потому что их имена используются вне Java-байткода
+- **AND** в Huawei сохранены JNI-точки входа и три ABI, но root-классы, root-компоненты и root-ресурсы отсутствуют в bytecode и R8 mapping
 - **AND** внутренние классы приложения переименованы и R8-оптимизированы, а manifest-компоненты, правила библиотек, функции, ресурсы, три ABI и подпись сохранены
 
 ### Requirement: Сон во время ADB через SSH

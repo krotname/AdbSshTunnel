@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** Foreground-service-owned, bounded repair of Android's stale PAN IpServer. */
-public final class BluetoothPanRecovery implements AutoCloseable {
+public final class BluetoothPanRecovery implements DistributionApi.PanMaintenance {
     private final Context context;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
     private static final Object REPAIR_LOCK = new Object();

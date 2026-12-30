@@ -7,17 +7,16 @@ android {
         applicationId 'name.krot.adbsshtunnel'
         minSdk 29
         targetSdk 36
-        versionName '3.12.4'
-        versionCode 48
+        versionName '3.13.0'
+        versionCode 49
         buildConfigField 'int', 'SSH_PORT', '19191'
         buildConfigField 'int', 'API_PORT', '19192'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
         // Identical native inputs let AGP share one job-local build per ABI.
         externalNativeBuild { cmake {
             arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
-                "-DROOT_CONTROLLER_ASSETS_DIR=${layout.buildDirectory.dir('generated/root-controller-assets/common').get().asFile}",
                 "-DTUNNEL_JNI_DIR=${layout.buildDirectory.dir('generated/tunnel-jni/common').get().asFile}"
-            targets 'jni-dropbear', 'tunnel-server', 'root-controller'
+            targets 'jni-dropbear', 'tunnel-server'
         } }
     }
     buildFeatures { buildConfig true }
@@ -26,22 +25,53 @@ android {
         full {
             dimension 'distribution'
             buildConfigField 'boolean', 'WIRELESS_HOLD_SUPPORTED', 'true'
+            externalNativeBuild { cmake {
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                    "-DTUNNEL_JNI_DIR=${layout.buildDirectory.dir('generated/tunnel-jni/common').get().asFile}",
+                    '-DBUILD_ROOT_CONTROLLER=ON',
+                    "-DROOT_CONTROLLER_ASSETS_DIR=${layout.buildDirectory.dir('generated/root-controller-assets/common').get().asFile}"
+            } }
         }
         rustore {
             dimension 'distribution'
             buildConfigField 'boolean', 'WIRELESS_HOLD_SUPPORTED', 'false'
+            externalNativeBuild { cmake {
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                    "-DTUNNEL_JNI_DIR=${layout.buildDirectory.dir('generated/tunnel-jni/common').get().asFile}",
+                    '-DBUILD_ROOT_CONTROLLER=ON',
+                    "-DROOT_CONTROLLER_ASSETS_DIR=${layout.buildDirectory.dir('generated/root-controller-assets/common').get().asFile}"
+            } }
+        }
+        huawei {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'WIRELESS_HOLD_SUPPORTED', 'false'
+            externalNativeBuild { cmake {
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                    "-DTUNNEL_JNI_DIR=${layout.buildDirectory.dir('generated/tunnel-jni/common').get().asFile}",
+                    '-DBUILD_ROOT_CONTROLLER=OFF'
+            } }
         }
     }
     externalNativeBuild { cmake { path file('CMakeLists.txt'); version '3.22.1' } }
     sourceSets {
         full {
+            java.srcDir 'src/rootful/java'
+            res.srcDir 'src/rootful/res'
             assets.srcDir layout.buildDirectory.dir('generated/root-controller-assets/common')
             jniLibs.srcDir layout.buildDirectory.dir('generated/tunnel-jni/common')
         }
         rustore {
+            java.srcDir 'src/rootful/java'
+            res.srcDir 'src/rootful/res'
             assets.srcDir layout.buildDirectory.dir('generated/root-controller-assets/common')
             jniLibs.srcDir layout.buildDirectory.dir('generated/tunnel-jni/common')
         }
+        huawei {
+            java.srcDirs = ['src/huawei/java']
+            res.srcDirs = ['src/huawei/res']
+        }
+        testFull.java.srcDir 'src/testRootful/java'
+        testRustore.java.srcDir 'src/testRootful/java'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { jniLibs { useLegacyPackaging true } }
@@ -61,9 +91,9 @@ android {
     lint { abortOnError true }
 }
 tasks.configureEach { task ->
-    if (task.name ==~ /merge(Full|Rustore)(Release|Debug)Assets/)
+    if (task.name ==~ /merge(Full|Rustore|Huawei)(Release|Debug)Assets/)
         task.dependsOn task.name.replace('merge', 'externalNativeBuild').replace('Assets', '')
-    if (task.name ==~ /merge(Full|Rustore)(Release|Debug)JniLibFolders/)
+    if (task.name ==~ /merge(Full|Rustore|Huawei)(Release|Debug)JniLibFolders/)
         task.dependsOn task.name.replace('merge', 'externalNativeBuild').replace('JniLibFolders', '')
 }
 dependencies {

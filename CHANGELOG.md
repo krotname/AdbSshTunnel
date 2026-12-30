@@ -1,5 +1,12 @@
 # Changelog
 
+## Android 3.13.0
+
+- Added a separate `huawei` APK flavor for AppGallery. It contains no Root ADB mode, root controller, `su`, early boot hook, root policy, `WRITE_SECURE_SETTINGS`, root screens or root suggestions; Wireless Debugging is enabled manually from Android settings. Full and RuStore variants keep their existing features.
+- The Huawei build shows an explicit privacy policy gate on first launch before any app function is used, with Accept and Decline choices, and adds a Privacy policy link in More. The public policy is updated in Russian and English with actual data, permissions and deletion details.
+- Android physical networks and VPN-only mode now support IPv6-only connections as well as IPv4. Dropbear receives bracketed IPv6 listener addresses, and the native VPN listener guard accepts only the confirmed IPv6 address and interface. Existing IPv4 behavior is unchanged.
+- CI builds, lints and tests the third flavor, verifies the Huawei APK contains no root components, permissions, resources or code, and checks that full, RuStore and Huawei native libraries match. A main-only Huawei signing workflow uses the permanent release certificate and publishes the canonical `ADB-SSH-Tunnel-<version>-huawei.apk` artifact.
+
 ## Android 3.12.4
 
 - The Quick Settings tile now shows the requested state separately from SSH readiness. Stopping from the tile requires confirmation; stale taps cannot stop a new session.

@@ -38,7 +38,7 @@ public final class SshdService extends Service {
     }
     private GuestSession guest;
     private int guestMessage;
-    private BluetoothPanRecovery panRecovery;
+    private DistributionApi.PanMaintenance panMaintenance;
     private ControlServer controlServer;
     private volatile long apiEpoch;
     private final VpnPolicy vpn = new VpnPolicy();
@@ -107,7 +107,7 @@ public final class SshdService extends Service {
     // Main-looper ownership spans service recreation. Never launch over a timed-out stop.
     private static CountDownLatch serverStopped = new CountDownLatch(0);
     private AdbDiscovery discovery;
-    private WirelessDebuggingHold wirelessHold;
+    private DistributionApi.WirelessMonitor wirelessMonitor;
     private ForwardPower forwardPower;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
@@ -115,6 +115,7 @@ public final class SshdService extends Service {
     private String rootGuardStatus;
     public static native String getDropbearVersion();
     public static boolean select(Context c, boolean selected) {
+        if (selected && !Distribution.get().policyAccepted(c)) return false;
         if (selected) {
             try {
                 KeyPolicy.parse(Settings.keys(c));
@@ -261,8 +262,8 @@ public final class SshdService extends Service {
         chrome.sync();
         // Retry a pending guard check or failed ADB probe after the controller
         // becomes ready. Reconcile keeps healthy servers and pending probes intact.
-        if (intent != null && intent.getBooleanExtra("root_guard_ready", false)
-            && networkMonitor != null && Settings.prefs(this).getBoolean("root_mode", false)) {
+        if (intent != null && Distribution.get().guardReady(intent)
+            && networkMonitor != null && Distribution.get().rootMode(this)) {
             if (desiredPort == 0) checkRootGuard();
             else reconcile();
             return START_STICKY;
@@ -270,7 +271,7 @@ public final class SshdService extends Service {
         cancelRootCheck();
         stopNative();
         cancelDiscovery();
-        if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
+        if (wirelessMonitor != null) { wirelessMonitor.close(); wirelessMonitor = null; }
         if (networkMonitor != null) networkMonitor.close();
         closeVpn();
         if (Settings.vpnOnly(this)) {
@@ -281,7 +282,7 @@ public final class SshdService extends Service {
         readsWifi = NetworkMonitor.usesRootWifi(this) || NetworkMonitor.backgroundWifiAllowed(this);
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
-            if (wirelessHold != null) wirelessHold.networksChanged(entries);
+            if (wirelessMonitor != null) wirelessMonitor.networksChanged(entries);
             if (vpnMonitor != null) vpnMonitor.refresh();
             else reconcile();
         });
@@ -290,11 +291,11 @@ public final class SshdService extends Service {
             vpnMonitor.start(main);
             reconcile();
         }
-        if (panRecovery == null) panRecovery = new BluetoothPanRecovery(this);
+        if (panMaintenance == null) panMaintenance = Distribution.get().createPanMaintenance(this);
         startupFailed = false;
         try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
         mobileStandby.sync(this);
-        boolean rootMode = Settings.prefs(this).getBoolean("root_mode", false);
+        boolean rootMode = Distribution.get().rootMode(this);
         if (rootMode) checkRootGuard();
         else if (Build.VERSION.SDK_INT < 30) {
             // Android 10 has no TLS discovery. The user explicitly enables adbd
@@ -303,20 +304,20 @@ public final class SshdService extends Service {
             reconcile();
         }
         else {
-            wirelessHold = new WirelessDebuggingHold(this, this::wirelessChanged);
-            wirelessHold.start();
-            wirelessHold.networksChanged(networks);
+            wirelessMonitor = Distribution.get().createWirelessMonitor(this, this::wirelessChanged);
+            wirelessMonitor.start();
+            wirelessMonitor.networksChanged(networks);
         }
         return START_STICKY;
     }
     private boolean wirelessEnabled() {
-        return wirelessHold != null && android.provider.Settings.Global.getInt(
+        return wirelessMonitor != null && android.provider.Settings.Global.getInt(
             getContentResolver(), "adb_wifi_enabled", 0) == 1;
     }
 
     private final Runnable retryDiscovery = () -> {
         if (instance == this && Settings.enabled(this) && wirelessEnabled()
-                && desiredPort == 0 && !Settings.prefs(this).getBoolean("root_mode", false))
+                && desiredPort == 0 && !Distribution.get().rootMode(this))
             discoverWireless(false);
     };
     private int discoveryAttempt;
@@ -345,7 +346,7 @@ public final class SshdService extends Service {
         int token = discoveryGeneration;
         discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
-                    || Settings.prefs(this).getBoolean("root_mode", false)) return;
+                    || Distribution.get().rootMode(this)) return;
             if (port == 0 || desiredPort != port) vpnRetries.cancel();
             boolean lost = desiredPort > 0 && port == 0;
             desiredPort = port;
@@ -381,12 +382,12 @@ public final class SshdService extends Service {
             return true;
         }
         switch (TunnelActions.retry(active, Settings.enabled(activity), busy,
-                active && s.wirelessHold != null, active && s.wirelessEnabled(), active ? s.desiredPort : 0)) {
+                active && s.wirelessMonitor != null, active && s.wirelessEnabled(), active ? s.desiredPort : 0)) {
             case START: return select(activity, true);
             case KEEP: break;
             case REDISCOVER: s.discoverWireless(true); break;
             case RECHECK:
-                if (Settings.prefs(activity).getBoolean("root_mode", false) && s.desiredPort == 0)
+                if (Distribution.get().rootMode(activity) && s.desiredPort == 0)
                     s.checkRootGuard();
                 else s.reconcile();
                 break;
@@ -397,21 +398,14 @@ public final class SshdService extends Service {
     private void checkRootGuard() {
         cancelRootCheck();
         int token = ++discoveryGeneration;
-        rootGuardStatus = "Checking root ADB protection";
+        rootGuardStatus = Distribution.get().rootGuardProgress();
         publish(rootGuardStatus);
-        rootCheck = probes.submit(() -> {
-            String failure = null;
-            try { RootHelper.verifyGuard(); }
-            catch (IOException e) { failure = e.getMessage(); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); failure = "Root check interrupted"; }
-            final String error = failure;
-            main.post(() -> {
-                if (token != discoveryGeneration || !Settings.enabled(this) || !Settings.prefs(this).getBoolean("root_mode", false)) return;
-                rootGuardStatus = error;
-                if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
-                desiredPort = 5555; reconcile();
-            });
-        });
+        rootCheck = Distribution.get().verifyRootGuard(probes, error -> main.post(() -> {
+            if (token != discoveryGeneration || !Settings.enabled(this) || !Distribution.get().rootMode(this)) return;
+            rootGuardStatus = error;
+            if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
+            desiredPort = 5555; reconcile();
+        }));
     }
     private void cancelRootCheck() {
         Future<?> request = rootCheck;
@@ -448,7 +442,7 @@ public final class SshdService extends Service {
         }
         if (vpnTarget == candidate && (running || pendingPort == candidate)) return;
         startForPort(candidate, Build.VERSION.SDK_INT >= 30
-                && !Settings.prefs(this).getBoolean("root_mode", false), new TreeSet<>(vpn.addresses()));
+                && !Distribution.get().rootMode(this), new TreeSet<>(vpn.addresses()));
     }
 
     private void reconcile() {
@@ -467,7 +461,7 @@ public final class SshdService extends Service {
                 return;
             }
             startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 &&
-                    !Settings.prefs(this).getBoolean("root_mode", false), new TreeSet<>());
+                    !Distribution.get().rootMode(this), new TreeSet<>());
             return;
         }
         List<NetworkMonitor.Entry> allowed = NetworkMonitor.listenerNetworks(networks);
@@ -481,7 +475,7 @@ public final class SshdService extends Service {
             return;
         }
         if (desiredPort == 0) {
-            if (wirelessHold != null) publish(wirelessEnabled() ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
+            if (wirelessMonitor != null) publish(wirelessEnabled() ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
             else publish(rootGuardStatus != null ? rootGuardStatus : "Waiting for local ADB: configure the selected mode");
             return;
         }
@@ -489,10 +483,10 @@ public final class SshdService extends Service {
         if (pendingPort == desiredPort) return;
         SortedSet<String> addresses = new TreeSet<>();
         for (NetworkMonitor.Entry entry : allowed) addresses.addAll(entry.addresses);
-        startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 && !Settings.prefs(this).getBoolean("root_mode", false), addresses);
+        startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 && !Distribution.get().rootMode(this), addresses);
     }
     private void startForPort(int port, boolean wireless, SortedSet<String> addresses) {
-        boolean rootMode = Settings.prefs(this).getBoolean("root_mode", false);
+        boolean rootMode = Distribution.get().rootMode(this);
         stopProcess();
         if (serverStopped.getCount() != 0) {
             launchFailed("Previous SSH server is still stopping");
@@ -519,7 +513,7 @@ public final class SshdService extends Service {
             catch (IOException e) { failure = "Local ADB unavailable; configure debugging first"; }
             final String error = failure;
             main.post(() -> {
-                if (token != generation || !Settings.enabled(this) || rootMode != Settings.prefs(this).getBoolean("root_mode", false)) return;
+                if (token != generation || !Settings.enabled(this) || rootMode != Distribution.get().rootMode(this)) return;
                 if (vpnOnly != Settings.vpnOnly(this)) return;
                 if (vpnOnly && error != null) {
                     desiredPort = 0;
@@ -555,7 +549,10 @@ public final class SshdService extends Service {
                     File config = Settings.config(this);
                     List<String> arguments = new ArrayList<>(Arrays.asList("sshd", "-e", "-R", "-F", "-s", "-k", "-T", "3", "-c", "/system/bin/false"));
                     arguments.add("-p"); arguments.add("127.0.0.1:" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT);
-                    for (String address : addresses) { arguments.add("-p"); arguments.add(address + ":" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT); }
+                    for (String address : addresses) {
+                        arguments.add("-p");
+                        arguments.add(NetworkAddresses.listenSpec(address, name.krot.adbsshtunnel.BuildConfig.SSH_PORT));
+                    }
                     List<String> command = new ArrayList<>(Arrays.asList(
                         new File(getApplicationInfo().nativeLibraryDir, "libtunnel-server.so").getPath(),
                         Integer.toString(android.os.Process.myPid()), getApplicationInfo().nativeLibraryDir,
@@ -674,13 +671,13 @@ public final class SshdService extends Service {
     @Override public void onDestroy() {
         mobileStandby.close();
         chrome.close();
-        if (panRecovery != null) { panRecovery.close(); panRecovery = null; }
+        if (panMaintenance != null) { panMaintenance.close(); panMaintenance = null; }
         readsWifi = false;
         stopControlApi();
         closeVpn();
         if (instance == this) instance = null;
         cancelDiscovery();
-        if (wirelessHold != null) { wirelessHold.close(); wirelessHold = null; }
+        if (wirelessMonitor != null) { wirelessMonitor.close(); wirelessMonitor = null; }
         cancelRootCheck();
         stopNative();
         if (networkMonitor != null) networkMonitor.close(); networkMonitor = null; networks = Collections.emptyList();
@@ -693,11 +690,11 @@ public final class SshdService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
-        writer.println("ssh_enabled=" + Settings.enabled(this)
-            + " root_mode=" + Settings.prefs(this).getBoolean("root_mode", false));
+        writer.println("ssh_enabled=" + Settings.enabled(this));
+        Distribution.get().dump(writer, this);
         writer.println("chrome_background=" + chromeBackgroundState(this));
-        if (wirelessHold != null) wirelessHold.dump(writer);
+        if (wirelessMonitor != null) wirelessMonitor.dump(writer);
         else writer.println("wireless_hold: inactive");
-        if (panRecovery != null) writer.println("bluetooth_pan_recovery=" + panRecovery.state());
+        if (panMaintenance != null) writer.println("bluetooth_pan_recovery=" + panMaintenance.state());
     }
 }

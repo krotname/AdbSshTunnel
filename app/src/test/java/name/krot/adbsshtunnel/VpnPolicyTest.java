@@ -87,7 +87,7 @@ public final class VpnPolicyTest {
 
     @Test public void t04_t13IncompleteOrConflictingDataIsNotUsable() {
         for (VpnPolicy.State reason : List.of(VpnPolicy.State.WAITING,
-                VpnPolicy.State.CONFLICT, VpnPolicy.State.NO_IPV4, VpnPolicy.State.BLOCKED)) {
+                VpnPolicy.State.CONFLICT, VpnPolicy.State.NO_ADDRESS, VpnPolicy.State.BLOCKED)) {
             policy.observe(network, "tun8", 19, IP, reason);
             assertFalse(policy.confirm(policy.epoch()));
             assertTrue(policy.addresses().isEmpty());
@@ -97,6 +97,24 @@ public final class VpnPolicyTest {
         assertFalse(VpnPolicy.usable("::"));
         assertFalse(VpnPolicy.usable("224.0.0.1"));
         assertTrue(VpnPolicy.usable(IP));
+        for (String address : List.of("2001:db8::9", "fd12:3456:789a::1"))
+            assertTrue(address, VpnPolicy.usable(address));
+        for (String address : List.of("::", "::1", "fe80::1", "fe80::1%wlan0", "ff02::1",
+                "::ffff:10.0.0.1", "2001:db8::zz", "host.example")) {
+            assertFalse(address, VpnPolicy.usable(address));
+        }
+    }
+
+    @Test public void ipv6VpnBindingKeepsTheSameConfirmAndPlanContract() {
+        String ipv6 = "2001:db8:1::10";
+        policy.observe(network, "tun9", 21, ipv6, VpnPolicy.State.CONFIRM);
+        assertTrue(policy.addresses().isEmpty());
+        assertTrue(policy.confirm(policy.epoch()));
+        assertEquals(List.of(ipv6), policy.addresses());
+        assertEquals(43210, policy.plan(true, true, 43210));
+        policy.observe(new Object(), "tun9", 21, ipv6, VpnPolicy.State.CONFIRM);
+        assertTrue(policy.addresses().isEmpty());
+        assertTrue(policy.confirm(policy.epoch()));
     }
 
     @Test public void t06_t08_t10_t15_t20StoppedMissingKeysAndUnverifiedPort() {

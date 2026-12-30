@@ -1,4 +1,4 @@
-"""Validate the actual release manifests and native payloads for both distributions."""
+"""Validate actual release manifests, root-free Huawei payload, and native libraries."""
 import argparse
 from pathlib import Path
 import re
@@ -8,6 +8,7 @@ import zipfile
 
 
 ABIS = {'armeabi-v7a': (1, 40), 'arm64-v8a': (2, 183), 'x86_64': (2, 62)}
+FLAVORS = ('full', 'rustore', 'huawei')
 TUNNEL_SERVICE = 'com.hardbacknutter.sshd.SshdService'
 FGS_REQUIRED = {
     'android.permission.FOREGROUND_SERVICE',
@@ -18,6 +19,24 @@ FGS_FORBIDDEN = {
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
 }
 CONNECTED_DEVICE_TYPE = 0x10
+ROOT_COMPONENTS = ('RootSetupReceiver', 'RootMaintenanceJob')
+ROOT_CLASSES = (
+    'RootHelper', 'RootSettings', 'RootPolicy', 'RootSession', 'RootGuardCheck',
+    'RootRetryBackoff', 'RootMaintenanceJob', 'RootSetupReceiver', 'RootWifiIdentityRoot',
+    'RootWifiSnapshot', 'BluetoothPanRecoveryRoot', 'BluetoothPanRecovery',
+    'WirelessDebuggingHold', 'WirelessHoldPolicy',
+)
+ROOT_TEXT = re.compile(
+    r'(?i)(\broot\b|\bsu -c\b|su was not found|program \\?"su\\?"|\bra[ií]z\b|superuser|'
+    r'root[-_ ]controller|WRITE_SECURE_SETTINGS|keep-enabled|persistent protected ADB)')
+FORBIDDEN_DEX_LITERALS = (
+    '/data/adb/adb-ssh-tunnel/root-controller', 'Root required', 'Cannot run program "su"',
+    'Root controller request failed', 'Root ADB', 'Install / update ADB controller',
+    'Root check failed', 'Root helper', 'Persistent protected ADB',
+    'Keep Wireless Debugging enabled', 'WRITE_SECURE_SETTINGS', 'root_guard_ready',
+    'USB debugging needs root', 'USB debugging requires root', 'use root mode',
+    'Endpoint is not root ADB', 'Invalid root ADB port',
+)
 
 
 def validate_executable(image, abi):
@@ -68,17 +87,68 @@ def validate_foreground_service(permissions, manifest_tree, flavor):
     raise SystemExit(flavor + ': ' + TUNNEL_SERVICE + ' service declaration not found')
 
 
+def validate_no_root_components(manifest_tree, flavor):
+    if flavor != 'huawei':
+        return
+    found = [name for name in ROOT_COMPONENTS if name in manifest_tree]
+    if found:
+        raise SystemExit('huawei: forbidden manifest components: ' + ', '.join(found))
+
+
+def validate_r8_mapping(mapping, flavor):
+    if flavor != 'huawei':
+        return
+    found = [name for name in ROOT_CLASSES if re.search(r'\b' + re.escape(name) + r'\b', mapping)]
+    if found:
+        raise SystemExit('huawei: forbidden root classes in R8 mapping: ' + ', '.join(found))
+
+
+def root_resource_hits(resources):
+    """Return visible resource values or resource entries that still mention root features."""
+    hits = []
+    for line in resources.splitlines():
+        if ROOT_TEXT.search(line):
+            hits.append(line.strip())
+    for value in re.findall(r'\(string(?:8|16)?\)\s+"((?:[^"\\]|\\.)*)"', resources):
+        if ROOT_TEXT.search(value):
+            hits.append(value)
+    return hits
+
+
+def dex_strings(data):
+    count, table = struct.unpack_from('<II', data, 56)
+    for index in range(count):
+        offset = struct.unpack_from('<I', data, table + index * 4)[0]
+        while data[offset] & 0x80:
+            offset += 1
+        offset += 1  # ULEB128 UTF-16 length, then modified UTF-8.
+        yield data[offset:data.index(b'\0', offset)].decode('utf-8', errors='replace')
+
+
+def forbidden_dex_hits(strings):
+    hits = set()
+    for value in strings:
+        if value == 'su' or value.startswith('su -c'):
+            hits.add(value)
+        for token in FORBIDDEN_DEX_LITERALS:
+            if token in value:
+                hits.add(value)
+    return sorted(hits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--aapt', required=True)
+    parser.add_argument('--flavor', choices=FLAVORS, action='append')
     args = parser.parse_args()
+    flavors = args.flavor or FLAVORS
     root = Path(__file__).resolve().parents[1]
     config = (root / 'app/build.gradle').read_text(encoding='utf-8')
     version = re.search(r"versionName '([^']+)'", config).group(1)
     code = re.search(r'versionCode (\d+)', config).group(1)
     permission_sets = {}
     native_payloads = {}
-    for flavor in ('full', 'rustore'):
+    for flavor in flavors:
         apks = list((root / f'app/build/outputs/apk/{flavor}/release').glob('*-unsigned.apk'))
         if len(apks) != 1:
             raise SystemExit(f'{flavor}: expected one unsigned release APK, found {len(apks)}')
@@ -97,29 +167,56 @@ def main():
         manifest_tree = subprocess.check_output(
             [args.aapt, 'dump', 'xmltree', str(apk), 'AndroidManifest.xml'], text=True)
         validate_foreground_service(permissions, manifest_tree, flavor)
+        validate_no_root_components(manifest_tree, flavor)
         has_hold = 'android.permission.WRITE_SECURE_SETTINGS' in permissions
         if has_hold != (flavor == 'full'):
             raise SystemExit(f'{flavor}: incorrect WRITE_SECURE_SETTINGS declaration')
         permission_sets[flavor] = permissions
         with zipfile.ZipFile(apk) as archive:
+            names = archive.namelist()
+            if flavor == 'huawei':
+                root_names = [name for name in names if 'root-controller' in name]
+                if root_names:
+                    raise SystemExit(f'huawei: root artifacts packaged: {root_names}')
             for abi in ABIS:
-                for name in (f'assets/{abi}/root-controller', f'lib/{abi}/libjni-dropbear.so',
-                             f'lib/{abi}/libtunnel-server.so'):
-                    if archive.getinfo(name).file_size == 0:
-                        raise SystemExit(f'{flavor}: empty native payload {name}')
+                required = [f'lib/{abi}/libjni-dropbear.so', f'lib/{abi}/libtunnel-server.so']
+                if flavor != 'huawei':
+                    required.append(f'assets/{abi}/root-controller')
+                for name in required:
+                    if name not in names or archive.getinfo(name).file_size == 0:
+                        raise SystemExit(f'{flavor}: missing or empty native payload {name}')
                     image = archive.read(name)
-                    if flavor == 'full':
-                        native_payloads[name] = image
-                    elif native_payloads[name] != image:
+                    if name in native_payloads and native_payloads[name] != image:
                         raise SystemExit(f'{flavor}: native payload differs from full: {name}')
-                for name in (f'lib/{abi}/libtunnel-server.so', f'assets/{abi}/root-controller'):
+                    native_payloads[name] = image
+                for name in ([f'lib/{abi}/libtunnel-server.so'] +
+                             ([f'assets/{abi}/root-controller'] if flavor != 'huawei' else [])):
                     try:
                         validate_executable(archive.read(name), abi)
                     except ValueError as error:
                         raise SystemExit(f'{flavor}: {error}: {name}') from error
+            if flavor == 'huawei':
+                strings = [value for name in names if re.fullmatch(r'classes\d*\.dex', name)
+                           for value in dex_strings(archive.read(name))]
+                hits = forbidden_dex_hits(strings)
+                if hits:
+                    raise SystemExit('huawei: forbidden DEX strings: ' + ', '.join(hits[:10]))
+        if flavor == 'huawei':
+            resources = subprocess.check_output([args.aapt, 'dump', 'resources', str(apk)], text=True)
+            hits = root_resource_hits(resources)
+            if hits:
+                raise SystemExit('huawei: forbidden root resources: ' + ' | '.join(hits[:5]))
+        mapping = root / f'app/build/outputs/mapping/{flavor}Release/mapping.txt'
+        if not mapping.is_file():
+            raise SystemExit(f'{flavor}: R8 mapping is missing: {mapping}')
+        validate_r8_mapping(mapping.read_text(encoding='utf-8'), flavor)
         print(f'{flavor}: {version}, package and native payloads verified; keep-enabled={has_hold}')
-    if permission_sets['full'] - {'android.permission.WRITE_SECURE_SETTINGS'} != permission_sets['rustore']:
-        raise SystemExit('Unexpected permission differences between distributions')
+    if {'full', 'rustore'} <= set(permission_sets):
+        if permission_sets['full'] - {'android.permission.WRITE_SECURE_SETTINGS'} != permission_sets['rustore']:
+            raise SystemExit('Unexpected permission differences between full and rustore')
+    if {'rustore', 'huawei'} <= set(permission_sets):
+        if permission_sets['rustore'] != permission_sets['huawei']:
+            raise SystemExit('Unexpected permission differences between rustore and huawei')
 
 
 if __name__ == '__main__':

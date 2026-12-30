@@ -1,0 +1,10 @@
+<resources>
+    <string name="usb_failed">No se pudo cambiar la depuración USB. El estado mostrado se lee desde Android. Abra Opciones para desarrolladores; la carga y los ajustes de red SSH no se modifican.</string>
+    <string name="cdp_intro">Abra una pestaña normal de Chrome en el teléfono. Para usar CDP con Chrome en segundo plano, inicie el túnel y active «Mantener Chrome activo». El ordenador necesita Android SDK Platform-Tools y autorización ADB. No se requiere acceso adicional.</string>
+    <string name="cdp_background_waiting">Inicie el túnel para mantener Chrome activo.</string>
+    <string name="cdp_wifi_help">Active este túnel SSH, permita la red actual y la clave SSH del ordenador. Primero conecte ADB en modo Depuración inalámbrica, incluida la autorización RSA/emparejamiento de Android. Sustituya PHONE_ADDRESS, USER y YOUR_KEY; fije la clave pública del servidor en known_hosts (consulte Conexión). Ejecute SSH en la terminal 1 y déjela abierta. Ejecute los comandos ADB en la terminal 2. CDP usa ADB dentro de SSH, no un reenvío SSH directo al puerto 9222.</string>
+    <string name="android10_legacy_setup">En Android 10, active la depuración USB, conecte el teléfono a un ordenador de confianza, acepte su solicitud RSA y ejecute adb -d tcpip 5555. Después active este túnel. Repita la activación USB tras cada reinicio del teléfono. Esto también abre el puerto ADB 5555 de Android en la red: use solo una red de confianza. Ejecute adb usb en el ordenador conectado para cerrar el ADB de red al terminar. La autorización RSA de Android y las claves SSH siguen siendo necesarias.</string>
+    <string name="wireless_short">Empareje este teléfono con un ordenador de confianza.</string>
+    <string name="problem_wireless_what">El túnel funciona mediante la Depuración inalámbrica de Android y ahora está desactivada.</string>
+    <string name="problem_adb_todo">1. Abra el modo ADB y compruebe la configuración.\n2. Active la Depuración inalámbrica en Opciones para desarrolladores.\n3. Después pulse Reintentar.</string>
+</resources>

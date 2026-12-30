@@ -12,6 +12,9 @@ import java.util.*;
 import name.krot.adbsshtunnel.*;
 
 /** JNI keeps its upstream class name. The server always runs under the app UID. */
+// Lint loses the main service's connectedDevice attribute when a flavor manifest adds
+// root-only services; check-release-apks.py verifies the merged manifest of every APK.
+@android.annotation.SuppressLint("ForegroundServiceType")
 public final class SshdService extends Service {
     static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;

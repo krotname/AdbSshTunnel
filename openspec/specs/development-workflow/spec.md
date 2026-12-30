@@ -184,6 +184,7 @@ Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` к
 #### Scenario: Состав проверок Huawei
 - **WHEN** обязательный Android job запускает проверки дистрибутивов
 - **THEN** он запускает `testHuaweiReleaseUnitTest`, `lintHuaweiRelease`, `assembleHuaweiRelease`, `test-huawei-distribution.py`, `test-release-apks.py` и `tools/test-tunnel-vpn.c`
+- **AND** source set Huawei включает `generated/tunnel-jni/common` для обеих native-библиотек и не включает `generated/root-controller-assets/common`
 - **AND** release-проверка отклоняет `WRITE_SECURE_SETTINGS`, компоненты `RootSetupReceiver`/`RootMaintenanceJob`, root-ассеты, root-строки в resource table/DEX, root-классы в R8 mapping и отличие общих native-библиотек от Full
 - **AND** статические тесты проверяют privacy gate до запуска UI, ссылку в настройках, переопределение root-чувствительных строк во всех локалях и отсутствие root-исходников в main/Huawei
 

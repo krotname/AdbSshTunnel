@@ -7,4 +7,11 @@
     <string name="wireless_short">Koppeln Sie dieses Telefon mit einem vertrauenswürdigen Computer.</string>
     <string name="problem_wireless_what">Der Tunnel funktioniert über Android Wireless Debugging und ist derzeit ausgeschaltet.</string>
     <string name="problem_adb_todo">1. Öffnen Sie den ADB-Modus und prüfen Sie die Einrichtung.\n2. Aktivieren Sie Wireless Debugging in den Entwickleroptionen.\n3. Tippen Sie dann auf „Erneut versuchen“.</string>
+    <string name="privacy_gate_title">Datenschutz und Daten</string>
+    <string name="privacy_gate_body">ADB SSH Tunnel (Entwickler Kreout) speichert Einstellungen, Netzwerkregeln, vertrauenswürdige öffentliche SSH-Schlüssel, Verbindungsdaten und Schlafstatistiken nur auf diesem Gerät. Es gibt keine Konten, Werbung, In-App-Käufe oder Analyse-SDKs.\n\nDer Standortzugriff dient nur zum Lesen des aktuellen Wi-Fi-Namens; der Telefonstatus identifiziert den Mobilfunkanbieter. Ein vom Benutzer gestarteter connectedDevice-Foreground-Service hält die Tunnelverbindung aktiv, solange er eingeschaltet ist.\n\nLesen Sie die Datenschutzerklärung vor der Annahme. Vor dem Drücken von „Akzeptieren“ wird keine App-Funktion aktiviert.</string>
+    <string name="privacy_gate_accept">Akzeptieren und fortfahren</string>
+    <string name="privacy_gate_decline">Ablehnen und beenden</string>
+    <string name="privacy_gate_error">Die Annahme konnte nicht gespeichert werden. Versuchen Sie es erneut.</string>
+    <string name="privacy_policy_title">Datenschutzerklärung</string>
+    <string name="privacy_policy_unavailable">Öffnen Sie die Richtlinie im Browser: %1$s</string>
 </resources>

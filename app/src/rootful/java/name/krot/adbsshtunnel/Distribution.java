@@ -137,6 +137,6 @@ public final class Distribution implements DistributionApi {
     }
 
     @Override public void dump(PrintWriter writer, Context context) {
-        writer.println("root_mode=" + rootMode(context));
+        writer.print(" root_mode=" + rootMode(context));
     }
 }

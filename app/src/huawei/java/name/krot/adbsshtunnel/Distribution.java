@@ -36,7 +36,7 @@ public final class Distribution implements DistributionApi {
     }
 
     @Override public void setAdbMode(Context context, boolean root) {
-        Settings.prefs(context).edit().putBoolean("root_mode", false).commit();
+        // The Huawei build never reads a saved root ADB preference.
     }
 
     @Override public boolean guardReady(Intent intent) { return false; }
@@ -101,6 +101,6 @@ public final class Distribution implements DistributionApi {
     @Override public String rootWifiHiddenReason(Context context) { return null; }
 
     @Override public void dump(PrintWriter writer, Context context) {
-        writer.println("adb_mode=wireless");
+        writer.print(" adb_mode=wireless");
     }
 }

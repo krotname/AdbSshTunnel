@@ -69,6 +69,7 @@ android {
         huawei {
             java.srcDirs = ['src/huawei/java']
             res.srcDirs = ['src/huawei/res']
+            jniLibs.srcDir layout.buildDirectory.dir('generated/tunnel-jni/common')
         }
         testFull.java.srcDir 'src/testRootful/java'
         testRustore.java.srcDir 'src/testRootful/java'

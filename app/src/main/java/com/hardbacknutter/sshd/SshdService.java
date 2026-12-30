@@ -690,8 +690,9 @@ public final class SshdService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
-        writer.println("ssh_enabled=" + Settings.enabled(this));
+        writer.print("ssh_enabled=" + Settings.enabled(this));
         Distribution.get().dump(writer, this);
+        writer.println();
         writer.println("chrome_background=" + chromeBackgroundState(this));
         if (wirelessMonitor != null) wirelessMonitor.dump(writer);
         else writer.println("wireless_hold: inactive");

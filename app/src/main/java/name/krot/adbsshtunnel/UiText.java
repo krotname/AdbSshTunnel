@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.text.TextUtils;
 import androidx.core.content.ContextCompat;
+import java.util.List;
 
 /** Presentation of backend states; never changes tunnel or network decisions. */
 public final class UiText {
@@ -20,7 +21,8 @@ public final class UiText {
     /** Why Android hides the name of the current network of this kind, worded as what restores it. */
     public static String hiddenReason(Context context, NetworkSettings.Kind kind) {
         if (kind == NetworkSettings.Kind.WIFI) {
-            if (NetworkMonitor.usesRootWifi(context)) return context.getString(R.string.hidden_wifi_root);
+            String privileged = Distribution.get().rootWifiHiddenReason(context);
+            if (privileged != null) return privileged;
             if (!granted(context, Manifest.permission.ACCESS_FINE_LOCATION))
                 return context.getString(R.string.hidden_wifi_permission);
             return context.getString(locationOn(context) ? R.string.hidden_wifi : R.string.hidden_wifi_location);
@@ -54,7 +56,7 @@ public final class UiText {
         if ("Guest Wi-Fi connected".equals(state)) return Tone.READY;
         if (state != null && state.startsWith("Guest Wi-Fi ")) return Tone.WORKING;
         if (state == null || state.equals("Starting") || state.equals("Stopped")
-            || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB "))
+            || state.startsWith("Checking "))
             return Tone.WORKING;
         if (state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Tone.READY;
         return Tone.ATTENTION;
@@ -80,7 +82,8 @@ public final class UiText {
     }
     public static String status(Context context, String state) {
         if (state == null) return "";
-        if (isSuMissing(state)) return context.getString(R.string.root_su_missing);
+        String external = Distribution.get().localizeStatus(context, state);
+        if (external != null) return external;
         int id = 0;
         switch (state) {
             case "Stopped": id = R.string.stopped; break;
@@ -90,7 +93,6 @@ public final class UiText {
             case "Guest Wi-Fi connected": id = R.string.guest_active; break;
             case "Starting": id = R.string.starting; break;
             case "Waiting for Wireless Debugging": id = R.string.waiting_wireless; break;
-            case "Checking root ADB protection": id = R.string.checking_root; break;
             case "Open the app to identify Wi-Fi": id = R.string.open_wifi; break;
             case "No available Wi-Fi, mobile or Bluetooth network": id = R.string.no_internet_network; break;
             case "SSH closed: no allowed network. Check lists and Android permissions": id = R.string.ssh_closed; break;
@@ -139,49 +141,54 @@ public final class UiText {
     public enum Fix { KEYS, PERMISSIONS, INTERNET, ACCESS, DEVELOPER, ADB, RETRY }
 
     /** A backend state explained in plain words: what happened, what to do, and where. */
-    public enum Problem {
-        NONE(0, 0, 0, 0, Fix.RETRY, false),
-        KEYS(R.drawable.ic_key, R.string.problem_keys_title, R.string.problem_keys_what,
-            R.string.problem_keys_todo, Fix.KEYS, false),
-        WIFI_IDENTITY(R.drawable.ic_lock, R.string.problem_wifi_title, R.string.problem_wifi_what,
-            R.string.problem_wifi_todo, Fix.PERMISSIONS, false),
-        NO_NETWORK(R.drawable.ic_network, R.string.problem_offline_title, R.string.problem_offline_what,
-            R.string.problem_offline_todo, Fix.INTERNET, false),
-        NETWORK_BLOCKED(R.drawable.ic_network, R.string.problem_blocked_title, R.string.problem_blocked_what,
-            R.string.problem_blocked_todo, Fix.ACCESS, false),
-        WIRELESS(R.drawable.ic_adb, R.string.problem_wireless_title, R.string.problem_wireless_what,
-            R.string.problem_wireless_todo, Fix.DEVELOPER, false),
-        ADB_NOT_READY(R.drawable.ic_adb, R.string.problem_adb_title, R.string.problem_adb_what,
-            R.string.problem_adb_todo, Fix.ADB, true),
-        DISCOVERY(R.drawable.ic_adb, R.string.problem_discovery_title, R.string.problem_discovery_what,
-            R.string.problem_discovery_todo, Fix.DEVELOPER, true),
-        ROOT_MISSING(R.drawable.ic_shield, R.string.problem_noroot_title, R.string.problem_noroot_what,
-            R.string.problem_noroot_todo, Fix.ADB, false),
-        ROOT_FAILED(R.drawable.ic_shield, R.string.problem_root_title, R.string.problem_root_what,
-            R.string.problem_root_todo, Fix.ADB, true),
-        SSH_FAILED(R.drawable.ic_warning, R.string.problem_ssh_title, R.string.problem_ssh_what,
-            R.string.problem_ssh_todo, Fix.RETRY, false),
-        UNKNOWN(R.drawable.ic_warning, R.string.problem_unknown_title, R.string.problem_unknown_what,
+    public static final class Problem {
+        public static final Problem NONE = new Problem("NONE", 0, 0, 0, 0, Fix.RETRY, false);
+        public static final Problem KEYS = new Problem("KEYS", R.drawable.ic_key, R.string.problem_keys_title,
+            R.string.problem_keys_what, R.string.problem_keys_todo, Fix.KEYS, false);
+        public static final Problem WIFI_IDENTITY = new Problem("WIFI_IDENTITY", R.drawable.ic_lock,
+            R.string.problem_wifi_title, R.string.problem_wifi_what, R.string.problem_wifi_todo, Fix.PERMISSIONS, false);
+        public static final Problem NO_NETWORK = new Problem("NO_NETWORK", R.drawable.ic_network,
+            R.string.problem_offline_title, R.string.problem_offline_what, R.string.problem_offline_todo, Fix.INTERNET, false);
+        public static final Problem NETWORK_BLOCKED = new Problem("NETWORK_BLOCKED", R.drawable.ic_network,
+            R.string.problem_blocked_title, R.string.problem_blocked_what, R.string.problem_blocked_todo, Fix.ACCESS, false);
+        public static final Problem WIRELESS = new Problem("WIRELESS", R.drawable.ic_adb,
+            R.string.problem_wireless_title, R.string.problem_wireless_what, R.string.problem_wireless_todo, Fix.DEVELOPER, false);
+        public static final Problem ADB_NOT_READY = new Problem("ADB_NOT_READY", R.drawable.ic_adb,
+            R.string.problem_adb_title, R.string.problem_adb_what, R.string.problem_adb_todo, Fix.ADB, true);
+        public static final Problem DISCOVERY = new Problem("DISCOVERY", R.drawable.ic_adb,
+            R.string.problem_discovery_title, R.string.problem_discovery_what,
+            R.string.problem_discovery_todo, Fix.DEVELOPER, true);
+        public static final Problem SSH_FAILED = new Problem("SSH_FAILED", R.drawable.ic_warning,
+            R.string.problem_ssh_title, R.string.problem_ssh_what, R.string.problem_ssh_todo, Fix.RETRY, false);
+        public static final Problem UNKNOWN = new Problem("UNKNOWN", R.drawable.ic_warning,
+            R.string.problem_unknown_title, R.string.problem_unknown_what,
             R.string.problem_unknown_todo, Fix.RETRY, false);
+        private static final List<Problem> ALL = List.of(NONE, KEYS, WIFI_IDENTITY, NO_NETWORK,
+            NETWORK_BLOCKED, WIRELESS, ADB_NOT_READY, DISCOVERY, SSH_FAILED, UNKNOWN);
 
+        public final String name;
         public final int icon, title, what, todo;
         public final Fix fix;
         /** Also offer "Try again" next to the main button. */
         public final boolean retry;
 
-        Problem(int icon, int title, int what, int todo, Fix fix, boolean retry) {
+        public Problem(String name, int icon, int title, int what, int todo, Fix fix, boolean retry) {
+            this.name = name;
             this.icon = icon; this.title = title; this.what = what; this.todo = todo;
             this.fix = fix; this.retry = retry;
         }
     }
 
+    public static List<Problem> allProblems() { return Problem.ALL; }
+
     /** Explains every state that {@link #tone} marks as needing attention; NONE for normal progress. */
     public static Problem problem(String state) {
+        Problem external = Distribution.get().classifyProblem(state);
+        if (external != null) return external;
         if (state != null && state.startsWith("Guest Wi-Fi ")) return Problem.NONE;
         if (state == null || state.equals("Starting") || state.equals("Stopped")
-            || state.equals("Checking root ADB protection") || state.startsWith("Checking local ADB ")
+            || state.startsWith("Checking ")
             || state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Problem.NONE;
-        if (isSuMissing(state)) return Problem.ROOT_MISSING;
         switch (state) {
             case "Open the app to identify Wi-Fi": return Problem.WIFI_IDENTITY;
             case "No available Wi-Fi, mobile or Bluetooth network": return Problem.NO_NETWORK;
@@ -192,14 +199,11 @@ public final class UiText {
             case "Local ADB unavailable; configure debugging first": return Problem.ADB_NOT_READY;
             case "SSH listener failed":
             case "SSH exited; enable the tunnel to retry": return Problem.SSH_FAILED;
-            case "Unsupported controller ABI":
-            case "Cannot prepare root controller": return Problem.ROOT_FAILED;
             default: break;
         }
         if (state.equals("ADB discovery unavailable") || state.startsWith("ADB discovery unavailable: "))
             return Problem.DISCOVERY;
         if (KEY_ERRORS.contains(state) || KEY_DAMAGE.contains(state)) return Problem.KEYS;
-        if (state.startsWith("Cannot run program \"su\"") || state.startsWith("Root ")) return Problem.ROOT_FAILED;
         return Problem.UNKNOWN;
     }
 
@@ -219,17 +223,9 @@ public final class UiText {
         return !enabled && problem(state) == Problem.KEYS;
     }
 
-    static boolean isSuMissing(String error) {
-        return error != null && (error.equals("Cannot run program \"su\": error=2")
-            || error.startsWith("Cannot run program \"su\": error=2,"));
-    }
-    public static String rootError(Context context, String error) {
-        if (isSuMissing(error)) return context.getString(R.string.root_su_missing);
-        return error == null ? "" : error;
-    }
     public static String diagnostics(Context context, String value) {
-        value = value.replace("External IPv4: ", context.getString(R.string.diag_external));
-        value = value.replace("Active interface IPv4: ", context.getString(R.string.diag_interface));
+        value = value.replace("External IP: ", context.getString(R.string.diag_external));
+        value = value.replace("Active interface IP: ", context.getString(R.string.diag_interface));
         value = value.replace("none", context.getString(R.string.diag_none));
         value = value.replace("VPN is active. The external address may identify its exit; incoming access to this phone requires a separate route.", context.getString(R.string.diag_vpn));
         value = value.replace("The interface uses carrier NAT space (100.64.0.0/10). Direct incoming access needs a public IPv4 from the operator or another tunnel.", context.getString(R.string.diag_cgnat));

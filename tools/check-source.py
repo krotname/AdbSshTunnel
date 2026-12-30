@@ -8,9 +8,9 @@ root = Path(__file__).resolve().parents[1]
 files = [p for p in root.rglob('*') if p.is_file() and not any(x in p.relative_to(root).parts for x in ('.git', 'vendor', '.gradle', 'build', 'state', 'node_modules', '__pycache__'))]
 for p in files:
     if p.suffix == '.xml': ET.parse(p)
-    if p.suffix == '.py': ast.parse(p.read_text(), filename=str(p))
+    if p.suffix == '.py': ast.parse(p.read_text(encoding='utf-8'), filename=str(p))
     if p.suffix in {'.java', '.gradle', '.sh', '.py', '.md', '.xml', '.yml'}:
-        text = p.read_text()
+        text = p.read_text(encoding='utf-8')
         for pattern in (r'192\.168\.1\.', r'\bRFCY[A-Z0-9]{6,}\b', r'BEGIN (?:OPENSSH|RSA|EC) PRIVATE KEY'):
             if re.search(pattern, text): raise SystemExit(f'Private data or prohibited attribution in {p.relative_to(root)}')
 manifest = ET.parse(root / 'app/src/main/AndroidManifest.xml').getroot()

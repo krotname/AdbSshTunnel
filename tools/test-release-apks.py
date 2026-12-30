@@ -86,5 +86,42 @@ class ForegroundServiceTests(unittest.TestCase):
             release_apks.validate_foreground_service(self.permissions(), manifest_tree(service_name='x.Other'), 'full')
 
 
+class DistributionBoundaryTests(unittest.TestCase):
+    def test_huawei_resource_scan_rejects_root_wording_in_every_locale(self):
+        for text in (
+            'resource 0x7f010001 string/root_adb: t=0x03 d=...\n'
+            '      (string8) "Root ADB (port 5555)"\n',
+            'resource 0x7f010001 string/usb_failed: ...\n      (string8) "Compruebe la raíz."\n',
+            'resource 0x7f010001 string/wireless_hold_setup: ...\n'
+            '      (string8) "pm grant ... WRITE_SECURE_SETTINGS"\n',
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(release_apks.root_resource_hits(text))
+
+    def test_huawei_resource_scan_accepts_manual_non_root_ui(self):
+        safe = ('resource 0x7f010001 string/wireless_manual: ...\n'
+                '      (string8) "Enable Wireless Debugging manually in Developer options."\n')
+        self.assertEqual([], release_apks.root_resource_hits(safe))
+
+    def test_huawei_dex_scan_rejects_privileged_command_or_controller_literals(self):
+        for value in ('su', 'su -c id', '/data/adb/adb-ssh-tunnel/root-controller',
+                      'Root required', 'Install / update ADB controller', 'root_guard_ready'):
+            with self.subTest(value=value):
+                self.assertTrue(release_apks.forbidden_dex_hits([value, 'status', 'root_mode']))
+        self.assertEqual([], release_apks.forbidden_dex_hits(['root_mode', 'Wireless Debugging', 'adb_mode']))
+
+    def test_huawei_manifest_cannot_declare_root_components(self):
+        with self.assertRaisesRegex(SystemExit, 'RootMaintenanceJob'):
+            release_apks.validate_no_root_components(
+                'A: android:name="name.krot.adbsshtunnel.RootMaintenanceJob"', 'huawei')
+        release_apks.validate_no_root_components('A: android:name=".MainActivity"', 'huawei')
+
+    def test_huawei_r8_mapping_must_not_contain_root_classes(self):
+        with self.assertRaisesRegex(SystemExit, 'RootHelper'):
+            release_apks.validate_r8_mapping('name.krot.adbsshtunnel.RootHelper -> a.b:', 'huawei')
+        release_apks.validate_r8_mapping('name.krot.adbsshtunnel.Settings -> a.a:', 'huawei')
+        release_apks.validate_r8_mapping('name.krot.adbsshtunnel.RootHelper -> a.b:', 'full')
+
+
 if __name__ == '__main__':
     unittest.main()

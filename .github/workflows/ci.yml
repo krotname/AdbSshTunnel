@@ -55,11 +55,18 @@ jobs:
         run: |
           python3 tools/check-api-contract.py docs/api/openapi.json
           python3 tools/test-adbsshctl.py
+      - name: Distribution boundary regression
+        shell: bash
+        run: |
+          python3 tools/test-huawei-distribution.py
+          python3 tools/test-release-apks.py
       - name: Native connection lifecycle regression
         shell: bash
         run: |
           cc -std=c11 -Wall -Wextra -Werror tools/test-tunnel-parent.c -o "$RUNNER_TEMP/tunnel-parent-test"
           "$RUNNER_TEMP/tunnel-parent-test"
+          cc -std=c11 -Wall -Wextra -Werror tools/test-tunnel-vpn.c -o "$RUNNER_TEMP/tunnel-vpn-test"
+          "$RUNNER_TEMP/tunnel-vpn-test"
           cc -std=c11 -Wall -Wextra -Werror tools/test-root-controller.c -o "$RUNNER_TEMP/root-controller-test"
           "$RUNNER_TEMP/root-controller-test"
           cc -std=c11 -Wall -Wextra -Werror app/src/main/cpp/root-controller.c -o "$RUNNER_TEMP/root-controller-compile-check"

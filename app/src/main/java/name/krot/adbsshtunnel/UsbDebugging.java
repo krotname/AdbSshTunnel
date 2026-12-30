@@ -55,14 +55,10 @@ public final class UsbDebugging {
         return reported;
     }
     public static UsbControlPolicy.Backend backend(Context c) {
-        boolean grant = BuildConfig.WIRELESS_HOLD_SUPPORTED && c.checkSelfPermission(
-            android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED;
-        return UsbControlPolicy.backend(RootSettings.configured(c), grant);
+        return Distribution.get().usbBackend(c);
     }
     private static Integer readRootState() throws IOException, InterruptedException {
-        Integer observed = UsbControlPolicy.rootState(RootHelper.status());
-        if (observed == null) throw new IOException("Controller did not return a verified USB state");
-        return observed;
+        return Distribution.get().readRootUsbState();
     }
     public static void refreshState(Context context) {
         if (backend(context) != UsbControlPolicy.Backend.ROOT || busy.get() || !reading.compareAndSet(false, true)) return;
@@ -79,7 +75,7 @@ public final class UsbDebugging {
     }
     public static boolean request(Context context, boolean enabled, Consumer<String> completed) {
         if (backend(context) == UsbControlPolicy.Backend.SECURE_SETTINGS && systemState(context) == null) {
-            completed.accept("USB debugging state is not readable on this Android version; use root mode or system settings");
+            completed.accept(Distribution.get().usbUnreadableError(context));
             return true;
         }
         if (!busy.compareAndSet(false, true)) return false;
@@ -89,12 +85,12 @@ public final class UsbDebugging {
             String failure = null;
             try {
                 switch (backend(app)) {
-                    case ROOT: RootHelper.setUsbDebugging(app, enabled); break;
+                    case ROOT: Distribution.get().setRootUsbState(app, enabled); break;
                     case SECURE_SETTINGS:
                         if (!Settings.Global.putInt(app.getContentResolver(), "adb_enabled", enabled ? 1 : 0))
                             throw new IOException("Android rejected USB debugging setting");
                         break;
-                    default: throw new IOException("USB debugging requires root or a system settings grant");
+                    default: throw new IOException(Distribution.get().usbBackendError(app));
                 }
                 long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
                 Integer observed;

@@ -7,19 +7,6 @@ public final class UiTextTest {
     private static final String READY_STATE = "SSH :" + BuildConfig.SSH_PORT + " → ADB :5555 · client target 127.0.0.1:5555";
     private static final String READY_ADB_STATE = "SSH :" + BuildConfig.SSH_PORT + " → ADB :37211 · client target 127.0.0.1:5555";
     private static final String NO_NETWORK = "No available Wi-Fi, mobile or Bluetooth network";
-    @Test public void identifiesMissingSuIncludingPreviouslySavedErrors() {
-        assertTrue(UiText.isSuMissing("Cannot run program \"su\": error=2, No such file or directory"));
-        assertTrue(UiText.isSuMissing("Cannot run program \"su\": error=2"));
-    }
-
-    @Test public void doesNotMislabelDeniedRootOrMissingControllerAsMissingSu() {
-        assertFalse(UiText.isSuMissing("Cannot run program \"su\": error=13, Permission denied"));
-        assertFalse(UiText.isSuMissing("Cannot run program \"su\": error=20, Not a directory"));
-        assertFalse(UiText.isSuMissing("Root controller request failed (exit 127): No such file or directory"));
-        assertFalse(UiText.isSuMissing("Cannot run program \"sh\": error=2, No such file or directory"));
-        assertFalse(UiText.isSuMissing(null));
-    }
-
     @Test public void mapsBackendStatesToMainScreenTone() {
         assertEquals(UiText.Tone.OFF, UiText.tone(false, READY_STATE));
         assertEquals(UiText.Tone.OFF, UiText.tone(false, "Import between 1 and 32 public keys"));
@@ -69,22 +56,18 @@ public final class UiTextTest {
         assertEquals(UiText.Problem.WIRELESS, UiText.problem("Wireless Debugging stopped; enable it in Developer options"));
         assertEquals(UiText.Problem.ADB_NOT_READY, UiText.problem("Local ADB unavailable; configure debugging first"));
         assertEquals(UiText.Problem.DISCOVERY, UiText.problem("ADB discovery unavailable: timeout"));
-        assertEquals(UiText.Problem.ROOT_MISSING,
-            UiText.problem("Cannot run program \"su\": error=2, No such file or directory"));
-        assertEquals(UiText.Problem.ROOT_FAILED, UiText.problem("Cannot run program \"su\": error=13, Permission denied"));
-        assertEquals(UiText.Problem.ROOT_FAILED, UiText.problem("Root controller request failed (exit 1)"));
         assertEquals(UiText.Problem.SSH_FAILED, UiText.problem("SSH listener failed"));
         assertEquals(UiText.Problem.UNKNOWN, UiText.problem("Something nobody expected"));
     }
 
     @Test public void everyProblemHasIconTextAndAFix() {
-        for (UiText.Problem problem : UiText.Problem.values()) {
+        for (UiText.Problem problem : UiText.allProblems()) {
             if (problem == UiText.Problem.NONE) continue;
-            assertNotEquals(problem.name(), 0, problem.icon);
-            assertNotEquals(problem.name(), 0, problem.title);
-            assertNotEquals(problem.name(), 0, problem.what);
-            assertNotEquals(problem.name(), 0, problem.todo);
-            assertNotNull(problem.name(), problem.fix);
+            assertNotEquals(problem.name, 0, problem.icon);
+            assertNotEquals(problem.name, 0, problem.title);
+            assertNotEquals(problem.name, 0, problem.what);
+            assertNotEquals(problem.name, 0, problem.todo);
+            assertNotNull(problem.name, problem.fix);
         }
     }
 

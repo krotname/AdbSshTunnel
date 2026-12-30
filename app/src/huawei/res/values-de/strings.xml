@@ -1,0 +1,17 @@
+<resources>
+    <string name="usb_failed">Das USB-Debugging konnte nicht geändert werden. Der angezeigte Zustand wird von Android ausgelesen. Öffnen Sie die Entwickleroptionen; Lade- und SSH-Netzwerkeinstellungen werden nicht geändert.</string>
+    <string name="cdp_intro">Öffnen Sie auf dem Telefon einen normalen Chrome-Tab. Für CDP im Hintergrund starten Sie den Tunnel und aktivieren „Chrome aktiv halten“. Der Computer benötigt Android SDK Platform-Tools und eine ADB-Autorisierung. Zusätzlicher Zugriff ist nicht erforderlich.</string>
+    <string name="cdp_background_waiting">Starten Sie den Tunnel, um Chrome aktiv zu halten.</string>
+    <string name="cdp_wifi_help">Aktivieren Sie diesen SSH-Tunnel und lassen Sie das aktuelle Netzwerk und den Computer-SSH-Schlüssel zu. Verbinden Sie ADB zunächst im Modus „Wireless Debugging“, einschließlich Android-RSA-/Pairing-Autorisierung. Ersetzen Sie PHONE_ADDRESS, USER und YOUR_KEY; pinnen Sie den öffentlichen Serverschlüssel in known_hosts (siehe Verbindung). Führen Sie SSH in Terminal 1 aus und lassen Sie es geöffnet. Führen Sie die ADB-Befehle in Terminal 2 aus. CDP verwendet ADB innerhalb von SSH, keine direkte SSH-Weiterleitung an Port 9222.</string>
+    <string name="android10_legacy_setup">Aktivieren Sie auf Android 10 das USB-Debugging, verbinden Sie das Telefon mit einem vertrauenswürdigen Computer, bestätigen Sie dessen RSA-Abfrage und führen Sie adb -d tcpip 5555 aus. Aktivieren Sie dann diesen Tunnel. Wiederholen Sie die USB-Aktivierung nach jedem Neustart. Dadurch wird auch der Android-ADB-Port 5555 im Netzwerk geöffnet: Verwenden Sie nur ein vertrauenswürdiges Netzwerk. Führen Sie adb usb auf dem angeschlossenen Computer aus, um Netzwerk-ADB zu schließen. Android-RSA-Autorisierung und SSH-Schlüssel bleiben erforderlich.</string>
+    <string name="wireless_short">Koppeln Sie dieses Telefon mit einem vertrauenswürdigen Computer.</string>
+    <string name="problem_wireless_what">Der Tunnel funktioniert über Android Wireless Debugging und ist derzeit ausgeschaltet.</string>
+    <string name="problem_adb_todo">1. Öffnen Sie den ADB-Modus und prüfen Sie die Einrichtung.\n2. Aktivieren Sie Wireless Debugging in den Entwickleroptionen.\n3. Tippen Sie dann auf „Erneut versuchen“.</string>
+    <string name="privacy_gate_title">Datenschutz und Daten</string>
+    <string name="privacy_gate_body">ADB SSH Tunnel (Entwickler Kreout) speichert Einstellungen, Netzwerkregeln, vertrauenswürdige öffentliche SSH-Schlüssel, Verbindungsdaten und Schlafstatistiken nur auf diesem Gerät. Es gibt keine Konten, Werbung, In-App-Käufe oder Analyse-SDKs.\n\nDer Standortzugriff dient nur zum Lesen des aktuellen Wi-Fi-Namens; der Telefonstatus identifiziert den Mobilfunkanbieter. Ein vom Benutzer gestarteter connectedDevice-Foreground-Service hält die Tunnelverbindung aktiv, solange er eingeschaltet ist.\n\nLesen Sie die Datenschutzerklärung vor der Annahme. Vor dem Drücken von „Akzeptieren“ wird keine App-Funktion aktiviert.</string>
+    <string name="privacy_gate_accept">Akzeptieren und fortfahren</string>
+    <string name="privacy_gate_decline">Ablehnen und beenden</string>
+    <string name="privacy_gate_error">Die Annahme konnte nicht gespeichert werden. Versuchen Sie es erneut.</string>
+    <string name="privacy_policy_title">Datenschutzerklärung</string>
+    <string name="privacy_policy_unavailable">Öffnen Sie die Richtlinie im Browser: %1$s</string>
+</resources>

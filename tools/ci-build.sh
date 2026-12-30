@@ -12,6 +12,7 @@ if [[ ! -x "$gradle_root/gradle-$gradle_version/bin/gradle" ]]; then
 fi
 arc-cache gradle-prepare --user-home "$GRADLE_USER_HOME"
 "$gradle_root/gradle-$gradle_version/bin/gradle" --no-daemon --console plain \
-  testFullReleaseUnitTest testRustoreReleaseUnitTest lintFullRelease lintRustoreRelease \
-  assembleFullRelease assembleRustoreRelease bundleRustoreRelease
+  testFullReleaseUnitTest testRustoreReleaseUnitTest testHuaweiReleaseUnitTest \
+  lintFullRelease lintRustoreRelease lintHuaweiRelease \
+  assembleFullRelease assembleRustoreRelease assembleHuaweiRelease bundleRustoreRelease
 python3 tools/check-release-apks.py --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt"

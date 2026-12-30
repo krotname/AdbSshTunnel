@@ -2,7 +2,7 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.12.4.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.13.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
 - Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
@@ -39,30 +39,83 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 3.12.4 (SemVer 2.0.0) |
-| Android versionCode | 48, отдельное техническое поле |
+| Версия Android | `app/build.gradle` 3.13.0 (SemVer 2.0.0) |
+| Android versionCode | 49, отдельное техническое поле; 48 уже занят выпуском 3.12.4 |
 | Foreground service | Один `connectedDevice`-тип для запущенного пользователем сетевого туннеля к компьютеру; `FOREGROUND_SERVICE_LOCATION` и `FOREGROUND_SERVICE_SPECIAL_USE` не объявляются |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
-| APK | Два варианта `full` и `rustore`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
+| APK | Три варианта `full`, `rustore` и `huawei`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
 | Сборка | Red / Linux, изолированный непривилегированный ARC job с постоянным кэшем; Windows-сборки только White |
 | Toolchain | SDK 36 / JDK 21 / Java 17 / AGP 8.10.1 / Gradle 8.11.1 |
 | Native | Sshd4a `bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82`, NDK 27.2.12479018, CMake 3.22.1 |
-| Проверки | testFullReleaseUnitTest (включая AdaptiveLayoutTest), testRustoreReleaseUnitTest, lintFullRelease, lintRustoreRelease, assembleFullRelease, assembleRustoreRelease, check-release-apks.py, native restrictions, root-controller host tests, signature, devices |
+| Проверки | testFullReleaseUnitTest (включая AdaptiveLayoutTest), testRustoreReleaseUnitTest, testHuaweiReleaseUnitTest, lintFullRelease, lintRustoreRelease, lintHuaweiRelease, assembleFullRelease, assembleRustoreRelease, assembleHuaweiRelease, bundleRustoreRelease, check-release-apks.py, test-release-apks.py, test-huawei-distribution.py, IPv4/IPv6 native VPN test, native restrictions, root-controller host tests, signature, devices |
 | Подпись | Один постоянный RSA release key, PKCS12 в Vaultwarden |
 | Сертификат SHA-256 | `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0` |
 | Канал выпуска | GitHub Release; состояние отдельных магазинов учитывается независимо в матрице публикаций |
 
-В RuStore передаётся только вариант `rustore` без `WRITE_SECURE_SETTINGS`:
-беспроводная отладка включается вручную, автоматическое определение порта сохранено.
-Полный GitHub-вариант `full` сохраняет удержание отладки. При смене варианта
-настройки и ключи сохраняются; приёмка проверяет обновление в обе стороны,
-отсутствие удержания и его инструкции в RuStore, включая сохранённые настройки
-полной версии. Полная версия проверяется отдельно с включённым удержанием.
+В RuStore передаётся вариант `rustore` без `WRITE_SECURE_SETTINGS`: беспроводная
+отладка включается вручную, автоматическое определение порта сохранено; Root ADB
+в нём сохранён. Полный GitHub-вариант `full` сохраняет удержание отладки.
+Отдельный вариант `huawei` для AppGallery полностью исключает Root ADB, `su`,
+root-контроллер, ранний boot-hook, root-политику, `WRITE_SECURE_SETTINGS`,
+root-строки/экраны/предложения и root-ассеты. Его native-сборка не содержит цели
+`root-controller`, а root-код и root-ресурсы подключены только к source set
+`rootful` для `full`/`rustore`. В Huawei остаётся основной сценарий: SSH только к
+локальному ADB, ручное включение беспроводной отладки по инструкции, обычные сети
+и туннель. При смене варианта настройки и ключи сохраняются; приёмка проверяет
+обновление между вариантами, отсутствие удержания и его инструкции в RuStore,
+отсутствие любых root-предложений в Huawei, включая сохранённые настройки полной
+версии. Полная версия проверяется отдельно с включённым удержанием.
+
+### Huawei/AppGallery: конфиденциальность и сеть
+
+- Вариант `huawei` при первом запуске до `showHome()` показывает явный экран
+  политики: заголовок, фактическое описание локальных данных и разрешений, кнопки
+  «Принять и продолжить» и «Отклонить и выйти», доступ к публичной политике.
+  Принятие сохраняется только явным нажатием; отказ завершает приложение, функции
+  не активируются. В «Дополнительно» всегда есть ссылка «Политика
+  конфиденциальности» на
+  https://github.com/krotname/AdbSshTunnel/blob/main/docs/PRIVACY.md.
+- Публичная политика обновлена на 30.12.2026 в RU (`docs/PRIVACY.md`) и EN
+  (`docs/PRIVACY.en.md`): имя ADB SSH Tunnel, разработчик Kreout, фактические
+  локальные данные, разрешения, отсутствие рекламы/аналитики, удаление данных.
+  Для Huawei отдельно зафиксировано отсутствие root-компонентов и полное удаление
+  данных очисткой/удалением приложения; для полного root-варианта честно указаны
+  пути контроллера и hook, требующие отдельного удаления с root.
+- Huawei-ресурсы переопределяют все root-чувствительные строки, которые реально
+  попадают в код дистрибутива, во всех шести локалях; CI проверяет APK, manifest,
+  resource table, DEX-литералы, R8 mapping и отсутствие root-ассетов.
+- Android поддерживает физические IPv4- и IPv6-сети (глобальные/unique-local), в
+  том числе IPv6-only Wi-Fi и mobile. `NetworkAddresses` форматирует IPv6 для
+  Dropbear/listener как `[addr]:port`; `VpnPolicy`/`VpnLinks`/`VpnMonitor`
+  принимают один проверенный IPv4 или IPv6 и сохраняют отзыв/подтверждение.
+  `tools/tunnel-vpn.h` проверяет точный IPv6-адрес, отсутствие scope id и
+  `SO_BINDTODEVICE`. IPv4-путь и закрытие конфликтов/мусорных адресов сохранены.
+  Остаточный риск: root-снимок Wi-Fi по-прежнему IPv4-привязан (rootful), поэтому
+  root-режим на IPv6-only Wi-Fi закрыт; сборка Huawei без root этим путём не
+  пользуется. Реальная IPv6-only приёмка на устройстве и review AppGallery ещё
+  должны быть выполнены после сборки/установки.
 
 Подпись выполняется отдельно после проверки APK. Сборочные процессы не получают
 ключ. В Google Play передаётся тот же app signing key; отдельный ключ подписи
 приложения не создаётся. Отпечаток сертификата записывается после создания
 и чтения канонического ключа из сейфа (проверено 06.10.2026).
+
+Обязательный `.github/workflows/ci.yml` собирает и проверяет unsigned Huawei APK
+(`assembleHuaweiRelease`, `lintHuaweiRelease`, `testHuaweiReleaseUnitTest`,
+`check-release-apks.py`, R8 mapping и root-free границы) и загружает его в
+миниатюрный artifact `unsigned-release-<sha>` как
+`app/build/outputs/apk/huawei/release/app-huawei-release-unsigned.apk` вместе с
+`mapping.txt`. CI не получает PKCS12, пароль или signing secrets; repo/environment
+secrets для подписи не требуются и не должны создаваться.
+
+После merge в `main` и зелёного main CI проверенный unsigned APK подписывается
+отдельно, вне сборочного процесса, постоянным PKCS12 из Vaultwarden через
+`apksigner` с проверкой сертификата
+`dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package
+`name.krot.adbsshtunnel`, версии 3.13.0/49 и канонического имени
+`ADB-SSH-Tunnel-3.13.0-huawei.apk`. Публикация GitHub Release выполняется после
+этой внешней проверки; область релиза явно указывает, что в нём только
+подписанный Huawei-вариант, а full/RuStore не подменяются неподписанными файлами.
 
 По решению владельца `OWN-R-20261026-ANDROID-SIGNING-CANON` закреплённый выше
 сертификат — единый эталон устанавливаемого приложения во всех Android-магазинах

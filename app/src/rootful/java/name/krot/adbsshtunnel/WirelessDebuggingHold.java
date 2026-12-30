@@ -12,7 +12,7 @@ import android.provider.Settings;
 import java.util.*;
 
 /** Runs only inside the enabled non-root SSH foreground service. */
-public final class WirelessDebuggingHold implements AutoCloseable {
+public final class WirelessDebuggingHold implements DistributionApi.WirelessMonitor {
     private static final String ADB_WIFI = "adb_wifi_enabled";
     public static final String PERMISSION = "android.permission.WRITE_SECURE_SETTINGS";
     private final Context context;

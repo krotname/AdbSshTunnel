@@ -1,0 +1,18 @@
+<resources>
+    <string name="usb_failed">USB debugging could not be changed. The displayed state is read from Android. Use Developer options; charging and SSH network settings are not changed.</string>
+    <string name="cdp_intro">Open a regular Chrome tab on your phone. To use CDP with Chrome in the background, start the tunnel and turn on “Keep Chrome active”. The computer needs Android SDK Platform-Tools and ADB authorization. No special access is required.</string>
+    <string name="cdp_background_waiting">Start the tunnel to keep Chrome active.</string>
+    <string name="cdp_wifi_help">Enable this SSH tunnel, allow the current network and computer SSH key. First connect ADB in Wireless Debugging mode, including Android RSA/pairing authorization. Replace PHONE_ADDRESS, USER and YOUR_KEY; pin the server public key in known_hosts (see Connection). Run SSH in terminal 1 and keep it open. Run the ADB commands in terminal 2. CDP uses ADB inside SSH, not a direct SSH forward to port 9222.</string>
+    <string name="android10_legacy_setup">On Android 10, enable USB debugging, connect to a trusted computer, accept its RSA prompt and run adb -d tcpip 5555. Then enable this tunnel. Repeat USB activation after each phone reboot. This also opens the Android ADB port 5555 on the network: use only a trusted network. Run adb usb from the connected computer to close network ADB when finished. Android RSA authorization and SSH keys remain required.</string>
+    <string name="wireless_short">Pair this phone on a trusted computer.</string>
+    <string name="problem_wireless_what">The tunnel works through Android Wireless Debugging, and it is off right now.</string>
+    <string name="problem_adb_todo">1. Open ADB mode and check the setup.\n2. Turn on Wireless Debugging in Developer options.\n3. Then tap Try again.</string>
+
+    <string name="privacy_gate_title">Privacy and data</string>
+    <string name="privacy_gate_body">ADB SSH Tunnel (developer Kreout) keeps settings, network rules, trusted SSH public keys, connection data and sleep statistics only on this device. There are no accounts, ads, in-app purchases or analytics SDKs.\n\nLocation permission is used only to read the current Wi-Fi name; phone state identifies the mobile operator. A user-started connectedDevice foreground service keeps the tunnel connection running while it is enabled.\n\nRead the privacy policy before accepting. No app function is enabled before you press Accept.</string>
+    <string name="privacy_gate_accept">Accept and continue</string>
+    <string name="privacy_gate_decline">Decline and exit</string>
+    <string name="privacy_gate_error">Could not save acceptance. Try again.</string>
+    <string name="privacy_policy_title">Privacy policy</string>
+    <string name="privacy_policy_unavailable">Open the policy in a browser: %1$s</string>
+</resources>

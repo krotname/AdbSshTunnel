@@ -83,7 +83,7 @@ final class VpnLinks<N> {
             unavailable(VpnPolicy.State.BLOCKED);
             return;
         }
-        if (link.ips.isEmpty()) { unavailable(VpnPolicy.State.NO_IPV4); return; }
+        if (link.ips.isEmpty()) { unavailable(VpnPolicy.State.NO_ADDRESS); return; }
         if (link.ips.size() == 1) {
             String ip = link.ips.iterator().next();
             int index;

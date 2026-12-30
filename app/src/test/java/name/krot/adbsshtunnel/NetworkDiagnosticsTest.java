@@ -24,4 +24,12 @@ public final class NetworkDiagnosticsTest {
         })
             assertTrue(address, NetworkDiagnostics.isPublicIpv4(InetAddress.getByName(address)));
     }
+
+    @Test public void ipv6ExternalCheckRejectsLocalAndSpecialPurposeAddresses() throws Exception {
+        for (String address : new String[]{"::", "::1", "fc00::1", "fd12::1", "fe80::1", "ff02::1",
+                "2001:db8::1", "192.0.2.1"})
+            assertFalse(address, NetworkDiagnostics.isPublicIpv6(InetAddress.getByName(address)));
+        for (String address : new String[]{"2606:4700:4700::1111", "2001:4860:4860::8888", "2a00:1450:4001::1"})
+            assertTrue(address, NetworkDiagnostics.isPublicIpv6(InetAddress.getByName(address)));
+    }
 }

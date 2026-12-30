@@ -181,11 +181,11 @@ public final class AndroidControlBackend implements ControlApi.Backend {
 
     @Override public Map<String,Object> setUsb(boolean enabled) throws ControlApi.ApiException {
         if (UsbDebugging.backend(context) == UsbControlPolicy.Backend.MANUAL)
-            throw new ControlApi.ApiException(409, "conflict", "USB debugging needs root or the system settings grant");
+            throw new ControlApi.ApiException(409, "conflict", Distribution.get().usbManualError(context));
         if (UsbDebugging.backend(context) == UsbControlPolicy.Backend.SECURE_SETTINGS
             && UsbDebugging.state(context) == null)
             throw new ControlApi.ApiException(409, "conflict",
-                "USB debugging state is not readable on this Android version; use root mode or system settings");
+                Distribution.get().usbUnreadableError(context));
         CountDownLatch done = new CountDownLatch(1);
         String[] failure = new String[1];
         if (!UsbDebugging.request(context, enabled, message -> { failure[0] = message; done.countDown(); }))
@@ -240,15 +240,14 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     @Override public Map<String,Object> adbMode() {
         Map<String,Object> result = map();
         result.put("root", rootMode());
-        result.put("configured", RootSettings.configured(context));
+        result.put("configured", Distribution.get().rootConfigured(context));
         return result;
     }
 
     @Override public Map<String,Object> setAdbMode(boolean root) throws ControlApi.ApiException {
-        if (root && !RootSettings.configured(context))
-            throw new ControlApi.ApiException(409, "conflict",
-                "Root ADB controller is not installed; set it up in the app");
-        Settings.prefs(context).edit().putBoolean("root_mode", root).commit();
+        String error = Distribution.get().validateAdbMode(context, root);
+        if (error != null) throw new ControlApi.ApiException(409, "conflict", error);
+        Distribution.get().setAdbMode(context, root);
         if (Settings.enabled(context)) main.post(this::restartIfEnabled);
         return adbMode();
     }
@@ -293,7 +292,7 @@ public final class AndroidControlBackend implements ControlApi.Backend {
         return language();
     }
 
-    private boolean rootMode() { return Settings.prefs(context).getBoolean("root_mode", false); }
+    private boolean rootMode() { return Distribution.get().rootMode(context); }
 
     private List<Map<String,Object>> entries() {
         List<Map<String,Object>> result = new ArrayList<>();

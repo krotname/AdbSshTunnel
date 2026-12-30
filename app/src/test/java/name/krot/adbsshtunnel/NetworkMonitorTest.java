@@ -58,4 +58,17 @@ public final class NetworkMonitorTest {
         NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("bnep0"), Set.of());
         assertTrue(NetworkMonitor.sameEntries(List.of(entry("bnep0", policy)), List.of(entry("bnep0", policy))));
     }
+
+    @Test public void losingAnUnrelatedNetworkKeepsTheWifiProof() {
+        DistributionApi.WifiProof proof = new DistributionApi.WifiProof() {
+            @Override public String identity(long handle, String iface, List<String> addresses, long now) {
+                return "home";
+            }
+            @Override public long expiresAt() { return 1000; }
+            @Override public long networkHandle() { return 42L; }
+        };
+        assertFalse(NetworkMonitor.shouldInvalidateWifiProof(proof, 7L));
+        assertTrue(NetworkMonitor.shouldInvalidateWifiProof(proof, 42L));
+        assertFalse(NetworkMonitor.shouldInvalidateWifiProof(null, 42L));
+    }
 }

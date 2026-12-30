@@ -1,0 +1,17 @@
+<resources>
+    <string name="usb_failed">无法更改 USB 调试。显示的状态来自 Android。请打开开发者选项；充电和 SSH 网络设置不会更改。</string>
+    <string name="cdp_intro">在手机上打开一个普通 Chrome 标签页。要在后台使用 Chrome 的 CDP，请启动隧道并开启“保持 Chrome 活跃”。电脑需要 Android SDK Platform-Tools 和 ADB 授权。不需要额外访问权限。</string>
+    <string name="cdp_background_waiting">启动隧道以保持 Chrome 活跃。</string>
+    <string name="cdp_wifi_help">启用此 SSH 隧道，允许当前网络和电脑 SSH 密钥。先在“无线调试”模式下连接 ADB，包括 Android RSA/配对授权。替换 PHONE_ADDRESS、USER 和 YOUR_KEY；将服务器公钥固定到 known_hosts（请参阅“连接”）。在终端 1 中运行 SSH 并保持打开，在终端 2 中运行 ADB 命令。CDP 在 SSH 内使用 ADB，而不是直接 SSH 转发到端口 9222。</string>
+    <string name="android10_legacy_setup">在 Android 10 上，启用 USB 调试，连接到受信任的电脑，接受 RSA 提示并运行 adb -d tcpip 5555。然后启用此隧道。每次手机重启后都要重新通过 USB 激活。这也会在网络上打开 Android ADB 端口 5555：仅使用受信任的网络。完成后从已连接的电脑运行 adb usb 以关闭网络 ADB。Android RSA 授权和 SSH 密钥仍然必需。</string>
+    <string name="wireless_short">请在受信任的电脑上配对这部手机。</string>
+    <string name="problem_wireless_what">隧道通过 Android 无线调试工作，而它当前已关闭。</string>
+    <string name="problem_adb_todo">1. 打开 ADB 模式并检查设置。\n2. 在开发者选项中开启无线调试。\n3. 然后点击重试。</string>
+    <string name="privacy_gate_title">隐私与数据</string>
+    <string name="privacy_gate_body">ADB SSH Tunnel（开发者 Kreout）仅在设备本地保存设置、网络规则、受信任的 SSH 公钥、连接数据和睡眠统计。没有账户、广告、应用内购买或分析 SDK。\n\n位置权限仅用于读取当前 Wi-Fi 名称；手机状态用于识别移动运营商。用户启动的 connectedDevice 前台服务会在启用期间保持隧道连接。\n\n请在接受前阅读隐私政策。按下“接受”前不会启用任何应用功能。</string>
+    <string name="privacy_gate_accept">接受并继续</string>
+    <string name="privacy_gate_decline">拒绝并退出</string>
+    <string name="privacy_gate_error">无法保存接受状态，请重试。</string>
+    <string name="privacy_policy_title">隐私政策</string>
+    <string name="privacy_policy_unavailable">请在浏览器中打开该政策：%1$s</string>
+</resources>

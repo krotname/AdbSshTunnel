@@ -58,7 +58,7 @@ public final class VpnLinksTest {
         links.refresh();
         assertEquals(VpnPolicy.State.CONFLICT, policy.state());
         links.properties("second", "tun3", Set.of());
-        assertEquals(VpnPolicy.State.NO_IPV4, policy.state());
+        assertEquals(VpnPolicy.State.NO_ADDRESS, policy.state());
         links.close();
         links.available("late");
         for (char code : "cup".toCharArray()) event("late", code);

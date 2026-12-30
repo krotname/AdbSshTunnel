@@ -2,4 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Optional full-distribution permission, explicitly granted by a trusted ADB computer. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <application>
+        <receiver android:name=".RootSetupReceiver" android:exported="false" />
+        <service android:name=".RootMaintenanceJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
 </manifest>

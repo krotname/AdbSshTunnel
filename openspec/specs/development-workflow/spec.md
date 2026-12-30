@@ -48,7 +48,7 @@ CI SHALL сохранять owner-source restriction, отдельный Red ARC
 
 #### Scenario: Устранена повторная native-компиляция
 - **WHEN** общая CMake-конфигурация переиспользуется между Full и RuStore
-- **THEN** CI сохраняет оба unit-test и lint набора, native/Linux регрессии, три release-артефакта и проверку байтового совпадения native payloads без изменения runner, лимитов или кэша
+- **THEN** CI сохраняет unit-test и lint наборы Full, RuStore и Huawei, native/Linux регрессии, три release APK, RuStore AAB, проверку байтового совпадения общих native payloads и отсутствие root-компонентов Huawei без изменения runner, лимитов или кэша
 
 #### Scenario: Owner-source restriction пропустил Android job
 - **WHEN** fork или неподдерживаемый actor привёл к skipped Android
@@ -109,7 +109,7 @@ SHALL возвращать сразу, без повтора. Каждая по�
 Android CI SHALL получать Sshd4a по точному SHA
 `bb2d4ad2757ade43c4d11d18fa30c4e8aa415b82`. Подготовка SHALL исключать
 неиспользуемые rsync compression libraries и сохранять общий native target
-обоих дистрибутивов. Runner, общий кэш, пределы и параллелизм SHALL сохраняться.
+общих библиотек всех дистрибутивов. Runner, общий кэш, пределы и параллелизм SHALL сохраняться.
 
 #### Scenario: Подготовка нового dev
 - **WHEN** CI подготавливает закреплённый backend
@@ -159,9 +159,48 @@ Android SDK через setup-android или заменять ANDROID_HOME общ
 - **AND** чтение состояния не меняет настройки и не запускает браузер
 
 ### Requirement: CI сохраняет R8 mapping
-Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` каждого release-дистрибутива в краткосрочном artifact вместе с неподписанными APK и AAB. Это SHALL связывать файл deobfuscation с точным run и SHA.
+Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` каждого release-дистрибутива (Full, RuStore, Huawei) в краткосрочном artifact вместе с неподписанными APK и AAB. Это SHALL связывать файл deobfuscation с точным run и SHA.
 
 #### Scenario: Выдача mapping
 - **WHEN** успешный Android job публикует artifact `unsigned-release-${{ github.sha }}`
-- **THEN** artifact содержит mapping.txt для Full и RuStore
+- **THEN** artifact содержит mapping.txt для Full, RuStore и Huawei
 - **AND** mapping доступен для проверки и загрузки файла deobfuscation в Google Play
+
+### Requirement: Root-free границы Huawei и IPv6 проверяются в CI
+Обязательный Android CI SHALL проверять сборку, lint и unit-тесты Huawei, отсутствие root-компонентов, permission, строк, ресурсов, классов и ассетов в release APK, privacy gate и IPv6-контракт. Проверка SHALL также сравнивать общие native-библиотеки Huawei с Full.
+
+#### Scenario: В Huawei попал root-компонент или строка
+- **WHEN** сборка Huawei содержит root-permission, root-ассет, root-класс в mapping, root-ресурс/DEX-литерал или не удаляет root-компонент manifest
+- **THEN** обязательный Android job завершается ошибкой до публикации artifact
+
+#### Scenario: Privacy gate обходится
+- **WHEN** экран политики Huawei не показывается до главного экрана, не имеет явного принятия/отказа, обходится сменой конфигурации или ссылка отсутствует в настройках
+- **THEN** статический тест `test-huawei-distribution.py` завершается ошибкой
+
+#### Scenario: Проверка IPv4/IPv6
+- **WHEN** CI компилирует и запускает native VPN-тест и Android JVM-тесты
+- **THEN** проверяются IPv4-регрессия, IPv6-подтверждение, отклонение неверного адреса/scope/порта и экранирование listener-аргумента
+
+#### Scenario: Состав проверок Huawei
+- **WHEN** обязательный Android job запускает проверки дистрибутивов
+- **THEN** он запускает `testHuaweiReleaseUnitTest`, `lintHuaweiRelease`, `assembleHuaweiRelease`, `test-huawei-distribution.py`, `test-release-apks.py` и `tools/test-tunnel-vpn.c`
+- **AND** source set Huawei включает `generated/tunnel-jni/common` для обеих native-библиотек и не включает `generated/root-controller-assets/common`
+- **AND** release-проверка отклоняет `WRITE_SECURE_SETTINGS`, компоненты `RootSetupReceiver`/`RootMaintenanceJob`, root-ассеты, root-строки в resource table/DEX, root-классы в R8 mapping и отличие общих native-библиотек от Full
+- **AND** статические тесты проверяют privacy gate до запуска UI, ссылку в настройках, переопределение root-чувствительных строк во всех локалях и отсутствие root-исходников в main/Huawei
+
+### Requirement: Проверенный unsigned Huawei artifact и внешняя подпись
+Обязательный CI SHALL собирать и проверять unsigned Huawei APK в Red ARC и загружать его в artifact `unsigned-release-<sha>` вместе с R8 mapping. CI SHALL NOT получать PKCS12, пароли, signing secrets и SHALL NOT подписывать APK или создавать GitHub Release. Подпись постоянным PKCS12 из Vaultwarden SHALL выполняться отдельно после merge и зелёного main CI.
+
+#### Scenario: CI подготовил Huawei кандидат
+- **WHEN** основной Android job на `main` успешно завершился
+- **THEN** artifact `unsigned-release-<sha>` содержит `app/build/outputs/apk/huawei/release/app-huawei-release-unsigned.apk` и `mapping.txt`
+- **AND** APK проверен на package/version, `WRITE_SECURE_SETTINGS`, root-компоненты/ассеты/строки/классы и наличие общих native-библиотек
+
+#### Scenario: Внешняя подпись и публикация
+- **WHEN** lead подписывает проверенный unsigned APK постоянным PKCS12 из Vaultwarden вне CI и публикует GitHub Release
+- **THEN** подписанный файл проверяется по SHA-256 сертификата `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package `name.krot.adbsshtunnel`, версии 3.13.0/49 и получает имя `ADB-SSH-Tunnel-3.13.0-huawei.apk`
+- **AND** release явно указывает, что включён только подписанный Huawei-вариант; full/RuStore не подменяются неподписанными файлами
+
+#### Scenario: Секреты и PR
+- **WHEN** проверяется репозиторий и создаётся pull request
+- **THEN** в репозитории нет signing secrets или отдельного подписного workflow, обязательный CI проверяет неподписанные сборки и статические границы, а CI не создаёт теги, GitHub Release или загрузку в AppGallery

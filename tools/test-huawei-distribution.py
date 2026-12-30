@@ -88,17 +88,20 @@ class HuaweiDistributionTest(unittest.TestCase):
         self.assertIn('public boolean rootMode(Context context) { return false; }', distribution)
         self.assertIn('return UsbControlPolicy.Backend.MANUAL;', distribution)
 
-    def test_huawei_manifest_removes_root_components_and_keeps_existing_permissions(self):
+    def test_root_components_are_declared_only_by_rootful_flavors(self):
         main_manifest = (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
         self.assertNotIn('WRITE_SECURE_SETTINGS', main_manifest)
-        self.assertIn('RootSetupReceiver', main_manifest)
-        self.assertIn('RootMaintenanceJob', main_manifest)
-        huawei_manifest = (ROOT / 'app/src/huawei/AndroidManifest.xml').read_text(encoding='utf-8')
-        self.assertIn('android:name=".RootSetupReceiver" tools:node="remove"', huawei_manifest)
-        self.assertIn('android:name=".RootMaintenanceJob" tools:node="remove"', huawei_manifest)
-        self.assertNotIn('uses-permission', huawei_manifest)
+        self.assertNotIn('RootSetupReceiver', main_manifest)
+        self.assertNotIn('RootMaintenanceJob', main_manifest)
+        self.assertFalse((ROOT / 'app/src/huawei/AndroidManifest.xml').exists())
         full_manifest = (ROOT / 'app/src/full/AndroidManifest.xml').read_text(encoding='utf-8')
         self.assertIn('WRITE_SECURE_SETTINGS', full_manifest)
+        for flavor in ('full', 'rustore'):
+            manifest = (ROOT / f'app/src/{flavor}/AndroidManifest.xml').read_text(encoding='utf-8')
+            self.assertIn('android:name=".RootSetupReceiver"', manifest)
+            self.assertIn('android:name=".RootMaintenanceJob"', manifest)
+        rustore_manifest = (ROOT / 'app/src/rustore/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertNotIn('WRITE_SECURE_SETTINGS', rustore_manifest)
 
     def test_huawei_strings_override_every_root_sensitive_referenced_label(self):
         main_res = ROOT / 'app/src/main/res'

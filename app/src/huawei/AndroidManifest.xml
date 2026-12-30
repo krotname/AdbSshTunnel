@@ -1,8 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <!-- AppGallery build: no privileged receiver or maintenance service is packaged. -->
-    <application>
-        <receiver android:name=".RootSetupReceiver" tools:node="remove" />
-        <service android:name=".RootMaintenanceJob" tools:node="remove" />
-    </application>
-</manifest>

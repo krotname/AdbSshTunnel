@@ -38,6 +38,20 @@ public class TunnelContinuityTest {
         }
     }
 
+    @Test public void failedSubscriptionCanRetryWithoutRevokingTheOldPort() {
+        assertTrue(retryDiscovery(0, false));
+        assertFalse(retryDiscovery(43210, false));
+        assertTrue(retryDiscovery(43210, true));
+        assertEquals(0, discoveryDelayMillis(3));
+    }
+
+    @Test public void onlyRejectedFixedPortWithSuccessfulGuardIsRearmed() {
+        for (int mask = 0; mask < 16; ++mask) {
+            assertEquals(mask == 2, retryFixedPort((mask & 1) != 0 ? 5555 : 0,
+                (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0));
+        }
+    }
+
     @Test public void silentDiscoveryHasAFiniteBudget() {
         assertEquals(0, discoveryDelayMillis(-1));
         assertEquals(15000, discoveryDelayMillis(0));

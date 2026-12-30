@@ -11,6 +11,7 @@ import java.util.UUID;
 public final class LanAnnouncement {
     private static final String TYPE = "_adbssh._tcp";
     private static final String KEY = "announce_ssh_wifi";
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private Registration registration;
 
     public static boolean enabled(Context context) {
@@ -55,20 +56,38 @@ public final class LanAnnouncement {
         if (old != null) old.withdraw();
     }
 
-    private static final class Registration implements NsdManager.RegistrationListener {
+    private final class Registration implements NsdManager.RegistrationListener {
         final NsdManager manager;
         final Network network;
-        volatile boolean withdrawn;
+        boolean withdrawn;
+        int attempts;
         Registration(NsdManager manager, Network network) {
             this.manager = manager; this.network = network;
         }
         void withdraw() {
             withdrawn = true;
-            try { manager.unregisterService(this); } catch (RuntimeException ignored) { }
+            if (attempts >= 2) return;
+            attempts++;
+            try { manager.unregisterService(this); }
+            catch (RuntimeException denied) {
+                android.util.Log.w("AdbSshTunnel", "Wi-Fi announcement withdrawal unavailable");
+            }
         }
-        @Override public void onServiceRegistered(NsdServiceInfo info) { if (withdrawn) withdraw(); }
-        @Override public void onRegistrationFailed(NsdServiceInfo info, int error) { }
-        @Override public void onServiceUnregistered(NsdServiceInfo info) { }
-        @Override public void onUnregistrationFailed(NsdServiceInfo info, int error) { }
+        @Override public void onServiceRegistered(NsdServiceInfo info) {
+            main.post(() -> { if (withdrawn || registration != this) withdraw(); });
+        }
+        @Override public void onRegistrationFailed(NsdServiceInfo info, int error) {
+            main.post(() -> { if (registration == this) registration = null; });
+        }
+        @Override public void onServiceUnregistered(NsdServiceInfo info) {
+            main.post(() -> { if (registration == this) registration = null; });
+        }
+        @Override public void onUnregistrationFailed(NsdServiceInfo info, int error) {
+            main.post(() -> {
+                if (!withdrawn) return;
+                if (attempts < 2) withdraw();
+                else android.util.Log.w("AdbSshTunnel", "Wi-Fi announcement withdrawal not confirmed");
+            });
+        }
     }
 }

@@ -15,6 +15,7 @@ public final class AdbDiscovery implements AutoCloseable {
     public interface Listener { void onPort(int port, String state); }
     private final NsdManager manager;
     private final Listener callback;
+    private final Runnable onSubscriptionFailed;
     private final WifiManager.MulticastLock multicastLock;
     private final ScheduledExecutorService resolver = Executors.newSingleThreadScheduledExecutor();
     private final ServiceResolveQueue<ResolveRequest> resolveQueue = new ServiceResolveQueue<>(this::resolve);
@@ -186,6 +187,12 @@ public final class AdbDiscovery implements AutoCloseable {
     }
 
     public AdbDiscovery(Context c, Listener callback) {
+        this(c, callback, () -> { });
+    }
+
+    /** A failed subscription with a live port needs a new discovery, not a port revocation. */
+    public AdbDiscovery(Context c, Listener callback, Runnable onSubscriptionFailed) {
+        this.onSubscriptionFailed = onSubscriptionFailed;
         manager = c.getSystemService(NsdManager.class); this.callback = callback;
         WifiManager wifi = c.getApplicationContext().getSystemService(WifiManager.class);
         boolean needsLock = Build.VERSION.SDK_INT < 33 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) < 7;
@@ -227,9 +234,11 @@ public final class AdbDiscovery implements AutoCloseable {
 
     private synchronized void discoveryFailed(String message) {
         if (closed) return;
-        boolean retained = sightings.hasPort();
+        Runnable notify = sightings.subscriptionFailure(onSubscriptionFailed, () -> {
+            if (!reportedFailure) callback.onPort(0, message);
+        });
         close();
-        if (!retained && !reportedFailure) callback.onPort(0, message);
+        notify.run();
     }
     private synchronized void releaseMulticast() { if (multicastLock != null && multicastLock.isHeld()) multicastLock.release(); }
     public synchronized void close() {

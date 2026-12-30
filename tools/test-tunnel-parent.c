@@ -268,8 +268,80 @@ static void check_launch_ports(void) {
     assert(unsetenv("CONTROL_TUNNEL_PORT") == 0);
 }
 
+static void expect_physical_receipt(const char *path, struct tunnel_bound_address *bound,
+                                    const int *sockets, int count, int expected_exit) {
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        if (sockets) tunnel_verify_listeners(sockets, count);
+        else tunnel_physical_receipt(bound, count, path);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == expected_exit);
+}
+
+static void check_physical_listeners(void) {
+    char path[] = "/tmp/tunnel-ready-XXXXXX";
+    int receipt = mkstemp(path);
+    assert(receipt >= 0);
+    char *args[] = {"sshd", "-e", "-p", "127.0.0.1:19191", "-p", "192.0.2.5:19191",
+                    "-p", "[2001:db8::5]:19191"};
+    assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
+    assert(tunnel_configure_listeners(4, args, "41000"));  /* isolated guest */
+    assert(!tunnel_configure_listeners(4, args, "0"));
+    assert(!tunnel_configure_listeners(8, args, "41000"));
+    assert(setenv("TUNNEL_PHYSICAL_READY", path, 1) == 0);
+    assert(!tunnel_configure_listeners(4, args, "41000"));
+    assert(!tunnel_configure_listeners(7, args, "0"));
+    assert(tunnel_configure_listeners(8, args, "41000"));
+    assert(tunnel_configure_listeners(8, args, "0"));
+
+    /* An actual listening loopback socket alone is not a physical bind receipt. */
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in local = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    assert(fd >= 0 && bind(fd, (struct sockaddr *)&local, sizeof(local)) == 0);
+    int sockets[] = {fd, fd};
+    expect_physical_receipt(path, NULL, sockets, 2, 125);  /* bound, not listening */
+    assert(listen(fd, 1) == 0);
+    expect_physical_receipt(path, NULL, sockets, 1, 125);
+    assert(close(fd) == 0);
+
+    /* Synthetic addresses keep the combined IPv4/IPv6 test independent of the host NICs. */
+    struct tunnel_bound_address bound[4] = {0};
+    local.sin_port = htons(19191);
+    memcpy(&bound[0].address, &local, sizeof(local));
+    bound[0].length = sizeof(local);
+    struct sockaddr_in6 v6 = { .sin6_family = AF_INET6, .sin6_port = htons(19191) };
+    assert(inet_pton(AF_INET6, "2001:db8:0:0:0:0:0:5", &v6.sin6_addr) == 1);
+    memcpy(&bound[1].address, &v6, sizeof(v6));
+    bound[1].length = sizeof(v6);
+    expect_physical_receipt(path, bound, NULL, 2, 125);  /* missing only IPv4 */
+    bound[2] = bound[1];
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* duplicate, same count */
+    assert(inet_pton(AF_INET, "192.0.2.5", &local.sin_addr) == 1);
+    local.sin_port = htons(19193);
+    memcpy(&bound[2].address, &local, sizeof(local));
+    bound[2].length = sizeof(local);
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* wrong port */
+    local.sin_port = htons(19191);
+    memcpy(&bound[2].address, &local, sizeof(local));
+    expect_physical_receipt(path, bound, NULL, 4, 125);  /* extra socket */
+    char bytes[2];
+    assert(pread(receipt, bytes, sizeof(bytes), 0) == 0);
+    expect_physical_receipt(path, bound, NULL, 3, 0);    /* complete, reordered */
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* stale marker */
+    assert(pread(receipt, bytes, sizeof(bytes), 0) == 1 && bytes[0] == '1');
+    assert(close(receipt) == 0 && unlink(path) == 0);
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* must not recreate it */
+    assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
+    assert(unsetenv("TUNNEL_PHYSICAL_BINDS") == 0);
+}
+
 int main(void) {
     check_launch_ports();
+    check_physical_listeners();
     if (check_targets() != 0) return 3;
     check_forward_lifetime();
     if (prctl(PR_SET_CHILD_SUBREAPER, 1) != 0) return 2;

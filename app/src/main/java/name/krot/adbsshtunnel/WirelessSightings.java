@@ -38,6 +38,11 @@ final class WirelessSightings {
         return publishedPort != 0;
     }
 
+    // Decide before close() clears the sightings, but notify only after teardown.
+    Runnable subscriptionFailure(Runnable resubscribe, Runnable unavailable) {
+        return hasPort() && !recheck ? resubscribe : unavailable;
+    }
+
     void listenerProbe(int port, boolean ok) {
         if (port > 0 && port == publishedPort) recheck = !ok;
     }

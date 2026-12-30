@@ -27,6 +27,32 @@ static int tunnel_configure_ports(const char *adb, const char *control) {
            setenv("CONTROL_TUNNEL_PORT", control, 1) == 0;
 }
 
+/* Snapshot the original -p list before Dropbear parses or truncates it. */
+static int tunnel_configure_listeners(int argc, char **argv, const char *adb) {
+    if (getenv("TUNNEL_VPN_IP")) return 1;
+    const char *marker = getenv("TUNNEL_PHYSICAL_READY");
+    char expected[4096];
+    size_t used = 0;
+    int count = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (strncmp(argv[i], "-p", 2) != 0) continue;
+        if (argv[i][2] || ++i >= argc) return 0;
+        const char *spec = argv[i];
+        size_t length = strlen(spec);
+        if (!length || strchr(spec, ",") || length >= sizeof(expected) - used) return 0;
+        memcpy(expected + used, spec, length);
+        used += length;
+        expected[used++] = ',';
+        ++count;
+    }
+    if (!count) return 0;
+    expected[used - 1] = 0;
+    /* The isolated guest has exactly one local listener and never serves status-only. */
+    if (!marker) return count == 1 && strcmp(adb, "0") != 0 &&
+        (!strcmp(expected, "127.0.0.1:19191") || !strcmp(expected, "127.0.0.1:19193"));
+    return *marker && count >= 2 && setenv("TUNNEL_PHYSICAL_BINDS", expected, 1) == 0;
+}
+
 #ifndef TUNNEL_PORT_TEST
 int main(int argc, char **argv) {
     if (argc < 9) return 125;
@@ -37,6 +63,7 @@ int main(int argc, char **argv) {
     adb_tunnel_bind_parent((pid_t) parent);
 
     if (!tunnel_configure_ports(argv[5], argv[6])) return 125;
+    if (!tunnel_configure_listeners(argc - 7, argv + 7, argv[5])) return 125;
     lib_path = argv[2];
     conf_path = argv[3];
     sshd4a_home_path = argv[4];

@@ -71,7 +71,10 @@ public final class SshdService extends Service {
         new android.net.ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(android.net.Network network) {
                 if (!watchingDefault || instance != SshdService.this || !Settings.enabled(SshdService.this)) return;
-                if (routeCheck.changed(network.getNetworkHandle())) checkListener();
+                if (routeCheck.changed(network.getNetworkHandle())) {
+                    checkListener();
+                    updateAnnouncement();
+                }
             }
             @Override public void onLost(android.net.Network network) {
                 if (watchingDefault && routeCheck.lost(network.getNetworkHandle())) signalDiagnostics();
@@ -171,7 +174,7 @@ public final class SshdService extends Service {
     private final VpnPolicy vpn = new VpnPolicy();
     private VpnMonitor vpnMonitor;
     private int vpnTarget = -1;
-    private File vpnReceipt;
+    private File listenerReceipt;
     private boolean vpnBindFailed;
     private final VpnPolicy.Retries vpnRetries = new VpnPolicy.Retries();
     private static volatile List<String> endpoints = List.of();
@@ -448,15 +451,18 @@ public final class SshdService extends Service {
             getContentResolver(), "adb_wifi_enabled", 0) == 1;
     }
 
+    private boolean subscriptionFailed;
     private final Runnable retryDiscovery = () -> {
         if (instance == this && Settings.enabled(this) && wirelessEnabled()
-                && desiredPort == 0 && !Distribution.get().rootMode(this))
-            discoverWireless(false);
+                && !Distribution.get().rootMode(this)
+                && TunnelActions.retryDiscovery(desiredPort, subscriptionFailed))
+            discoverWireless(false, desiredPort);
     };
     private int discoveryAttempt;
 
     private void cancelDiscovery() {
         main.removeCallbacks(retryDiscovery);
+        subscriptionFailed = false;
         ++discoveryGeneration;
         if (discovery != null) { discovery.close(); discovery = null; }
     }
@@ -502,9 +508,14 @@ public final class SshdService extends Service {
             else reconcile();
             if (changed && previousState.equals(state)) signalDiagnostics();
             if (lost) { discoveryAttempt = 0; scheduleDiscoveryRetry(); }
+        }), () -> main.post(() -> {
+            if (token != discoveryGeneration || instance != this || !Settings.enabled(this)
+                    || !wirelessEnabled() || Distribution.get().rootMode(this)) return;
+            subscriptionFailed = true;
+            scheduleDiscoveryRetry();
         }));
         discovery.start(verified);
-        scheduleDiscoveryRetry();
+        if (verified == 0) scheduleDiscoveryRetry();
     }
 
     private void scheduleDiscoveryRetry() {
@@ -521,6 +532,9 @@ public final class SshdService extends Service {
         SshdService s = instance;
         boolean active = s != null;
         if (active && Settings.enabled(activity) && s.guest == null) {
+            if (s.subscriptionFailed && s.wirelessEnabled()) {
+                s.discoverWireless(true, s.desiredPort); return true;
+            }
             if (s.recovery.blocked()) {
                 s.resetRecovery(); s.vpnBindFailed = false; s.reconcile(); return true;
             }
@@ -638,6 +652,10 @@ public final class SshdService extends Service {
             if (allowed.isEmpty()) events.record(R.string.recovery_network_lost);
             else if (wirelessMonitor != null && debuggingOn && wirelessEnabled()) {
                 discoverWireless(true, previous);
+            } else if (TunnelActions.retryFixedPort(desiredPort, adbRejected,
+                    wirelessMonitor != null, modePending || modeFailure != null)) {
+                vpnRetries.cancel();
+                desiredPort = 5555;
             }
         }
         if (allowed.isEmpty()) {
@@ -757,7 +775,7 @@ public final class SshdService extends Service {
                     final File receipt;
                     if (vpnOnly) {
                         receipt = File.createTempFile("vpn-", ".ready", getCacheDir());
-                        vpnReceipt = receipt;
+                        listenerReceipt = receipt;
                         Map<String, String> env = builder.environment();
                         env.put("TUNNEL_VPN_IP", vpn.ip());
                         env.put("TUNNEL_VPN_DEVICE", vpn.device());
@@ -765,7 +783,11 @@ public final class SshdService extends Service {
                         env.put("TUNNEL_VPN_PORT", Integer.toString(name.krot.adbsshtunnel.BuildConfig.SSH_PORT));
                         env.put("TUNNEL_VPN_READY", receipt.getAbsolutePath());
                     } else {
-                        receipt = null;
+                        if (guest == null) {
+                            receipt = File.createTempFile("physical-", ".ready", getCacheDir());
+                            listenerReceipt = receipt;
+                            builder.environment().put("TUNNEL_PHYSICAL_READY", receipt.getAbsolutePath());
+                        } else receipt = null;
                         if (port == 0) builder.environment().put("TUNNEL_STATUS_ONLY", "1");
                     }
                     if (port != 0) forwardPower = new ForwardPower(this, main, builder);
@@ -867,9 +889,9 @@ public final class SshdService extends Service {
             endpoints = List.of();
             Settings.prefs(this).edit().remove("adb_port").apply();
         }
-        if (vpnReceipt != null) {
-            if (!vpnReceipt.delete()) android.util.Log.w("AdbSshTunnel", "Cannot remove readiness marker");
-            vpnReceipt = null;
+        if (listenerReceipt != null) {
+            if (!listenerReceipt.delete()) android.util.Log.w("AdbSshTunnel", "Cannot remove readiness marker");
+            listenerReceipt = null;
         }
         if (forwardPower != null) { forwardPower.close(); forwardPower = null; }
         ++generation; running = false; activePort = 0; pendingPort = 0;

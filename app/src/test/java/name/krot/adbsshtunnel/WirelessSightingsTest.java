@@ -54,6 +54,36 @@ public class WirelessSightingsTest {
         assertEquals(OLD, events.lost(OTHER).port);
     }
 
+    @Test public void failedSubscriptionKeepsPortUntilFreshSubscriptionVerifiesReplacement() {
+        assertTrue(events.retain(OLD, true));
+        int[] published = { OLD };
+        int[] retries = { 0 };
+        Runnable failure = events.subscriptionFailure(() -> ++retries[0], () -> published[0] = 0);
+        events.clear();
+        failure.run();
+        assertEquals(1, retries[0]);
+        assertEquals(OLD, published[0]);
+
+        WirelessSightings next = new WirelessSightings();
+        assertTrue(next.retain(published[0], true));
+        assertTrue(next.duplicate(next.found(WIFI), OLD));
+        WirelessSightings.Sighting replacement = next.found(WIFI);
+        assertFalse(next.duplicate(replacement, NEW));
+        assertTrue(next.verified(replacement, NEW));
+        assertEquals(NEW, next.lost(WIFI).port);
+    }
+
+    @Test public void failedSubscriptionDoesNotPreserveMissingOrRejectedPort() {
+        Runnable retry = () -> fail("No healthy port to preserve");
+        int[] revoked = { 0 };
+        Runnable unavailable = () -> ++revoked[0];
+        events.subscriptionFailure(retry, unavailable).run();
+        assertTrue(events.retain(OLD, true));
+        events.listenerProbe(OLD, false);
+        events.subscriptionFailure(retry, unavailable).run();
+        assertEquals(2, revoked[0]);
+    }
+
     @Test public void differentPortAfterHandoverStillNeedsVerification() {
         assertTrue(events.retain(OLD, true));
         WirelessSightings.Sighting found = events.found(OTHER);

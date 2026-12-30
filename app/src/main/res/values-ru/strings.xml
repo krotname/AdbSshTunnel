@@ -333,4 +333,25 @@
     <string name="standby_manual_edit">Без таймера · Изменить</string>
     <string name="standby_remaining">Осталось %1$d ч %2$02d мин · Изменить</string>
     <string name="standby_range">Укажите от 0 до 99 часов и от 0 до 59 минут. Минимум — 1 минута.</string>
+    <string name="diagnostics_title">Диагностика</string>
+    <string name="diagnostics_tunnel">Переключатель туннеля</string>
+    <string name="diagnostics_ssh">SSH</string>
+    <string name="diagnostics_adb">ADB</string>
+    <string name="diagnostics_network">Сеть</string>
+    <string name="diagnostics_port">Локальный порт ADB: %1$d</string>
+    <string name="diagnostics_networks">Разрешено физических сетей: %1$d</string>
+    <string name="diagnostics_advice">Рекомендация</string>
+    <string name="link_unknown">Не проверено</string>
+    <string name="link_stopped">Туннель выключен. Проверка подключения не выполнялась.</string>
+    <string name="link_vpn_allowed">VPN подтверждён</string>
+    <string name="link_allowed">Доступ разрешён</string>
+    <string name="link_checking">Проверка режима ADB</string>
+    <string name="link_adb_verified">Локальный порт ADB проверен</string>
+    <string name="link_discovery">Ожидание локального порта ADB</string>
+    <string name="link_check_failed">Локальный ответ SSH не подтверждён</string>
+    <string name="link_listening">SSH ответил на этом телефоне</string>
+    <string name="link_waiting">Пока не готово</string>
+    <string name="link_keep_path">Сохраните рабочий канал. Сверьте порт подключения ADB, не выключая отладку.</string>
+    <string name="link_check_path">Проверьте маршрут с компьютера. Действующие сеансы SSH не остановлены.</string>
+    <string name="link_remote">Локальная проверка не подтверждает доступ с другого устройства.</string>
 </resources>

@@ -28,6 +28,95 @@ public final class SshdService extends Service {
     private int activePort;
     private int desiredPort, pendingPort;
     private NetworkMonitor networkMonitor;
+    private final RouteCheck routeCheck = new RouteCheck();
+    private boolean watchingDefault;
+    private boolean modePending;
+    private String modeFailure;
+    private boolean adbRejected;
+    private boolean discovered;
+    private final android.net.ConnectivityManager.NetworkCallback defaultRoute =
+        new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network network) {
+                if (!watchingDefault || instance != SshdService.this || !Settings.enabled(SshdService.this)) return;
+                if (routeCheck.changed(network.getNetworkHandle())) checkListener();
+            }
+            @Override public void onLost(android.net.Network network) {
+                if (watchingDefault && routeCheck.lost(network.getNetworkHandle())) signalDiagnostics();
+            }
+        };
+
+    private void watchDefaultRoute() {
+        try {
+            getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(defaultRoute, main);
+            watchingDefault = true;
+        } catch (RuntimeException unavailable) {
+            // Never report a failed registration as a failed SSH listener.
+            watchingDefault = false;
+        }
+    }
+
+    private void checkListener() {
+        java.lang.Process process = serverProcess;
+        if (!running || process == null || !process.isAlive() || guest != null) return;
+        long ticket = routeCheck.begin();
+        if (ticket == 0) return;
+        int token = generation;
+        probes.execute(() -> {
+            boolean ok = token == generation && LocalSshCheck.ready(name.krot.adbsshtunnel.BuildConfig.SSH_PORT);
+            main.post(() -> {
+                if (generation != token || process != serverProcess || !Settings.enabled(this)) return;
+                RouteCheck.Result result = routeCheck.finish(ticket, ok && process.isAlive());
+                if (result == RouteCheck.Result.LATEST) checkListener();
+                else if (result == RouteCheck.Result.UPDATED) signalDiagnostics();
+            });
+        });
+    }
+
+    private void signalDiagnostics() {
+        sendBroadcast(new Intent("name.krot.adbsshtunnel.STATE").setPackage(getPackageName()));
+    }
+
+    /** Same main-thread snapshot as the UI. No network, shell or permission requests. */
+    public static LinkDiagnostics.Snapshot diagnostics(Context context) {
+        SshdService s = instance;
+        LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
+        f.enabled = s != null && Settings.enabled(context);
+        f.vpnOnly = Settings.vpnOnly(context);
+        f.noKeys = Settings.keys(context).isEmpty();
+        f.startFailed = !f.enabled && UiText.problem(state) == UiText.Problem.SSH_FAILED;
+        if (!f.enabled) return LinkDiagnostics.describe(f);
+        f.noNetworks = networks.isEmpty();
+        f.networks = f.vpnOnly ? 0 : NetworkMonitor.listenerNetworks(networks).size();
+        if (f.vpnOnly) {
+            switch (s.vpn.state()) {
+                case APPROVED: break;
+                case CONFIRM: f.vpnReason = R.string.vpn_confirm; break;
+                case CONFLICT: f.vpnReason = R.string.vpn_conflict; break;
+                case BLOCKED: f.vpnReason = R.string.vpn_blocked; break;
+                case NO_ADDRESS: f.vpnReason = R.string.vpn_no_address; break;
+                case UNSUPPORTED: f.vpnReason = R.string.vpn_unsupported; break;
+                default: f.vpnReason = R.string.vpn_waiting; break;
+            }
+        }
+        f.vpnFailed = s.vpnBindFailed;
+        f.pending = s.pendingPort != 0 || (s.vpnTarget == 0 && !running);
+        f.listening = running && s.serverProcess != null && s.serverProcess.isAlive();
+        f.localCheckFailed = s.routeCheck.failed();
+        f.adbFailed = s.adbRejected;
+        f.wirelessOff = s.wirelessMonitor != null && !s.debuggingOn;
+        f.discovery = s.wirelessMonitor != null && s.debuggingOn && s.desiredPort == 0;
+        f.port = s.adbRejected || f.wirelessOff ? 0 : f.listening ? s.activePort : s.discovered ? s.desiredPort : 0;
+        f.checkingMode = s.modePending || (f.pending && s.desiredPort > 0);
+        if (s.modeFailure != null) {
+            UiText.Problem problem = Distribution.get().classifyProblem(s.modeFailure);
+            f.modeError = problem != null ? problem.title : R.string.problem_adb_title;
+            f.modeAdvice = problem != null ? problem.todo : R.string.link_keep_path;
+        }
+        return LinkDiagnostics.describe(f);
+    }
+
+    private boolean debuggingOn;
+
     private final MobileStandby mobileStandby = new MobileStandby(this);
 
     public static void refreshMobileStandby() {
@@ -192,6 +281,7 @@ public final class SshdService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("tunnel", "ADB SSH Tunnel", NotificationManager.IMPORTANCE_LOW));
         state = "Starting";
         startForeground(19191, notification(), Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
+        watchDefaultRoute();
     }
     private void stopControlApi() {
         ++apiEpoch;
@@ -282,6 +372,7 @@ public final class SshdService extends Service {
             vpnMonitor = new VpnMonitor(this, vpn, this::vpnChanged);
         } else startControlApi(false);
         desiredPort = 0; networks = Collections.emptyList(); listenerNetworks = Collections.emptyList();
+        debuggingOn = false; discovered = false; adbRejected = false;
         readsWifi = NetworkMonitor.usesRootWifi(this) || NetworkMonitor.backgroundWifiAllowed(this);
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
@@ -332,6 +423,8 @@ public final class SshdService extends Service {
     }
 
     private void wirelessChanged(boolean enabled) {
+        String before = state;
+        debuggingOn = enabled; discovered = false; adbRejected = false;
         cancelDiscovery();
         vpnRetries.cancel();
         desiredPort = 0;
@@ -340,6 +433,7 @@ public final class SshdService extends Service {
             stopNative();
             publish(enabled ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
         }
+        if (before.equals(state)) signalDiagnostics();
         if (enabled) discoverWireless(true);
     }
 
@@ -351,11 +445,16 @@ public final class SshdService extends Service {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
                     || Distribution.get().rootMode(this)) return;
             if (port == 0 || desiredPort != port) vpnRetries.cancel();
+            boolean changed = desiredPort != port || adbRejected;
+            String previousState = state;
             boolean lost = desiredPort > 0 && port == 0;
+            discovered = port > 0;
+            adbRejected = false;
             desiredPort = port;
             if (port != 0) main.removeCallbacks(retryDiscovery);
             if (port == 0 && vpnMonitor == null) { stopNative(); publish(message); }
             else reconcile();
+            if (changed && previousState.equals(state)) signalDiagnostics();
             if (lost) { discoveryAttempt = 0; scheduleDiscoveryRetry(); }
         }));
         discovery.start();
@@ -402,10 +501,13 @@ public final class SshdService extends Service {
         cancelRootCheck();
         int token = ++discoveryGeneration;
         rootGuardStatus = Distribution.get().rootGuardProgress();
+        modePending = true; modeFailure = null;
         publish(rootGuardStatus);
         rootCheck = Distribution.get().verifyRootGuard(probes, error -> main.post(() -> {
             if (token != discoveryGeneration || !Settings.enabled(this) || !Distribution.get().rootMode(this)) return;
             rootGuardStatus = error;
+            modePending = false; modeFailure = error;
+            signalDiagnostics();
             if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
             desiredPort = 5555; reconcile();
         }));
@@ -414,6 +516,7 @@ public final class SshdService extends Service {
         Future<?> request = rootCheck;
         rootCheck = null;
         rootGuardStatus = null;
+        modePending = false; modeFailure = null;
         if (request != null) request.cancel(true);
     }
     private void closeVpn() {
@@ -518,6 +621,10 @@ public final class SshdService extends Service {
             main.post(() -> {
                 if (token != generation || !Settings.enabled(this) || rootMode != Distribution.get().rootMode(this)) return;
                 if (vpnOnly != Settings.vpnOnly(this)) return;
+                boolean changed = port != 0 && adbRejected != (error != null);
+                if (port != 0) adbRejected = error != null;
+                if (changed) signalDiagnostics();
+                if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
                 if (vpnOnly && error != null) {
                     desiredPort = 0;
                     reconcile();
@@ -597,13 +704,9 @@ public final class SshdService extends Service {
                     probes.execute(() -> {
                         boolean ready = false;
                         for (int attempt = 0; attempt < 10 && token == generation; attempt++) {
-                            try (Socket socket = new Socket()) {
-                                socket.connect(new InetSocketAddress("127.0.0.1", name.krot.adbsshtunnel.BuildConfig.SSH_PORT), 300); socket.setSoTimeout(300);
-                                String banner = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
-                                ready = banner != null && banner.startsWith("SSH-2.0-dropbear")
-                                        && (receipt == null || receipt.length() == 1) && startedProcess.isAlive();
-                                if (ready) break;
-                            } catch (IOException ignored) { }
+                            ready = LocalSshCheck.ready(name.krot.adbsshtunnel.BuildConfig.SSH_PORT)
+                                && (receipt == null || receipt.length() == 1) && startedProcess.isAlive();
+                            if (ready) break;
                             try { Thread.sleep(150); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
                         }
                         final boolean listening = ready;
@@ -652,6 +755,7 @@ public final class SshdService extends Service {
         stopProcess();
     }
     private void stopProcess() {
+        routeCheck.invalidate();
         if (vpnTarget >= 0) {
             stopControlApi();
             vpnTarget = -1;
@@ -672,6 +776,11 @@ public final class SshdService extends Service {
         // Other app-owned processes can be active root-helper requests.
     }
     @Override public void onDestroy() {
+        if (watchingDefault) {
+            watchingDefault = false;
+            try { getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(defaultRoute); }
+            catch (RuntimeException ignored) { }
+        }
         mobileStandby.close();
         chrome.close();
         if (panMaintenance != null) { panMaintenance.close(); panMaintenance = null; }
@@ -693,6 +802,8 @@ public final class SshdService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
+        writer.println("route_monitor=" + watchingDefault + " local_ssh_failed=" + routeCheck.failed()
+            + " mode_check_failed=" + (modeFailure != null) + " adb_probe_failed=" + adbRejected);
         writer.print("ssh_enabled=" + Settings.enabled(this));
         Distribution.get().dump(writer, this);
         writer.println();

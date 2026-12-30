@@ -3,7 +3,13 @@
 An Android SSH tunnel restricted to this phone’s local ADB. Key-only SSH,
 no shell, PTY, file transfer, agent/X11 or reverse forwarding.
 
-Package: `name.krot.adbsshtunnel`. Version: `3.13.0`. See the release profile and device acceptance before deployment.
+Package: `name.krot.adbsshtunnel`. Version: `3.14.0`. See the release profile and device acceptance before deployment.
+
+## Connection diagnostics
+
+Read the network, ADB and SSH rows separately. They reflect the last service checks, not a remote login. A reachable control API is not proof that forwarding works. When a mode is unavailable, keep your independent connection while reviewing the advice. The panel does not switch modes or retry commands.
+
+A change of the Android default network while SSH runs triggers a bounded local banner check. Repeated notifications for the same route are ignored. No scheduled pings, Internet checks or extra wake locks are used by diagnostics. A timeout warns without restarting SSH. Check the actual route and verify the connection from the trusted computer. The local check cannot guarantee reachability through NAT, a VPN or a firewall.
 
 ## Preserve an existing connection
 

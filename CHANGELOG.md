@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 3.14.0
+
+- Separate network, ADB and SSH status in a read-only diagnostics view. A failed mode check is shown even when network policy prevents startup.
+- Recheck local SSH readiness on a default route change without stopping the tunnel. Coalesce events; no scheduled health polling, wake locks or remote pings.
+- Handle updated local Wireless Debugging announcements and multiple local addresses without scanning. Explicit stop, pairing and network rules still apply.
+
 ## Android 3.13.0
 
 - Added a separate `huawei` APK flavor for AppGallery. It contains no Root ADB mode, root controller, `su`, early boot hook, root policy, `WRITE_SECURE_SETTINGS`, root screens or root suggestions; Wireless Debugging is enabled manually from Android settings. Full and RuStore variants keep their existing features.

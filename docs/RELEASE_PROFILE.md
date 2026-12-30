@@ -2,7 +2,7 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.13.0.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 3.14.0.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
 - Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
@@ -39,8 +39,8 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 3.13.0 (SemVer 2.0.0) |
-| Android versionCode | 49, отдельное техническое поле; 48 уже занят выпуском 3.12.4 |
+| Версия Android | `app/build.gradle` 3.14.0 (SemVer 2.0.0) |
+| Android versionCode | 50, отдельное техническое поле; 49 уже занят выпуском 3.13.0 |
 | Foreground service | Один `connectedDevice`-тип для запущенного пользователем сетевого туннеля к компьютеру; `FOREGROUND_SERVICE_LOCATION` и `FOREGROUND_SERVICE_SPECIAL_USE` не объявляются |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Три варианта `full`, `rustore` и `huawei`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
@@ -112,10 +112,10 @@ secrets для подписи не требуются и не должны со�
 отдельно, вне сборочного процесса, постоянным PKCS12 из Vaultwarden через
 `apksigner` с проверкой сертификата
 `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package
-`name.krot.adbsshtunnel`, версии 3.13.0/49 и канонического имени
-`ADB-SSH-Tunnel-3.13.0-huawei.apk`. Публикация GitHub Release выполняется после
-этой внешней проверки; область релиза явно указывает, что в нём только
-подписанный Huawei-вариант, а full/RuStore не подменяются неподписанными файлами.
+`name.krot.adbsshtunnel`, версии 3.14.0/50 и канонического имени
+`ADB-SSH-Tunnel-3.14.0-huawei.apk`. Публикация GitHub Release выполняется после
+этой внешней проверки. В 3.14.0 публикуются три подписанных APK: full,
+rustore и huawei. AAB не включается в публичный комплект.
 
 По решению владельца `OWN-R-20261026-ANDROID-SIGNING-CANON` закреплённый выше
 сертификат — единый эталон устанавливаемого приложения во всех Android-магазинах

@@ -333,4 +333,25 @@
     <string name="standby_manual_edit">No timer · Edit</string>
     <string name="standby_remaining">%1$d h %2$02d min left · Edit</string>
     <string name="standby_range">Enter 0–99 hours and 0–59 minutes. Minimum duration is 1 minute.</string>
+    <string name="diagnostics_title">Diagnóstico</string>
+    <string name="diagnostics_tunnel">Interruptor del túnel</string>
+    <string name="diagnostics_ssh">SSH</string>
+    <string name="diagnostics_adb">ADB</string>
+    <string name="diagnostics_network">Red</string>
+    <string name="diagnostics_port">Puerto ADB local: %1$d</string>
+    <string name="diagnostics_networks">Redes físicas permitidas: %1$d</string>
+    <string name="diagnostics_advice">Recomendación</string>
+    <string name="link_unknown">Not checked</string>
+    <string name="link_stopped">Tunnel off. No connection test has run.</string>
+    <string name="link_vpn_allowed">VPN approved</string>
+    <string name="link_allowed">Access allowed</string>
+    <string name="link_checking">Checking ADB mode</string>
+    <string name="link_adb_verified">Local ADB port verified</string>
+    <string name="link_discovery">Waiting for the local ADB port</string>
+    <string name="link_check_failed">Local SSH response not confirmed</string>
+    <string name="link_listening">SSH answered on this phone</string>
+    <string name="link_waiting">Not ready yet</string>
+    <string name="link_keep_path">Keep any working connection. Check the ADB connect port without turning debugging off.</string>
+    <string name="link_check_path">Check the network route from the computer. Existing SSH sessions have not been stopped.</string>
+    <string name="link_remote">A local check does not confirm access from another device.</string>
 </resources>

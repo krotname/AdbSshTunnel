@@ -188,6 +188,14 @@ Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` к
 - **AND** release-проверка отклоняет `WRITE_SECURE_SETTINGS`, компоненты `RootSetupReceiver`/`RootMaintenanceJob`, root-ассеты, root-строки в resource table/DEX, root-классы в R8 mapping и отличие общих native-библиотек от Full
 - **AND** статические тесты проверяют privacy gate до запуска UI, ссылку в настройках, переопределение root-чувствительных строк во всех локалях и отсутствие root-исходников в main/Huawei
 
+### Requirement: Согласованная поставка Android 3.14.0
+Выпуск SHALL сохранять три отдельных подписанных APK, один идентификатор приложения, прежний сертификат и ограничение возможностей варианта Huawei.
+
+#### Scenario: Замена выпуска 3.13.0
+- **WHEN** готовится Android 3.14.0
+- **THEN** versionCode 50 больше 49 и один исходный коммит используется для full, rustore и huawei; подпись выполняется вне CI
+- **AND** результаты физических испытаний энергопотребления не подменяются моделированием, подключённым питанием или временем CPU
+
 ### Requirement: Проверенный unsigned Huawei artifact и внешняя подпись
 Обязательный CI SHALL собирать и проверять unsigned Huawei APK в Red ARC и загружать его в artifact `unsigned-release-<sha>` вместе с R8 mapping. CI SHALL NOT получать PKCS12, пароли, signing secrets и SHALL NOT подписывать APK или создавать GitHub Release. Подпись постоянным PKCS12 из Vaultwarden SHALL выполняться отдельно после merge и зелёного main CI.
 

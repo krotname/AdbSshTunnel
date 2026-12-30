@@ -53,7 +53,9 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.13.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.14.0** · **GPL-3.0**
+
+**Connection diagnostics** shows the last known network, ADB and local SSH results separately. Opening it does not restart the tunnel. After Wi-Fi or VPN changes, verify remote access from your computer too.
 
 **Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
 

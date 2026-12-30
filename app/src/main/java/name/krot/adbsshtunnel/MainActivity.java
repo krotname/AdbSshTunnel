@@ -83,6 +83,7 @@ public final class MainActivity extends AppCompatActivity {
         @Override public void onChange(boolean selfChange) { if (visible) { UsbDebugging.refreshState(getApplicationContext()); refresh(); } }
     };
     private TextView headline, status, hint;
+    private Runnable refreshDiagnostics;
     private TextView forwardSummary, forwardDetails;
     private final Runnable usageChanged = this::showUsageState;
     private MaterialButton problemChip;
@@ -371,6 +372,19 @@ public final class MainActivity extends AppCompatActivity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
+    private void headerAction(LinearLayout header, int icon, int title, Runnable action) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(color(R.color.ink)));
+        android.util.TypedValue background = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true);
+        button.setBackgroundResource(background.resourceId);
+        button.setContentDescription(s(title));
+        button.setTooltipText(s(title));
+        button.setOnClickListener(v -> action.run());
+        header.addView(button, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    }
+
     /** Builds the home screen for the current window; open sheets and panes are separate windows and stay. */
     private void showHome() {
         Configuration config = getResources().getConfiguration();
@@ -419,16 +433,8 @@ public final class MainActivity extends AppCompatActivity {
         content.addView(header, new LinearLayout.LayoutParams(-1, -2));
         TextView title = label(header, s(R.string.app_name), compact ? 20 : 24, true, R.color.ink, 2);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton share = new ImageButton(this);
-        share.setImageResource(R.drawable.ic_share);
-        share.setImageTintList(ColorStateList.valueOf(color(R.color.ink)));
-        android.util.TypedValue background = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true);
-        share.setBackgroundResource(background.resourceId);
-        share.setContentDescription(s(R.string.share_connection));
-        share.setTooltipText(s(R.string.share_connection));
-        share.setOnClickListener(v -> shareConnection());
-        header.addView(share, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        headerAction(header, R.drawable.ic_diagnostics, R.string.diagnostics_title, this::showDiagnostics);
+        headerAction(header, R.drawable.ic_share, R.string.share_connection, this::shareConnection);
         label(content, s(R.string.tunnel_intro), 14, false, R.color.muted, 2);
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
@@ -491,6 +497,7 @@ public final class MainActivity extends AppCompatActivity {
         if (glow != null) glow.stop();
         for (BottomSheetDialog pane : new ArrayList<>(panes)) { pane.setOnDismissListener(null); pane.dismiss(); }
         panes.clear();
+        refreshDiagnostics = null;
         if (sheet != null) { sheet.setOnDismissListener(null); sheet.dismiss(); sheet = null; }
         super.onDestroy();
     }
@@ -685,6 +692,45 @@ public final class MainActivity extends AppCompatActivity {
         forwardDetails = text(pane.body, ForwardUsage.details(this), 15);
         pane.after = () -> forwardDetails = null;
         primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
+        pane.show();
+    }
+
+    private TextView diagnosticField(LinearLayout body, int title) {
+        section(body, title, Look.BLUE);
+        return para(body, "");
+    }
+
+    private static void showValue(TextView field, String value) {
+        if (!TextUtils.equals(field.getText(), value)) field.setText(value);
+    }
+
+    /** Read the service snapshot only while this pane is open. No probes or retry actions. */
+    private void showDiagnostics() {
+        if (refreshDiagnostics != null || isFinishing() || isDestroyed()) return;
+        Pane pane = new Pane(R.drawable.ic_diagnostics, Look.BLUE, s(R.string.diagnostics_title));
+        TextView tunnel = diagnosticField(pane.body, R.string.diagnostics_tunnel);
+        TextView ssh = diagnosticField(pane.body, R.string.diagnostics_ssh);
+        TextView adb = diagnosticField(pane.body, R.string.diagnostics_adb);
+        TextView network = diagnosticField(pane.body, R.string.diagnostics_network);
+        TextView heading = section(pane.body, R.string.diagnostics_advice, Look.VIOLET);
+        TextView advice = para(pane.body, "");
+        advice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
+
+        refreshDiagnostics = () -> {
+            DiagnosticsText values = new DiagnosticsText(SshdService.diagnostics(this),
+                name.krot.adbsshtunnel.Settings.enabled(this), this::getString);
+            showValue(tunnel, values.tunnel);
+            showValue(ssh, values.ssh);
+            showValue(adb, values.adb);
+            showValue(network, values.network);
+            int visibility = values.advice.isEmpty() ? View.GONE : View.VISIBLE;
+            heading.setVisibility(visibility);
+            advice.setVisibility(visibility);
+            showValue(advice, values.advice);
+        };
+        pane.after = () -> refreshDiagnostics = null;
+        refreshDiagnostics.run();
         pane.show();
     }
 
@@ -2037,6 +2083,7 @@ public final class MainActivity extends AppCompatActivity {
         refreshChromeBackground();
         if (refreshGuest != null) refreshGuest.run();
         if (refreshVpn != null) refreshVpn.run();
+        if (visible && refreshDiagnostics != null) refreshDiagnostics.run();
         boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
         String state = SshdService.state;
         if (UiText.keyRejectedWhileOff(enabled, state) && keysValid()) {

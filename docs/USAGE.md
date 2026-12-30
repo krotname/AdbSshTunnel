@@ -334,16 +334,17 @@ python3 tools/check-release-apks.py --aapt "$ANDROID_HOME/build-tools/36.0.0/aap
 
 Use an isolated unprivileged environment without user secrets for compilation.
 The Red ARC workflow uses the repository's persistent toolchain/dependency cache
-and its existing network isolation from home services. Sign the reviewed APK in
-a separate process. One permanent signing key is used for GitHub and every
-future store, including the Play App Signing key. Publish the `full` APK as the
-full GitHub download, the `rustore` APK for RuStore and the canonical
-`ADB-SSH-Tunnel-<version>-huawei.apk` for Huawei AppGallery. The main-only
-`Huawei APK` workflow runs `tools/build-huawei-release.sh` on the Red ARC runner,
-checks the unsigned APK and root-free boundary, signs it with the permanent
-certificate and verifies the exact certificate SHA-256 before uploading a private
-artifact. Each APK contains armeabi-v7a, arm64-v8a and x86_64; CI checks
-manifests, root-free Huawei content and native payloads.
+and its existing network isolation from home services. CI receives no signing
+key and creates no signing secrets: its required `unsigned-release-<sha>` artifact
+contains the verified unsigned Huawei APK and mappings. Sign the reviewed APK
+externally with the permanent PKCS12 from Vaultwarden in a separate process; one
+permanent signing key is used for GitHub releases and future stores, including
+the Play App Signing key. Publish the `full` APK as the full GitHub download, the
+`rustore` APK for RuStore and the canonical
+`ADB-SSH-Tunnel-<version>-huawei.apk` for Huawei AppGallery only after verifying
+the external signature and certificate. Each APK contains armeabi-v7a,
+arm64-v8a and x86_64; CI checks manifests, root-free Huawei content and native
+payloads.
 
 ## Licenses
 

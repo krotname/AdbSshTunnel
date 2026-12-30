@@ -100,20 +100,22 @@ root-строки/экраны/предложения и root-ассеты. Ег
 приложения не создаётся. Отпечаток сертификата записывается после создания
 и чтения канонического ключа из сейфа (проверено 06.10.2026).
 
-Для Huawei добавлен отдельный main-only `workflow_dispatch` workflow
-`.github/workflows/huawei-release.yml` и `tools/build-huawei-release.sh`:
-сборка `assembleHuaweiRelease` на Red ARC, проверка unsigned APK
-`check-release-apks.py --flavor huawei`, `zipalign`, подпись PKCS12 через
-`apksigner` с постоянным ключом из секретов CI
-(`ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_KEYSTORE_PASSWORD`,
-`ANDROID_RELEASE_KEY_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`), обязательная
-проверка SHA-256 сертификата
+Обязательный `.github/workflows/ci.yml` собирает и проверяет unsigned Huawei APK
+(`assembleHuaweiRelease`, `lintHuaweiRelease`, `testHuaweiReleaseUnitTest`,
+`check-release-apks.py`, R8 mapping и root-free границы) и загружает его в
+миниатюрный artifact `unsigned-release-<sha>` как
+`app/build/outputs/apk/huawei/release/app-huawei-release-unsigned.apk` вместе с
+`mapping.txt`. CI не получает PKCS12, пароль или signing secrets; repo/environment
+secrets для подписи не требуются и не должны создаваться.
+
+После merge в `main` и зелёного main CI проверенный unsigned APK подписывается
+отдельно, вне сборочного процесса, постоянным PKCS12 из Vaultwarden через
+`apksigner` с проверкой сертификата
 `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package
-`name.krot.adbsshtunnel` и канонического имени
-`ADB-SSH-Tunnel-<version>-huawei.apk`. Workflow только загружает приватный
-artifact и не создаёт GitHub Release и не отправляет APK в AppGallery. На этапе 1
-он не запускался (нужен merge в main и настроенные секреты); его ARC-контракт и
-подпись должны быть подтверждены отдельным запуском после разрешения lead.
+`name.krot.adbsshtunnel`, версии 3.13.0/49 и канонического имени
+`ADB-SSH-Tunnel-3.13.0-huawei.apk`. Публикация GitHub Release выполняется после
+этой внешней проверки; область релиза явно указывает, что в нём только
+подписанный Huawei-вариант, а full/RuStore не подменяются неподписанными файлами.
 
 По решению владельца `OWN-R-20261026-ANDROID-SIGNING-CANON` закреплённый выше
 сертификат — единый эталон устанавливаемого приложения во всех Android-магазинах

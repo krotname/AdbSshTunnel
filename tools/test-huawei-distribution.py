@@ -175,27 +175,33 @@ class HuaweiDistributionTest(unittest.TestCase):
         service = (ROOT / 'app/src/main/java/com/hardbacknutter/sshd/SshdService.java').read_text(encoding='utf-8')
         self.assertIn('if (selected && !Distribution.get().policyAccepted(c)) return false;', service)
 
-    def test_release_artifacts_are_huawei_only_and_pinned_to_constant_certificate(self):
+    def test_ci_publishes_verified_unsigned_huawei_artifact_without_signing_secrets(self):
         ci = (ROOT / 'tools/ci-build.sh').read_text(encoding='utf-8')
         for task in ('testHuaweiReleaseUnitTest', 'lintHuaweiRelease', 'assembleHuaweiRelease'):
             self.assertIn(task, ci)
-        workflow = (ROOT / '.github/workflows/huawei-release.yml').read_text(encoding='utf-8')
-        self.assertIn('workflow_dispatch:', workflow)
-        self.assertNotIn('pull_request:', workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
-        self.assertIn('tools/build-huawei-release.sh', workflow)
-        self.assertIn('huawei-release-${{ github.sha }}', workflow)
-        self.assertNotIn('gh release', workflow)
-        script = (ROOT / 'tools/build-huawei-release.sh').read_text(encoding='utf-8')
-        self.assertIn(CERT, script)
-        self.assertIn('assembleHuaweiRelease', script)
-        self.assertIn('ADB-SSH-Tunnel-${version}-huawei.apk', script)
-        self.assertIn('apksigner', script)
-        self.assertIn('zipalign', script)
+        self.assertFalse((ROOT / '.github/workflows/huawei-release.yml').exists())
+        self.assertFalse((ROOT / 'tools/build-huawei-release.sh').exists())
         main_ci = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        self.assertIn('unsigned-release-${{ github.sha }}', main_ci)
+        self.assertIn('app/build/outputs/apk/*/release/*-unsigned.apk', main_ci)
+        self.assertIn('app/build/outputs/mapping/*/mapping.txt', main_ci)
         self.assertIn('tools/test-huawei-distribution.py', main_ci)
         self.assertIn('tools/test-tunnel-vpn.c', main_ci)
         self.assertIn('tools/test-release-apks.py', main_ci)
+        for workflow in (ROOT / '.github/workflows').glob('*.yml'):
+            self.assertNotIn('secrets.', workflow.read_text(encoding='utf-8'), workflow.name)
+            self.assertNotIn('apksigner', workflow.read_text(encoding='utf-8'), workflow.name)
+        for script in (ROOT / 'tools').glob('*.sh'):
+            text = script.read_text(encoding='utf-8')
+            self.assertNotIn('ANDROID_RELEASE_', text, script.name)
+            self.assertNotIn('apksigner', text, script.name)
+        profile = (ROOT / 'docs/RELEASE_PROFILE.md').read_text(encoding='utf-8')
+        usage = (ROOT / 'docs/USAGE.md').read_text(encoding='utf-8')
+        for text in (profile, usage):
+            self.assertIn('Vaultwarden', text)
+            self.assertIn('unsigned', text.lower())
+        self.assertIn(CERT, profile)
+        self.assertIn('repo/environment', profile)
         openspec_gate = (ROOT / 'tools/check-openspec.py').read_text(encoding='utf-8')
         self.assertIn("'tools/test-tunnel-vpn.c'", openspec_gate)
 

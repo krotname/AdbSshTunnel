@@ -188,19 +188,19 @@ Android CI SHALL сохранять `app/build/outputs/mapping/*/mapping.txt` к
 - **AND** release-проверка отклоняет `WRITE_SECURE_SETTINGS`, компоненты `RootSetupReceiver`/`RootMaintenanceJob`, root-ассеты, root-строки в resource table/DEX, root-классы в R8 mapping и отличие общих native-библиотек от Full
 - **AND** статические тесты проверяют privacy gate до запуска UI, ссылку в настройках, переопределение root-чувствительных строк во всех локалях и отсутствие root-исходников в main/Huawei
 
-### Requirement: Отдельный подписной Huawei workflow
-CI SHALL иметь отдельный `workflow_dispatch` workflow для подписи Huawei APK на `main` владельцем репозитория. Он SHALL собирать APK в Red ARC, проверять unsigned-границы, подписывать постоянным сертификатом из секретов CI, проверять SHA-256 сертификата и package, загружать приватный artifact и SHALL NOT публиковать релиз или передавать APK в магазин.
+### Requirement: Проверенный unsigned Huawei artifact и внешняя подпись
+Обязательный CI SHALL собирать и проверять unsigned Huawei APK в Red ARC и загружать его в artifact `unsigned-release-<sha>` вместе с R8 mapping. CI SHALL NOT получать PKCS12, пароли, signing secrets и SHALL NOT подписывать APK или создавать GitHub Release. Подпись постоянным PKCS12 из Vaultwarden SHALL выполняться отдельно после merge и зелёного main CI.
 
-#### Scenario: Подпись Huawei APK
-- **WHEN** владелец вручную запускает workflow на успешном `main`
-- **THEN** workflow `.github/workflows/huawei-release.yml` собирает `assembleHuaweiRelease` с prepared SDK и общим кэшем, подписывает PKCS12 из секретов CI и формирует `ADB-SSH-Tunnel-<version>-huawei.apk`
-- **THEN** создаётся APK 3.13.0 с package `name.krot.adbsshtunnel` и сертификатом c SHA-256 `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`
-- **AND** workflow загружает только приватный artifact и не создаёт GitHub Release, тег или отправку в AppGallery
+#### Scenario: CI подготовил Huawei кандидат
+- **WHEN** основной Android job на `main` успешно завершился
+- **THEN** artifact `unsigned-release-<sha>` содержит `app/build/outputs/apk/huawei/release/app-huawei-release-unsigned.apk` и `mapping.txt`
+- **AND** APK проверен на package/version, `WRITE_SECURE_SETTINGS`, root-компоненты/ассеты/строки/классы и наличие общих native-библиотек
 
-#### Scenario: Неверный сертификат или чужой flavor
-- **WHEN** подписанный APK содержит другой SHA-256 сертификата или в сборку попал другой package/version
-- **THEN** release-script удаляет результат и завершается ошибкой
+#### Scenario: Внешняя подпись и публикация
+- **WHEN** lead подписывает проверенный unsigned APK постоянным PKCS12 из Vaultwarden вне CI и публикует GitHub Release
+- **THEN** подписанный файл проверяется по SHA-256 сертификата `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package `name.krot.adbsshtunnel`, версии 3.13.0/49 и получает имя `ADB-SSH-Tunnel-3.13.0-huawei.apk`
+- **AND** release явно указывает, что включён только подписанный Huawei-вариант; full/RuStore не подменяются неподписанными файлами
 
-#### Scenario: Обычный PR
-- **WHEN** создаётся или обновляется pull request
-- **THEN** подписной workflow не запускается, секреты ключа недоступны, а обязательный CI проверяет только неподписанные сборки и статические границы
+#### Scenario: Секреты и PR
+- **WHEN** проверяется репозиторий и создаётся pull request
+- **THEN** в репозитории нет signing secrets или отдельного подписного workflow, обязательный CI проверяет неподписанные сборки и статические границы, а CI не создаёт теги, GitHub Release или загрузку в AppGallery

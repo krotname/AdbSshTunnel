@@ -23,6 +23,9 @@ static int test_clock(clockid_t id, struct timespec *now) {
 #define clock_gettime test_clock
 #include "tunnel-forward.h"
 #undef clock_gettime
+#define TUNNEL_PORT_TEST
+#include "../app/src/main/cpp/tunnel-server.c"
+#undef TUNNEL_PORT_TEST
 
 static int report_fd;
 
@@ -219,7 +222,128 @@ static int check_targets(void) {
     return 0;
 }
 
+static void check_launch_ports(void) {
+    assert(unsetenv("TUNNEL_VPN_IP") == 0);
+    assert(unsetenv("TUNNEL_STATUS_ONLY") == 0);
+    assert(!tunnel_configure_ports("0", "19192"));
+    const char *bad_flags[] = {"", "0", "01", "1 ", "true", "guest"};
+    for (size_t i = 0; i < sizeof(bad_flags) / sizeof(bad_flags[0]); ++i) {
+        assert(setenv("TUNNEL_STATUS_ONLY", bad_flags[i], 1) == 0);
+        assert(!tunnel_configure_ports("0", "19192"));
+    }
+
+    assert(setenv("TUNNEL_STATUS_ONLY", "1", 1) == 0);
+    const char *bad_adb[] = {"", "00", "+0", " 0", "0x", "5555", "41000"};
+    for (size_t i = 0; i < sizeof(bad_adb) / sizeof(bad_adb[0]); ++i)
+        assert(!tunnel_configure_ports(bad_adb[i], "19192"));
+    const char *bad_api[] = {"", "0", "5555", "8055", "19191", "19192x", "65536"};
+    for (size_t i = 0; i < sizeof(bad_api) / sizeof(bad_api[0]); ++i)
+        assert(!tunnel_configure_ports("0", bad_api[i]));
+
+    /* Replace stale destinations and exercise both stages of the Dropbear mapping. */
+    assert(setenv("ADB_TUNNEL_PORT", "41000", 1) == 0);
+    const char *apis[] = {"19192", "19194"};
+    for (size_t i = 0; i < sizeof(apis) / sizeof(apis[0]); ++i) {
+        assert(tunnel_configure_ports("0", apis[i]));
+        assert(strcmp(getenv("ADB_TUNNEL_PORT"), "0") == 0);
+        assert(strcmp(getenv("CONTROL_TUNNEL_PORT"), apis[i]) == 0);
+        for (unsigned int requested = 0; requested <= 65535; ++requested) {
+            unsigned int port = adb_tunnel_target("127.0.0.1", 9, requested, getenv("ADB_TUNNEL_PORT"));
+            assert(port == 0);
+            port = control_tunnel_target("127.0.0.1", 9, requested, getenv("CONTROL_TUNNEL_PORT"));
+            assert(port == (requested == 19192 ? (i == 0 ? 19192u : 19194u) : 0u));
+        }
+    }
+
+    assert(unsetenv("TUNNEL_STATUS_ONLY") == 0);
+    assert(!tunnel_configure_ports("0", "19192"));
+    assert(tunnel_configure_ports("41000", "19192"));
+    assert(adb_tunnel_target("127.0.0.1", 9, 5555, getenv("ADB_TUNNEL_PORT")) == 41000);
+    assert(setenv("TUNNEL_VPN_IP", "10.0.0.5", 1) == 0);
+    assert(tunnel_configure_ports("0", "19194"));
+    assert(!tunnel_configure_ports("0", "0"));
+    assert(tunnel_configure_ports("41000", "19194"));
+    assert(unsetenv("TUNNEL_VPN_IP") == 0);
+    assert(unsetenv("ADB_TUNNEL_PORT") == 0);
+    assert(unsetenv("CONTROL_TUNNEL_PORT") == 0);
+}
+
+static void expect_physical_receipt(const char *path, struct tunnel_bound_address *bound,
+                                    const int *sockets, int count, int expected_exit) {
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        if (sockets) tunnel_verify_listeners(sockets, count);
+        else tunnel_physical_receipt(bound, count, path);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == expected_exit);
+}
+
+static void check_physical_listeners(void) {
+    char path[] = "/tmp/tunnel-ready-XXXXXX";
+    int receipt = mkstemp(path);
+    assert(receipt >= 0);
+    char *args[] = {"sshd", "-e", "-p", "127.0.0.1:19191", "-p", "192.0.2.5:19191",
+                    "-p", "[2001:db8::5]:19191"};
+    assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
+    assert(tunnel_configure_listeners(4, args, "41000"));  /* isolated guest */
+    assert(!tunnel_configure_listeners(4, args, "0"));
+    assert(!tunnel_configure_listeners(8, args, "41000"));
+    assert(setenv("TUNNEL_PHYSICAL_READY", path, 1) == 0);
+    assert(!tunnel_configure_listeners(4, args, "41000"));
+    assert(!tunnel_configure_listeners(7, args, "0"));
+    char *bad[] = {"sshd", "-p", "127.0.0.1:19191", "-p", "192.0.2.5:19191,127.0.0.1:19191"};
+    assert(!tunnel_configure_listeners(5, bad, "41000"));
+    assert(tunnel_configure_listeners(8, args, "41000"));
+    assert(tunnel_configure_listeners(8, args, "0"));
+
+    /* An actual listening loopback socket alone is not a physical bind receipt. */
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in local = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    assert(fd >= 0 && bind(fd, (struct sockaddr *)&local, sizeof(local)) == 0);
+    int sockets[] = {fd, fd};
+    expect_physical_receipt(path, NULL, sockets, 2, 125);  /* bound, not listening */
+    assert(listen(fd, 1) == 0);
+    expect_physical_receipt(path, NULL, sockets, 1, 125);
+    assert(close(fd) == 0);
+
+    /* Synthetic addresses keep the combined IPv4/IPv6 test independent of the host NICs. */
+    struct tunnel_bound_address bound[4] = {0};
+    local.sin_port = htons(19191);
+    memcpy(&bound[0].address, &local, sizeof(local));
+    bound[0].length = sizeof(local);
+    struct sockaddr_in6 v6 = { .sin6_family = AF_INET6, .sin6_port = htons(19191) };
+    assert(inet_pton(AF_INET6, "2001:db8:0:0:0:0:0:5", &v6.sin6_addr) == 1);
+    memcpy(&bound[1].address, &v6, sizeof(v6));
+    bound[1].length = sizeof(v6);
+    expect_physical_receipt(path, bound, NULL, 2, 125);  /* missing only IPv4 */
+    bound[2] = bound[1];
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* duplicate, same count */
+    assert(inet_pton(AF_INET, "192.0.2.5", &local.sin_addr) == 1);
+    local.sin_port = htons(19193);
+    memcpy(&bound[2].address, &local, sizeof(local));
+    bound[2].length = sizeof(local);
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* wrong port */
+    local.sin_port = htons(19191);
+    memcpy(&bound[2].address, &local, sizeof(local));
+    expect_physical_receipt(path, bound, NULL, 4, 125);  /* extra socket */
+    char bytes[2];
+    assert(pread(receipt, bytes, sizeof(bytes), 0) == 0);
+    expect_physical_receipt(path, bound, NULL, 3, 0);    /* complete, reordered */
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* stale marker */
+    assert(pread(receipt, bytes, sizeof(bytes), 0) == 1 && bytes[0] == '1');
+    assert(close(receipt) == 0 && unlink(path) == 0);
+    expect_physical_receipt(path, bound, NULL, 3, 125);  /* must not recreate it */
+    assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
+    assert(unsetenv("TUNNEL_PHYSICAL_BINDS") == 0);
+}
+
 int main(void) {
+    check_launch_ports();
+    check_physical_listeners();
     if (check_targets() != 0) return 3;
     check_forward_lifetime();
     if (prctl(PR_SET_CHILD_SUBREAPER, 1) != 0) return 2;

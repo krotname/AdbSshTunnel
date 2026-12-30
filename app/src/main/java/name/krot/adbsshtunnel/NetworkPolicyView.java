@@ -1,6 +1,5 @@
 package name.krot.adbsshtunnel;
 
-import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -27,8 +26,9 @@ public final class NetworkPolicyView extends LinearLayout {
     private TextView error;
     private NetworkPolicy policy;
     private boolean reverting;
-    public NetworkPolicyView(Context context, NetworkSettings.Kind kind, Runnable changed, Runnable identify) {
-        super(context); this.kind = kind; this.changed = changed; this.identify = identify;
+    private final MainActivity activity;
+    public NetworkPolicyView(MainActivity context, NetworkSettings.Kind kind, Runnable changed, Runnable identify) {
+        super(context); this.activity = context; this.kind = kind; this.changed = changed; this.identify = identify;
         setOrientation(VERTICAL); policy = NetworkSettings.read(context, kind);
         heading(context.getString(R.string.network_now));
         current = new TextView(context);
@@ -62,11 +62,13 @@ public final class NetworkPolicyView extends LinearLayout {
             int position = -1;
             for (int i = 0; i < ids.length; i++) if (ids[i] == checkedId) position = i;
             if (position < 0) return;
-            if (values[position] != policy.mode && !save(values[position], policy.allow, policy.deny)) {
-                reverting = true;
-                group.check(ids[policy.mode.ordinal()]);
-                reverting = false;
-            }
+            NetworkPolicy.Mode requested = values[position];
+            if (requested == policy.mode) return;
+            selectMode(group, ids);
+            confirm(policy, R.string.guard_apply, () -> {
+                save(requested, policy.allow, policy.deny);
+                selectMode(group, ids);
+            });
         });
         addView(modes, spaced(4, 8));
         TextView help = new TextView(context);
@@ -157,7 +159,8 @@ public final class NetworkPolicyView extends LinearLayout {
                     NetworkPolicy saved = NetworkSettings.read(getContext(), kind);
                     if (NetworkAccess.action(saved, identity) != action) { policy = saved; renderLists(); renderQuick(); return; }
                     NetworkAccess.Rules rules = allow ? NetworkAccess.allow(saved, identity) : NetworkAccess.revoke(saved, identity);
-                    save(saved.mode, rules.allow, rules.deny);
+                    confirm(saved, allow ? R.string.access_allow : R.string.access_revoke,
+                        () -> save(saved.mode, rules.allow, rules.deny));
                 });
         }
         if (hidden != null) quickButton(getContext().getString(R.string.access_identify_named, hidden),
@@ -183,7 +186,25 @@ public final class NetworkPolicyView extends LinearLayout {
         String id = input.getText() == null ? "" : input.getText().toString();
         Set<String> allow = new HashSet<>(policy.allow), deny = new HashSet<>(policy.deny);
         (allowed ? allow : deny).add(id);
-        if (save(policy.mode, allow, deny)) input.setText("");
+        confirm(policy, allowed ? R.string.add_allow : R.string.add_deny, () -> {
+            if (save(policy.mode, allow, deny)) input.setText("");
+        });
+    }
+    private void selectMode(MaterialButtonToggleGroup group, int[] ids) {
+        reverting = true;
+        try { group.check(ids[policy.mode.ordinal()]); }
+        finally { reverting = false; }
+    }
+    private void confirm(NetworkPolicy original, int action, Runnable save) {
+        activity.confirmAccessChange(R.string.guard_network, action, () -> {
+            NetworkPolicy current = NetworkSettings.read(getContext(), kind);
+            if (current.mode != original.mode || !current.allow.equals(original.allow)
+                    || !current.deny.equals(original.deny)) {
+                showError(getContext().getString(R.string.guard_stale));
+                return;
+            }
+            save.run();
+        });
     }
     private boolean save(NetworkPolicy.Mode mode, Set<String> allow, Set<String> deny) {
         try {
@@ -223,7 +244,8 @@ public final class NetworkPolicyView extends LinearLayout {
             remove.setElevation(0);
             remove.setOnClickListener(v -> {
                 Set<String> allow = new HashSet<>(policy.allow), deny = new HashSet<>(policy.deny);
-                (allowed ? allow : deny).remove(id); save(policy.mode, allow, deny);
+                (allowed ? allow : deny).remove(id);
+                confirm(policy, R.string.remove, () -> save(policy.mode, allow, deny));
             });
             row.addView(remove, new LinearLayout.LayoutParams(-2, -2));
             lists.addView(row, spaced(2, 2));

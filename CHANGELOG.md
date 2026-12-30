@@ -1,5 +1,12 @@
 # Changelog
 
+## Android 4.0.0
+
+- Restore SSH with a finite failure budget; re-evaluate network and Wireless Debugging events without polling healthy connections.
+- Keep key-authenticated, read-only recovery status available on permitted physical networks while waiting for ADB.
+- Add an in-memory diagnostic history, confirmation for disruptive local changes and optional Wi-Fi DNS-SD discovery.
+- Work directly with a laptop. The standalone diagnostic tool for agents is not part of the product.
+
 ## Android 3.14.0
 
 - Separate network, ADB and SSH status in a read-only diagnostics view. A failed mode check is shown even when network policy prevents startup.

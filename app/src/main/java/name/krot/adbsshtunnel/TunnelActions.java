@@ -24,6 +24,15 @@ public final class TunnelActions {
         return enabled && !busy && vpn && bindFailed;
     }
 
+    public static boolean retryDiscovery(int port, boolean subscriptionFailed) {
+        return port == 0 || subscriptionFailed;
+    }
+
+    public static boolean retryFixedPort(int desiredPort, boolean rejected, boolean wireless,
+                                         boolean modeBlocked) {
+        return desiredPort == 0 && rejected && !wireless && !modeBlocked;
+    }
+
     public enum Retry { START, KEEP, REDISCOVER, RECHECK }
 
     public static Retry retry(boolean active, boolean enabled, boolean busy,

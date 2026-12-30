@@ -540,7 +540,9 @@ public final class MainActivity extends AppCompatActivity {
         power.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             bounce(v);
-            setTunnel(!name.krot.adbsshtunnel.Settings.enabled(this));
+            if (name.krot.adbsshtunnel.Settings.enabled(this))
+                confirmAccessChange(R.string.guard_stop, R.string.guard_stop_action, () -> setTunnel(false));
+            else setTunnel(true);
         });
         ViewCompat.setAccessibilityDelegate(power, new AccessibilityDelegateCompat() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfoCompat info) {
@@ -600,6 +602,31 @@ public final class MainActivity extends AppCompatActivity {
                 .setInterpolator(new OvershootInterpolator(3f)).start())
             .start();
     }
+    private boolean confirmationOpen;
+
+    void confirmAccessChange(int message, int action, Runnable change) {
+        if (confirmationOpen || isFinishing() || isDestroyed()) return;
+        if (!AccessChange.protect(name.krot.adbsshtunnel.Settings.enabled(this),
+                SshdService.running, message == R.string.guard_stop)) {
+            change.run();
+            return;
+        }
+        AccessChange request = new AccessChange(name.krot.adbsshtunnel.Settings.tunnelRevision());
+        Pane pane = new Pane(R.drawable.ic_warning, Look.ROSE, s(R.string.guard_title));
+        para(pane.body, s(message));
+        para(pane.body, s(R.string.guard_backup));
+        primary(pane.body, Look.BLUE, s(R.string.cancel), pane::close);
+        secondary(pane.body, Look.ROSE, s(action), () -> {
+            if (!visible || !pane.dialog.isShowing()) return;
+            pane.close();
+            if (request.claim(name.krot.adbsshtunnel.Settings.tunnelRevision())) change.run();
+            else done(s(R.string.guard_stale));
+        });
+        confirmationOpen = true;
+        pane.after = () -> confirmationOpen = false;
+        pane.show();
+    }
+
     private void setTunnel(boolean checked) {
         if (checked != name.krot.adbsshtunnel.Settings.enabled(this)) {
             try {
@@ -704,6 +731,47 @@ public final class MainActivity extends AppCompatActivity {
         if (!TextUtils.equals(field.getText(), value)) field.setText(value);
     }
 
+    private String recoveryHistory() {
+        int[] events = SshdService.recoveryEvents();
+        StringBuilder history = new StringBuilder();
+        for (int i = 0; i < Math.min(events.length, 4); i++) {
+            if (history.length() > 0) history.append("\n");
+            history.append("• ").append(s(events[i]));
+        }
+        return history.length() == 0 ? s(R.string.recovery_empty) : history.toString();
+    }
+
+    private Runnable announcementControls(LinearLayout body) {
+        if (Build.VERSION.SDK_INT < 33 || vpnOnly()) return () -> { };
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        body.addView(group, new LinearLayout.LayoutParams(-1, -2));
+        SwitchMaterial toggle = new SwitchMaterial(this);
+        toggle.setText(R.string.announcement_switch);
+        toggle.setMinHeight(dp(48));
+        toggle.setSwitchPadding(dp(12));
+        group.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        TextView explanation = text(group, s(R.string.announcement_explain), 14);
+        explanation.setTextColor(color(R.color.muted));
+        TextView label = codeBox(group, "");
+        Runnable render = () -> {
+            boolean hidden = vpnOnly();
+            group.setVisibility(hidden ? View.GONE : View.VISIBLE);
+            if (hidden) return;
+            boolean selected = LanAnnouncement.enabled(this);
+            toggle.setChecked(selected);
+            label.setVisibility(selected ? View.VISIBLE : View.GONE);
+            showValue(label, selected ? LanAnnouncement.label(this) : "");
+        };
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            // A refresh only mirrors saved state. Handle a tap, swipe or accessibility action.
+            if (vpnOnly() || checked == LanAnnouncement.enabled(this)) return;
+            SshdService.setAnnouncement(this, checked);
+            render.run();
+        });
+        return render;
+    }
+
     /** Read the service snapshot only while this pane is open. No probes or retry actions. */
     private void showDiagnostics() {
         if (refreshDiagnostics != null || isFinishing() || isDestroyed()) return;
@@ -715,6 +783,11 @@ public final class MainActivity extends AppCompatActivity {
         TextView heading = section(pane.body, R.string.diagnostics_advice, Look.VIOLET);
         TextView advice = para(pane.body, "");
         advice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        section(pane.body, R.string.recovery_history, Look.BLUE);
+        TextView history = para(pane.body, "");
+        history.setMaxLines(8);
+        history.setEllipsize(TextUtils.TruncateAt.END);
+        Runnable renderAnnouncement = announcementControls(pane.body);
         primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
 
         refreshDiagnostics = () -> {
@@ -728,6 +801,8 @@ public final class MainActivity extends AppCompatActivity {
             heading.setVisibility(visibility);
             advice.setVisibility(visibility);
             showValue(advice, values.advice);
+            showValue(history, recoveryHistory());
+            renderAnnouncement.run();
         };
         pane.after = () -> refreshDiagnostics = null;
         refreshDiagnostics.run();
@@ -1179,6 +1254,10 @@ public final class MainActivity extends AppCompatActivity {
     private void accessAction(NetworkSettings.Kind kind, String identity, NetworkAccess.Action action) {
         if (action == NetworkAccess.Action.IDENTIFY) { identify(kind); return; }
         if (action == NetworkAccess.Action.SETTINGS) { editNetwork(kind); return; }
+        confirmAccessChange(R.string.guard_network, action == NetworkAccess.Action.ALLOW
+            ? R.string.access_allow : R.string.access_revoke, () -> saveNetworkAction(kind, identity, action));
+    }
+    private void saveNetworkAction(NetworkSettings.Kind kind, String identity, NetworkAccess.Action action) {
         NetworkPolicy policy = NetworkSettings.read(this, kind);
         // The row may be older than the saved rules; act only while the same tap still means the same thing.
         if (NetworkAccess.action(policy, identity) != action) { renderConnections(); return; }
@@ -1294,6 +1373,8 @@ public final class MainActivity extends AppCompatActivity {
         int actionId = enable ? R.string.vpn_only : R.string.vpn_ordinary;
         Pane pane = new Pane(R.drawable.ic_network, Look.BLUE, s(actionId));
         para(pane.body, s(enable ? R.string.vpn_switch : R.string.vpn_restore));
+        AccessChange request = new AccessChange(name.krot.adbsshtunnel.Settings.tunnelRevision());
+        if (SshdService.running) para(pane.body, s(R.string.guard_backup));
         String keys = name.krot.adbsshtunnel.Settings.keys(this);
         if (enable) {
             section(pane.body, R.string.trusted_keys, Look.BLUE);
@@ -1304,6 +1385,9 @@ public final class MainActivity extends AppCompatActivity {
         }
         primary(pane.body, Look.BLUE, s(actionId), () -> {
             pane.close();
+            if (!request.claim(name.krot.adbsshtunnel.Settings.tunnelRevision()) || vpnOnly() == enable) {
+                done(s(R.string.guard_stale)); return;
+            }
             if (enable && !keys.equals(name.krot.adbsshtunnel.Settings.keys(this))) { changeVpnMode(); return; }
             if (!SshdService.setVpnOnly(this, enable)) { error(s(R.string.vpn_guest)); return; }
             showSheet(enable ? SHEET_CONNECT : SHEET_ACCESS);
@@ -1458,8 +1542,15 @@ public final class MainActivity extends AppCompatActivity {
     private void toggleUsb() {
         Integer state = UsbDebugging.state(this);
         if (state == null || UsbDebugging.backend(this) == UsbControlPolicy.Backend.MANUAL) { developerOptions(); return; }
+        if (state == 0) requestUsb(true);
+        else confirmAccessChange(R.string.guard_usb, R.string.usb_turn_off, () -> {
+            if (state.equals(UsbDebugging.state(this))) requestUsb(false);
+            else done(s(R.string.guard_stale));
+        });
+    }
+    private void requestUsb(boolean enabled) {
         java.lang.ref.WeakReference<MainActivity> owner = new java.lang.ref.WeakReference<>(this);
-        if (UsbDebugging.request(getApplicationContext(), state == 0, failure -> {
+        if (UsbDebugging.request(getApplicationContext(), enabled, failure -> {
             MainActivity activity = owner.get();
             if (activity != null) activity.ui.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -1642,8 +1733,13 @@ public final class MainActivity extends AppCompatActivity {
                 toggle.setChecked(false);
                 editStandby();
             } else {
-                StandbyTimer.select(this, StandbyWindow.OFF);
-                updateMobileStandbyStatus();
+                toggle.setChecked(true);
+                long before = StandbyTimer.current(this);
+                confirmAccessChange(R.string.guard_network, R.string.guard_apply, () -> {
+                    if (before == StandbyTimer.current(this)) StandbyTimer.select(this, StandbyWindow.OFF);
+                    else done(s(R.string.guard_stale));
+                    updateMobileStandbyStatus();
+                });
             }
         });
     }
@@ -1817,7 +1913,7 @@ public final class MainActivity extends AppCompatActivity {
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView problem = errorLine(pane.body);
         MaterialButton rotate = primary(pane.body, Look.ORANGE, s(R.string.rotate_host_key), () -> { });
-        rotate.setOnClickListener(v -> {
+        rotate.setOnClickListener(v -> confirmAccessChange(R.string.host_key_help, R.string.rotate_host_key, () -> {
             rotate.setEnabled(false);
             rotate.setText(R.string.rotating_host_key);
             problem.setVisibility(View.GONE);
@@ -1834,7 +1930,7 @@ public final class MainActivity extends AppCompatActivity {
                 rotate.setEnabled(true);
                 rotate.setText(R.string.rotate_host_key);
             }
-        });
+        }));
         secondary(pane.body, Look.ORANGE, s(R.string.close), pane::close);
         pane.show();
     }
@@ -1909,7 +2005,8 @@ public final class MainActivity extends AppCompatActivity {
         keys.setMinLines(3); keys.setMaxLines(8);
         keys.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        keys.setText(name.krot.adbsshtunnel.Settings.keys(this));
+        String original = name.krot.adbsshtunnel.Settings.keys(this);
+        keys.setText(original);
         input.addView(keys);
         keys.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -1917,11 +2014,20 @@ public final class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(Editable s) { input.setError(null); }
         });
         primary(pane.body, Look.GREEN, s(R.string.save), () -> {
-            try {
-                name.krot.adbsshtunnel.Settings.saveKeys(this, Objects.requireNonNull(keys.getText()).toString());
-                if (name.krot.adbsshtunnel.Settings.enabled(this)) SshdService.select(this, true);
-                pane.close(); refresh(); done(s(R.string.keys_saved));
-            } catch (IOException e) { input.setError(UiText.status(this, e.getMessage())); }
+            String replacement;
+            try { replacement = String.join("\n", KeyPolicy.parse(String.valueOf(keys.getText()))); }
+            catch (IOException e) { input.setError(UiText.status(this, e.getMessage())); return; }
+            if (original.equals(replacement)) { pane.close(); return; }
+            confirmAccessChange(R.string.guard_keys, R.string.save, () -> {
+                if (!original.equals(name.krot.adbsshtunnel.Settings.keys(this))) {
+                    input.setError(s(R.string.guard_stale)); return;
+                }
+                try {
+                    name.krot.adbsshtunnel.Settings.saveKeys(this, replacement);
+                    if (name.krot.adbsshtunnel.Settings.enabled(this)) SshdService.select(this, true);
+                    pane.close(); refresh(); done(s(R.string.keys_saved));
+                } catch (IOException e) { input.setError(UiText.status(this, e.getMessage())); }
+            });
         });
         secondary(pane.body, Look.GREEN, s(R.string.cancel), pane::close);
         pane.show();

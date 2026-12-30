@@ -15,7 +15,7 @@ public final class LinkDiagnostics {
     }
 
     public static final class Facts {
-        public boolean enabled, startFailed, vpnOnly, vpnFailed, pending, listening, localCheckFailed;
+        public boolean enabled, startFailed, vpnOnly, vpnFailed, pending, listening, localCheckFailed, recovering, paused;
         public boolean wirelessOff, discovery, adbFailed, checkingMode, noKeys, noNetworks;
         public int networks, port, vpnReason, modeError, modeAdvice;
     }
@@ -31,9 +31,10 @@ public final class LinkDiagnostics {
         int adb = f.modeError != 0 ? f.modeError : f.checkingMode ? R.string.link_checking
             : f.wirelessOff ? R.string.waiting_wireless : f.adbFailed ? R.string.adb_unavailable
             : f.port > 0 ? R.string.link_adb_verified : f.discovery ? R.string.link_discovery : R.string.link_unknown;
-        int ssh = f.vpnFailed ? R.string.vpn_unsupported : f.localCheckFailed ? R.string.link_check_failed
+        int ssh = f.paused ? R.string.recovery_paused : f.recovering ? R.string.recovery_retry
+            : f.vpnFailed ? R.string.vpn_unsupported : f.localCheckFailed ? R.string.link_check_failed
             : f.listening ? R.string.link_listening : f.pending ? R.string.starting : R.string.link_waiting;
-        int advice = f.modeError != 0 ? f.modeAdvice : f.noKeys ? R.string.problem_keys_title
+        int advice = f.paused ? R.string.recovery_paused : f.modeError != 0 ? f.modeAdvice : f.noKeys ? R.string.problem_keys_title
             : f.vpnFailed ? R.string.vpn_unsupported : f.vpnOnly && f.vpnReason != 0 ? f.vpnReason
             : !f.vpnOnly && f.networks == 0 ? network
             : f.wirelessOff ? R.string.problem_wireless_title

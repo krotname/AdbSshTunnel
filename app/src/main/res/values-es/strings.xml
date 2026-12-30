@@ -354,4 +354,25 @@
     <string name="link_keep_path">Keep any working connection. Check the ADB connect port without turning debugging off.</string>
     <string name="link_check_path">Check the network route from the computer. Existing SSH sessions have not been stopped.</string>
     <string name="link_remote">A local check does not confirm access from another device.</string>
+    <string name="recovery_waiting_adb">SSH funciona. Solo se muestra el estado hasta que ADB esté disponible.</string>
+    <string name="recovery_retry">Restableciendo la conexión…</string>
+    <string name="recovery_ready">Conexión lista</string>
+    <string name="recovery_paused">Se agotaron los intentos. Vuelve a intentarlo manualmente.</string>
+    <string name="recovery_network_lost">No hay ninguna red permitida</string>
+    <string name="recovery_adb_changed">El puerto ADB ha cambiado</string>
+    <string name="recovery_listener_exit">El servidor SSH se ha detenido</string>
+    <string name="recovery_history">Eventos recientes · más nuevos primero</string>
+    <string name="recovery_empty">Todavía no hay eventos</string>
+    <string name="announcement_switch">Anunciar SSH en redes Wi-Fi permitidas</string>
+    <string name="announcement_explain">Otros en esta red Wi-Fi podrán ver un nombre aleatorio y el puerto, no las claves. El nombre local no confirma la conexión.</string>
+    <string name="guard_title">Puedes perder el acceso</string>
+    <string name="guard_backup">Si es tu única conexión, comprueba antes que tienes otra forma de acceder al teléfono.</string>
+    <string name="guard_stop">Detener el túnel cierra las sesiones SSH activas.</string>
+    <string name="guard_adb">Cambiar los ajustes de ADB puede interrumpir la depuración y el túnel SSH.</string>
+    <string name="guard_usb">Desactivar la depuración por USB puede desconectar el ordenador e interrumpir ADB.</string>
+    <string name="guard_network">Cambiar las reglas de acceso puede cerrar sesiones SSH. Un equipo bloqueado no podrá volver a conectarse.</string>
+    <string name="guard_keys">Cambiar las claves de confianza puede cerrar sesiones SSH. Los equipos con claves eliminadas no podrán volver a conectarse.</string>
+    <string name="guard_apply">Aplicar cambio</string>
+    <string name="guard_stale">El estado ha cambiado. Revisa los ajustes y vuelve a intentarlo.</string>
+    <string name="guard_stop_action">Detener túnel</string>
 </resources>

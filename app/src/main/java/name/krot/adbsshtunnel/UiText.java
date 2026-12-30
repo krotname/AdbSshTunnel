@@ -56,7 +56,7 @@ public final class UiText {
         if ("Guest Wi-Fi connected".equals(state)) return Tone.READY;
         if (state != null && state.startsWith("Guest Wi-Fi ")) return Tone.WORKING;
         if (state == null || state.equals("Starting") || state.equals("Stopped")
-            || state.startsWith("Checking "))
+            || state.equals("Recovering SSH") || state.startsWith("Checking "))
             return Tone.WORKING;
         if (state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Tone.READY;
         return Tone.ATTENTION;
@@ -92,6 +92,9 @@ public final class UiText {
             case "Guest Wi-Fi switching": id = R.string.guest_switch; break;
             case "Guest Wi-Fi connected": id = R.string.guest_active; break;
             case "Starting": id = R.string.starting; break;
+            case "SSH status only": id = R.string.recovery_waiting_adb; break;
+            case "Recovering SSH": id = R.string.recovery_retry; break;
+            case "SSH retries paused": id = R.string.recovery_paused; break;
             case "Waiting for Wireless Debugging": id = R.string.waiting_wireless; break;
             case "Open the app to identify Wi-Fi": id = R.string.open_wifi; break;
             case "No available Wi-Fi, mobile or Bluetooth network": id = R.string.no_internet_network; break;
@@ -193,6 +196,9 @@ public final class UiText {
             case "Open the app to identify Wi-Fi": return Problem.WIFI_IDENTITY;
             case "No available Wi-Fi, mobile or Bluetooth network": return Problem.NO_NETWORK;
             case "SSH closed: no allowed network. Check lists and Android permissions": return Problem.NETWORK_BLOCKED;
+            case "Recovering SSH": return Problem.NONE;
+            case "SSH retries paused": return Problem.SSH_FAILED;
+            case "SSH status only": return Problem.ADB_NOT_READY;
             case "Waiting for Wireless Debugging":
             case "Wireless Debugging stopped; enable it in Developer options": return Problem.WIRELESS;
             case "Waiting for local ADB: configure the selected mode":

@@ -9,6 +9,7 @@ final class WirelessSightings {
         final String key;
         private final long sequence;
         private int fallbackFor;
+        private boolean afterLoss;
         private int probesLeft = 4; // Initial STLS and the existing 1/2/4 s retry window.
 
         private Sighting(String key, long sequence) {
@@ -25,6 +26,23 @@ final class WirelessSightings {
     private boolean announced;
     private boolean recheck;
 
+    // A new subscription has no trustworthy NSD key yet. Never infer one
+    // from the previous network, even if its loopback endpoint still works.
+    boolean retain(int port, boolean verified) {
+        if (!verified || port < 1024 || port > 65535) return false;
+        publishedPort = port;
+        return true;
+    }
+
+    boolean hasPort() {
+        return publishedPort != 0;
+    }
+
+    // Decide before close() clears the sightings, but notify only after teardown.
+    Runnable subscriptionFailure(Runnable resubscribe, Runnable unavailable) {
+        return hasPort() && !recheck ? resubscribe : unavailable;
+    }
+
     void listenerProbe(int port, boolean ok) {
         if (port > 0 && port == publishedPort) recheck = !ok;
     }
@@ -40,11 +58,25 @@ final class WirelessSightings {
         return sighting.sequence >= accepted && live.get(sighting.key) == sighting;
     }
 
+    boolean staleCache(Sighting sighting, int hint, int resolved) {
+        // A found notification may carry a new port before resolve catches up.
+        // Treat the hint as a reason to retry, never as a destination.
+        return current(sighting) && publishedPort != 0
+                && (publishedKey == null || (announced && sighting.key.equals(publishedKey)))
+                && hint >= 1024 && hint <= 65535 && hint != resolved
+                && resolved == publishedPort && !recheck;
+    }
+
     boolean duplicate(Sighting sighting, int port) {
         // Found has no reliable port. Deduplicate only after resolving it, and
         // never reuse a verification across a lost/found boundary.
-        if (!current(sighting) || !announced || recheck || port != publishedPort
-                || !sighting.key.equals(publishedKey)) return false;
+        if (!current(sighting) || recheck || port == 0 || port != publishedPort) return false;
+        if (publishedKey == null || sighting.afterLoss) {
+            // The handover or preceding lost check already verified this port.
+            verified(sighting, port);
+            return true;
+        }
+        if (!announced || !sighting.key.equals(publishedKey)) return false;
         accepted = sighting.sequence;
         return true;
     }
@@ -65,7 +97,7 @@ final class WirelessSightings {
     int previous(Sighting sighting, int rejectedPort) {
         if (!current(sighting) || publishedPort == 0) return 0;
         if (rejectedPort == publishedPort) return publishedPort;
-        if (sighting.fallbackFor != 0 || sighting.probesLeft == 0) return 0;
+        if (sighting.afterLoss || sighting.fallbackFor != 0 || sighting.probesLeft == 0) return 0;
         --sighting.probesLeft;
         sighting.fallbackFor = rejectedPort;
         return publishedPort;
@@ -88,10 +120,32 @@ final class WirelessSightings {
         return true;
     }
 
+    boolean obsoleteLoss(String key, int port) {
+        Sighting sighting = live.get(key);
+        if (sighting != null && sighting.afterLoss && !announced) return true;
+        return announced && key.equals(publishedKey) && port >= 1024 && port <= 65535
+                && port != publishedPort && sighting != null && sighting.sequence == accepted;
+    }
+
+    Sighting recovery(String key) {
+        Sighting sighting = live.get(key);
+        return sighting != null && sighting.afterLoss && current(sighting) ? sighting : null;
+    }
+
     WirelessEndpoint.Check lost(String key) {
-        live.remove(key);
+        Sighting pending = live.remove(key);
         WirelessEndpoint.Check check = endpoint.lost(key);
-        if (check != null) announced = false;
+        if (check != null) {
+            announced = false;
+            // A late goodbye for the old instance can follow its replacement's
+            // found. Invalidate old callbacks but allow one fresh resolution of
+            // that name, without leapfrogging a later found on another network.
+            if (pending != null && pending.sequence > accepted) {
+                Sighting recovery = new Sighting(key, pending.sequence);
+                recovery.afterLoss = true;
+                live.put(key, recovery);
+            }
+        }
         return check;
     }
 

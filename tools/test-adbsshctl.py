@@ -168,6 +168,7 @@ class CommandMappingTest(unittest.TestCase):
 
     def test_t06_vpn_status_is_read_only(self) -> None:
         self.assertEqual(("vpn-status", "GET", "/v1/vpn/status", None), self.build("vpn-status"))
+        self.assertEqual(("recovery-status", "GET", "/v1/recovery/status", None), self.build("recovery-status"))
 
     def test_commands_map_to_contract_paths(self) -> None:
         self.assertEqual(("status", "GET", "/v1/status", None), self.build("status"))

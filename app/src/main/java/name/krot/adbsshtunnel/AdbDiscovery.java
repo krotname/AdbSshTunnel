@@ -15,11 +15,13 @@ public final class AdbDiscovery implements AutoCloseable {
     public interface Listener { void onPort(int port, String state); }
     private final NsdManager manager;
     private final Listener callback;
+    private final Runnable onSubscriptionFailed;
     private final WifiManager.MulticastLock multicastLock;
     private final ScheduledExecutorService resolver = Executors.newSingleThreadScheduledExecutor();
     private final ServiceResolveQueue<ResolveRequest> resolveQueue = new ServiceResolveQueue<>(this::resolve);
     private final WirelessSightings sightings = new WirelessSightings();
     private volatile boolean closed;
+    private boolean started, reportedFailure;
     private static final class ResolveRequest {
         final NsdServiceInfo service;
         final WirelessSightings.Sighting sighting;
@@ -31,7 +33,9 @@ public final class AdbDiscovery implements AutoCloseable {
     private final NsdManager.DiscoveryListener discovery = new NsdManager.DiscoveryListener() {
         public void onDiscoveryStarted(String type) { }
         public void onDiscoveryStopped(String type) { releaseMulticast(); }
-        public void onStartDiscoveryFailed(String type, int code) { if (!closed) { callback.onPort(0, "ADB discovery unavailable: " + code); close(); } }
+        public void onStartDiscoveryFailed(String type, int code) {
+            discoveryFailed("ADB discovery unavailable: " + code);
+        }
         public void onStopDiscoveryFailed(String type, int code) { }
         public void onServiceFound(NsdServiceInfo service) {
             synchronized (AdbDiscovery.this) {
@@ -42,13 +46,20 @@ public final class AdbDiscovery implements AutoCloseable {
         }
         public void onServiceLost(NsdServiceInfo s) {
             synchronized (AdbDiscovery.this) {
+                if (closed) return;
                 String key = key(s);
+                if (sightings.obsoleteLoss(key, s.getPort())) return;
                 resolveQueue.remove(key);
                 WirelessEndpoint.Check check = sightings.lost(key);
-                if (check == null || closed) return;
+                if (check == null) return;
                 // An announcement can disappear while adbd is still serving this port.
                 try { resolver.execute(() -> verifyLost(check)); }
-                catch (RejectedExecutionException ignored) { /* closed */ }
+                catch (RejectedExecutionException ignored) { return; }
+                WirelessSightings.Sighting recovery = sightings.recovery(key);
+                if (recovery != null) {
+                    // Resolve afresh; never trust a lost notification as an address or port.
+                    resolveQueue.offer(key, new ResolveRequest(s, recovery, 3));
+                }
             }
         }
     };
@@ -134,8 +145,12 @@ public final class AdbDiscovery implements AutoCloseable {
             port = resolved.getPort();
         } catch (Exception e) { retry(request); return; }
         synchronized (this) {
-            if (closed || !sightings.current(request.sighting)
-                    || sightings.duplicate(request.sighting, port)) return;
+            if (closed || !sightings.current(request.sighting)) return;
+            if (sightings.staleCache(request.sighting, request.service.getPort(), port)) {
+                retry(request);
+                return;
+            }
+            if (sightings.duplicate(request.sighting, port)) return;
             if (port < 1024 || port > 65535 || !sightings.takeProbe(request.sighting, port, request.attempt)) {
                 retry(request);
                 return;
@@ -172,17 +187,58 @@ public final class AdbDiscovery implements AutoCloseable {
     }
 
     public AdbDiscovery(Context c, Listener callback) {
+        this(c, callback, () -> { });
+    }
+
+    /** A failed subscription with a live port needs a new discovery, not a port revocation. */
+    public AdbDiscovery(Context c, Listener callback, Runnable onSubscriptionFailed) {
+        this.onSubscriptionFailed = onSubscriptionFailed;
         manager = c.getSystemService(NsdManager.class); this.callback = callback;
         WifiManager wifi = c.getApplicationContext().getSystemService(WifiManager.class);
         boolean needsLock = Build.VERSION.SDK_INT < 33 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) < 7;
         multicastLock = needsLock && wifi != null ? wifi.createMulticastLock("adb-discovery") : null;
         if (multicastLock != null) multicastLock.setReferenceCounted(false);
     }
-    public void start() {
+    public void start() { start(0); }
+
+    /** Start a fresh subscription after a network change. The caller keeps the
+     * already published endpoint until STLS fails or a replacement is verified. */
+    public synchronized void start(int previouslyVerifiedPort) {
+        if (closed || started) return;
+        started = true;
+        if (previouslyVerifiedPort == 0) {
+            subscribe();
+            return;
+        }
+        resolver.execute(() -> {
+            if (closed) return;
+            boolean healthy = previouslyVerifiedPort >= 1024 && previouslyVerifiedPort <= 65535
+                    && responds(previouslyVerifiedPort);
+            synchronized (AdbDiscovery.this) {
+                if (closed) return;
+                if (!sightings.retain(previouslyVerifiedPort, healthy)) {
+                    reportedFailure = true;
+                    callback.onPort(0, "ADB discovery unavailable");
+                }
+                if (!closed) subscribe();
+            }
+        });
+    }
+
+    private void subscribe() {
         try {
             if (multicastLock != null) multicastLock.acquire();
             manager.discoverServices("_adb-tls-connect._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery);
-        } catch (RuntimeException e) { close(); callback.onPort(0, "ADB discovery unavailable"); }
+        } catch (RuntimeException e) { discoveryFailed("ADB discovery unavailable"); }
+    }
+
+    private synchronized void discoveryFailed(String message) {
+        if (closed) return;
+        Runnable notify = sightings.subscriptionFailure(onSubscriptionFailed, () -> {
+            if (!reportedFailure) callback.onPort(0, message);
+        });
+        close();
+        notify.run();
     }
     private synchronized void releaseMulticast() { if (multicastLock != null && multicastLock.isHeld()) multicastLock.release(); }
     public synchronized void close() {

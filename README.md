@@ -53,7 +53,13 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 3.14.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 4.0.0** · **GPL-3.0**
+
+## One phone and a laptop. No server.
+
+Use standard OpenSSH and `adb` on an allowed network. Android restores the listener and verifies the new local ADB port. A broken TCP stream cannot be resumed: reconnect the client. See [recovery and limitations](docs/RECOVERY.md).
+
+The [separate developer tool](developer/agent-diagnostics/README.md) is **only for agents diagnosing a test bench**. It is not an app client, has no integration with the app and is not installed or required by it.
 
 **Connection diagnostics** shows the last known network, ADB and local SSH results separately. Opening it does not restart the tunnel. After Wi-Fi or VPN changes, verify remote access from your computer too.
 

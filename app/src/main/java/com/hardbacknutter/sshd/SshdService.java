@@ -507,7 +507,7 @@ public final class SshdService extends Service {
             if (token != discoveryGeneration || !Settings.enabled(this) || !Distribution.get().rootMode(this)) return;
             rootGuardStatus = error;
             modePending = false; modeFailure = error;
-            if (error != null) signalDiagnostics();
+            signalDiagnostics();
             if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
             desiredPort = 5555; reconcile();
         }));
@@ -621,10 +621,10 @@ public final class SshdService extends Service {
             main.post(() -> {
                 if (token != generation || !Settings.enabled(this) || rootMode != Distribution.get().rootMode(this)) return;
                 if (vpnOnly != Settings.vpnOnly(this)) return;
-            boolean changed = port != 0 && adbRejected != (error != null);
-            if (port != 0) adbRejected = error != null;
-            if (changed) signalDiagnostics();
-            if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
+                boolean changed = port != 0 && adbRejected != (error != null);
+                if (port != 0) adbRejected = error != null;
+                if (changed) signalDiagnostics();
+                if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
                 if (vpnOnly && error != null) {
                     desiredPort = 0;
                     reconcile();

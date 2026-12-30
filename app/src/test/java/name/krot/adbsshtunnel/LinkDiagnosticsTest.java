@@ -16,6 +16,18 @@ public class LinkDiagnosticsTest {
         assertEquals(R.string.problem_ssh_title, LinkDiagnostics.describe(f).ssh);
     }
 
+    @Test public void completingModeCheckDoesNotRequireANetworkTransition() {
+        LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
+        f.enabled = f.noNetworks = f.checkingMode = true;
+        LinkDiagnostics.Snapshot checking = LinkDiagnostics.describe(f);
+        assertEquals(R.string.link_checking, checking.adb);
+        f.checkingMode = false;
+        LinkDiagnostics.Snapshot done = LinkDiagnostics.describe(f);
+        assertEquals(checking.network, done.network);
+        assertEquals(R.string.link_unknown, done.adb);
+        assertEquals(0, done.port);
+    }
+
     @Test public void noNetworkDoesNotHideModeFailure() {
         LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
         f.enabled = f.noNetworks = true;

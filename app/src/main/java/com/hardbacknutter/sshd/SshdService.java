@@ -736,9 +736,9 @@ public final class SshdService extends Service {
                 if (changed) signalDiagnostics();
                 if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
                 if (guest == null && error != null) {
+                    vpnRetries.rejected(port);
                     desiredPort = 0;
                     reconcile();
-                    retryAdb(port, wireless, rootMode);
                     return;
                 }
                 if (error != null) {
@@ -830,6 +830,8 @@ public final class SshdService extends Service {
                             events.record(port == 0 ? R.string.recovery_waiting_adb : R.string.recovery_ready);
                             updateAnnouncement();
                             if (port > 0) vpnRetries.cancel();
+                            else if (vpnRetries.candidate() > 0)
+                                retryAdb(vpnRetries.candidate(), wireless, rootMode);
                             if (vpnOnly) {
                                 publish(getString(port == 0 ? R.string.vpn_limited : R.string.vpn_ready));
                                 return;

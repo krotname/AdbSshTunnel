@@ -295,6 +295,8 @@ static void check_physical_listeners(void) {
     assert(setenv("TUNNEL_PHYSICAL_READY", path, 1) == 0);
     assert(!tunnel_configure_listeners(4, args, "41000"));
     assert(!tunnel_configure_listeners(7, args, "0"));
+    char *bad[] = {"sshd", "-p", "127.0.0.1:19191", "-p", "192.0.2.5:19191,127.0.0.1:19191"};
+    assert(!tunnel_configure_listeners(5, bad, "41000"));
     assert(tunnel_configure_listeners(8, args, "41000"));
     assert(tunnel_configure_listeners(8, args, "0"));
 

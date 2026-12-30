@@ -39,7 +39,7 @@ static int tunnel_configure_listeners(int argc, char **argv, const char *adb) {
         if (argv[i][2] || ++i >= argc) return 0;
         const char *spec = argv[i];
         size_t length = strlen(spec);
-        if (!length || strchr(spec, ",") || length >= sizeof(expected) - used) return 0;
+        if (!length || strchr(spec, ',') || length >= sizeof(expected) - used) return 0;
         memcpy(expected + used, spec, length);
         used += length;
         expected[used++] = ',';

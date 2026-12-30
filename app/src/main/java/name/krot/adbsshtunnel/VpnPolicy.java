@@ -24,11 +24,13 @@ public final class VpnPolicy {
     /** An ADB withdrawal can leave the same status-only SSH process running. */
     public static final class Retries {
         private long revision;
-        private int attempts;
+        private int attempts, candidate;
+        public int candidate() { return candidate; }
+        public void rejected(int port) { candidate = port; }
 
         public long revision() { return revision; }
         public boolean current(long ticket) { return ticket == revision; }
-        public void cancel() { revision++; attempts = 0; }
+        public void cancel() { revision++; attempts = candidate = 0; }
         public long nextDelay() { return attempts < 3 ? 1000L << attempts++ : 0; }
     }
 

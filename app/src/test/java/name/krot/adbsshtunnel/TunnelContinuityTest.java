@@ -52,6 +52,21 @@ public class TunnelContinuityTest {
         }
     }
 
+    @Test public void listenerRestartKeepsRejectedPortAndRemainingBudget() {
+        VpnPolicy.Retries retries = new VpnPolicy.Retries();
+        retries.rejected(5555);
+        assertEquals(1000, retries.nextDelay());
+        // A listener generation change is not an ADB configuration change.
+        assertEquals(5555, retries.candidate());
+        assertEquals(2000, retries.nextDelay());
+        assertEquals(4000, retries.nextDelay());
+        assertEquals(0, retries.nextDelay());
+        long ticket = retries.revision();
+        retries.cancel();
+        assertFalse(retries.current(ticket));
+        assertEquals(0, retries.candidate());
+    }
+
     @Test public void silentDiscoveryHasAFiniteBudget() {
         assertEquals(0, discoveryDelayMillis(-1));
         assertEquals(15000, discoveryDelayMillis(0));

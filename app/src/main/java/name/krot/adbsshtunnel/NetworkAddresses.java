@@ -27,9 +27,9 @@ public final class NetworkAddresses {
         return isIpv6(address) ? "[" + address + "]:" + port : address + ":" + port;
     }
 
-    /** OpenSSH destination form used in shared instructions. */
+    /** Raw OpenSSH destination: brackets are invalid on older CLI clients. */
     public static String sshHost(String address) {
         if (address == null || address.isEmpty()) throw new IllegalArgumentException("Address is required");
-        return isIpv6(address) ? "[" + address + "]" : address;
+        return address;
     }
 }

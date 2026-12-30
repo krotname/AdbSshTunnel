@@ -213,8 +213,14 @@ final class RootAdbPanel implements AdbPanel {
         if (wirelessHoldStatus != null)
             wirelessHoldStatus.setText(WirelessDebuggingHold.status(activity));
         boolean pending = activity.rootOperationPending();
-        if (persistentAdb != null) persistentAdb.setEnabled(!pending);
-        if (persistentUsb != null) persistentUsb.setEnabled(!pending);
+        if (persistentAdb != null) {
+            persistentAdb.setEnabled(!pending);
+            if (!pending) persistentAdb.setChecked(RootSettings.read(activity).enabled);
+        }
+        if (persistentUsb != null) {
+            persistentUsb.setEnabled(!pending);
+            if (!pending) persistentUsb.setChecked(RootSettings.read(activity).usbEnabled);
+        }
         if (rootStatus != null && pending) {
             rootStatus.setText(R.string.checking_root);
         } else if (rootStatus != null) {

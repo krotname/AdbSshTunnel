@@ -222,6 +222,8 @@ class HuaweiDistributionTest(unittest.TestCase):
         self.assertIn('activity.rootOperationPending()', root_panel)
         self.assertIn('activity.setRootOperationPending(true)', root_panel)
         self.assertIn('activity.setRootOperationPending(false)', root_panel)
+        self.assertIn('persistentAdb.setChecked(RootSettings.read(activity).enabled)', root_panel)
+        self.assertIn('persistentUsb.setChecked(RootSettings.read(activity).usbEnabled)', root_panel)
         activity = (ROOT / 'app/src/main/java/name/krot/adbsshtunnel/MainActivity.java').read_text(encoding='utf-8')
         self.assertIn('boolean rootOperationPending()', activity)
         self.assertIn('void setRootOperationPending(boolean pending)', activity)
@@ -231,6 +233,8 @@ class HuaweiDistributionTest(unittest.TestCase):
         vpn = (ROOT / 'app/src/main/java/name/krot/adbsshtunnel/VpnPolicy.java').read_text(encoding='utf-8')
         self.assertIn('preferredVpnAddresses', vpn)
         self.assertIn('expected_family', native)
+        addresses = (ROOT / 'app/src/main/java/name/krot/adbsshtunnel/NetworkAddresses.java').read_text(encoding='utf-8')
+        self.assertIn('Raw OpenSSH destination', addresses)
 
 
 if __name__ == '__main__':

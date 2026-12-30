@@ -1284,7 +1284,7 @@ public final class MainActivity extends AppCompatActivity {
         if (SshdService.vpnHasAdb()) command += "\n\nssh -N -o StrictHostKeyChecking=yes"
                 + " -o ExitOnForwardFailure=yes -L 15555:127.0.0.1:5555 -p " + BuildConfig.SSH_PORT
                 + " -i YOUR_KEY adb@" + NetworkAddresses.sshHost(address) + "\nadb connect 127.0.0.1:15555";
-        return NetworkAddresses.sshHost(address) + ":" + BuildConfig.SSH_PORT + "\n"
+        return NetworkAddresses.listenSpec(address, BuildConfig.SSH_PORT) + "\n"
             + hostKey().split("\n")[0] + "\n\n" + command;
     }
 

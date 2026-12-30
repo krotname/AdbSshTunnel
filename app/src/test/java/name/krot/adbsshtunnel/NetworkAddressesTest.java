@@ -9,7 +9,7 @@ public final class NetworkAddressesTest {
         assertEquals("192.0.2.5:19191", NetworkAddresses.listenSpec("192.0.2.5", 19191));
         assertEquals("[2001:db8::5]:19191", NetworkAddresses.listenSpec("2001:db8::5", 19191));
         assertEquals("192.0.2.5", NetworkAddresses.sshHost("192.0.2.5"));
-        assertEquals("[2001:db8::5]", NetworkAddresses.sshHost("2001:db8::5"));
+        assertEquals("2001:db8::5", NetworkAddresses.sshHost("2001:db8::5"));
     }
 
     @Test public void acceptsGlobalAndUniqueLocalIpv6ButRejectsScopedOrNonUnicast() throws Exception {

@@ -129,4 +129,11 @@ public final class VpnPolicyTest {
         policy.clear();
         assertEquals(-1, policy.plan(true, true, 33001));
     }
+
+    @Test public void dualStackVpnKeepsIpv4ChoiceAndIpv6OnlyUsesIpv6() {
+        assertEquals(List.of("10.0.0.2"), VpnPolicy.preferredVpnAddresses(List.of("fd00::2", "10.0.0.2")));
+        assertEquals(List.of("fd00::2"), VpnPolicy.preferredVpnAddresses(List.of("fe80::1", "fd00::2")));
+        assertEquals(List.of("10.0.0.2", "10.0.0.3"),
+            VpnPolicy.preferredVpnAddresses(List.of("10.0.0.3", "fd00::2", "10.0.0.2")));
+    }
 }

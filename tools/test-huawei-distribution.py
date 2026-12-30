@@ -216,6 +216,22 @@ class HuaweiDistributionTest(unittest.TestCase):
         self.assertIn('https://api6.ipify.org', diagnostics)
         self.assertIn('isPublicIpv6', diagnostics)
 
+    def test_root_panel_keeps_pending_operation_guard_across_recreation(self):
+        root_panel = (ROOT / 'app/src/rootful/java/name/krot/adbsshtunnel/RootAdbPanel.java').read_text(encoding='utf-8')
+        self.assertNotIn('private boolean rootRequest', root_panel)
+        self.assertIn('activity.rootOperationPending()', root_panel)
+        self.assertIn('activity.setRootOperationPending(true)', root_panel)
+        self.assertIn('activity.setRootOperationPending(false)', root_panel)
+        activity = (ROOT / 'app/src/main/java/name/krot/adbsshtunnel/MainActivity.java').read_text(encoding='utf-8')
+        self.assertIn('boolean rootOperationPending()', activity)
+        self.assertIn('void setRootOperationPending(boolean pending)', activity)
+        native = (ROOT / 'tools/tunnel-vpn.h').read_text(encoding='utf-8')
+        self.assertIn('if (v4->sin_addr.s_addr == htonl(INADDR_LOOPBACK)) return 0;', native)
+        self.assertIn('if (tunnel_v6_loopback(&v6->sin6_addr)) return 0;', native)
+        vpn = (ROOT / 'app/src/main/java/name/krot/adbsshtunnel/VpnPolicy.java').read_text(encoding='utf-8')
+        self.assertIn('preferredVpnAddresses', vpn)
+        self.assertIn('expected_family', native)
+
 
 if __name__ == '__main__':
     unittest.main()

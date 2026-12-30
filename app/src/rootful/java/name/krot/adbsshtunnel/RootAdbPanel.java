@@ -16,7 +16,6 @@ final class RootAdbPanel implements AdbPanel {
     private final MainActivity activity;
     private TextView rootStatus, wirelessHoldStatus;
     private SwitchMaterial persistentAdb, persistentUsb;
-    private boolean rootRequest;
 
     RootAdbPanel(MainActivity activity) { this.activity = activity; }
 
@@ -56,21 +55,24 @@ final class RootAdbPanel implements AdbPanel {
         persistentAdb = new SwitchMaterial(activity);
         persistentAdb.setText(R.string.persistent_adb);
         persistentAdb.setChecked(RootSettings.read(activity).enabled);
+        persistentAdb.setEnabled(!activity.rootOperationPending());
         root.addView(persistentAdb);
         persistentAdb.setOnCheckedChangeListener((v, enabled) -> {
-            if (enabled == RootSettings.read(activity).enabled || rootRequest) return;
+            if (enabled == RootSettings.read(activity).enabled || activity.rootOperationPending()) return;
             configureRoot(RootSettings.read(activity).withEnabled(enabled));
         });
         persistentUsb = new SwitchMaterial(activity);
         persistentUsb.setText(R.string.persistent_usb);
         persistentUsb.setChecked(RootSettings.read(activity).usbEnabled);
+        persistentUsb.setEnabled(!activity.rootOperationPending());
         root.addView(persistentUsb);
         persistentUsb.setOnCheckedChangeListener((v, enabled) -> {
-            if (enabled == RootSettings.read(activity).usbEnabled || rootRequest) return;
+            if (enabled == RootSettings.read(activity).usbEnabled || activity.rootOperationPending()) return;
             configureRoot(RootSettings.read(activity).withUsbEnabled(enabled));
         });
         activity.text(root, activity.s(R.string.persistent_usb_help), 14);
-        rootStatus = activity.text(root, activity.s(R.string.root_unconfigured), 14);
+        rootStatus = activity.text(root, activity.s(activity.rootOperationPending()
+            ? R.string.checking_root : R.string.root_unconfigured), 14);
         activity.action(root, R.string.root_helper, () -> configureRoot(RootSettings.read(activity)));
         activity.action(root, R.string.direct_adb_rules, this::editDirectAdb);
         activity.action(root, R.string.root_status, this::showRootStatus);
@@ -112,8 +114,8 @@ final class RootAdbPanel implements AdbPanel {
     }
 
     private void configureRoot(RootPolicy policy) {
-        if (rootRequest) return;
-        rootRequest = true;
+        if (activity.rootOperationPending()) return;
+        activity.setRootOperationPending(true);
         if (persistentAdb != null) persistentAdb.setEnabled(false);
         if (persistentUsb != null) persistentUsb.setEnabled(false);
         if (rootStatus != null) rootStatus.setText(R.string.checking_root);
@@ -129,7 +131,7 @@ final class RootAdbPanel implements AdbPanel {
             }
             final String raw = result, value = RootProblems.error(activity, result); final boolean configured = success;
             activity.runOnUiThread(() -> {
-                rootRequest = false;
+                activity.setRootOperationPending(false);
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 if (persistentAdb != null) {
                     persistentAdb.setChecked(RootSettings.read(activity).enabled);
@@ -144,6 +146,7 @@ final class RootAdbPanel implements AdbPanel {
                 if (configured) activity.info(R.drawable.ic_shield, MainActivity.Look.GREEN,
                     activity.s(R.string.root_status), value);
                 else rootProblem(raw, policy);
+                activity.refresh();
             });
         }, "root-controller").start();
     }
@@ -195,7 +198,7 @@ final class RootAdbPanel implements AdbPanel {
             try {
                 RootPolicy updated = new RootPolicy(policy.enabled, String.valueOf(wifi.getText()),
                     String.valueOf(hotspot.getText()), String.valueOf(wireguard.getText()), policy.usbEnabled);
-                if (rootRequest) return;
+                if (activity.rootOperationPending()) return;
                 pane.close(); configureRoot(updated);
             } catch (IllegalArgumentException e) {
                 problem.setText(UiText.status(activity, e.getMessage()));
@@ -209,7 +212,12 @@ final class RootAdbPanel implements AdbPanel {
     @Override public void refresh() {
         if (wirelessHoldStatus != null)
             wirelessHoldStatus.setText(WirelessDebuggingHold.status(activity));
-        if (rootStatus != null && !rootRequest) {
+        boolean pending = activity.rootOperationPending();
+        if (persistentAdb != null) persistentAdb.setEnabled(!pending);
+        if (persistentUsb != null) persistentUsb.setEnabled(!pending);
+        if (rootStatus != null && pending) {
+            rootStatus.setText(R.string.checking_root);
+        } else if (rootStatus != null) {
             String error = Settings.prefs(activity).getString("root_controller_error", "");
             rootStatus.setText(!error.isEmpty() ? RootProblems.error(activity, error)
                 : activity.s(RootSettings.configured(activity)

@@ -30,6 +30,10 @@ final class RootWifiBackend implements DistributionApi.WifiBackend {
             @Override public long expiresAt() {
                 return started + RootWifiSnapshot.MAX_AGE_MS;
             }
+
+            @Override public long networkHandle() {
+                return snapshot.handle;
+            }
         };
     }
 }

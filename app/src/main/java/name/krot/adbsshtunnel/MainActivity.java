@@ -95,6 +95,7 @@ public final class MainActivity extends AppCompatActivity {
     private final Runnable standbyTick = this::updateMobileStandbyStatus;
     private AdbPanel adbPanel;
     private boolean uiStarted;
+    private boolean rootOperationPending;
     private NetworkMonitor networkMonitor;
     private NetworkPolicyView editor;
     private List<NetworkMonitor.Entry> networks = Collections.emptyList();
@@ -1727,6 +1728,8 @@ public final class MainActivity extends AppCompatActivity {
         group.addView(choice, new LinearLayout.LayoutParams(-1, -2));
         return choice;
     }
+    boolean rootOperationPending() { return rootOperationPending; }
+    void setRootOperationPending(boolean pending) { rootOperationPending = pending; }
     private void adbSettings() {
         LinearLayout adb = sheetBody(SHEET_ADB, R.drawable.ic_adb, Look.VIOLET, R.string.adb_mode);
         adbPanel = Distribution.get().createAdbPanel(this);

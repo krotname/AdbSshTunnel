@@ -221,7 +221,8 @@ isolation, split routes and the return path including any NAT. Physical networks
 support IPv4 and usable global or unique-local IPv6 addresses, including
 IPv6-only Wi-Fi and mobile networks. Dropbear listeners use bracketed IPv6
 literals; VPN-only mode accepts one usable IPv4 or IPv6 address and binds it to
-the confirmed interface. Link-local, mapped, ambiguous or conflicting addresses
+the confirmed interface. On a dual-stack VPN interface the existing IPv4 choice
+is retained; IPv6 is used when no usable IPv4 exists. Link-local, mapped, ambiguous or conflicting addresses
 and devices that deny SO_BINDTODEVICE stay closed. Root-mode Wi-Fi identity
 snapshots remain IPv4-bound, so a root-mode Wi-Fi connection without IPv4 stays
 closed; the root-free Huawei build does not use that path. WireGuard and a second

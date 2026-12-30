@@ -32,25 +32,31 @@ static inline int tunnel_v6_disallowed(const struct in6_addr *a) {
 static inline int tunnel_vpn_role(const struct sockaddr *sa, socklen_t size,
                                   const char *ip, const char *port) {
     if (!ip || !port || !sa) return -1;
-    if (sa->sa_family == AF_INET) {
-        struct in_addr expected;
-        if (size < sizeof(struct sockaddr_in) || inet_pton(AF_INET, ip, &expected) != 1) return -1;
+    struct in_addr expected4;
+    struct in6_addr expected6;
+    int expected_family;
+    if (strchr(ip, '%') == NULL && inet_pton(AF_INET, ip, &expected4) == 1) {
+        unsigned int first = ntohl(expected4.s_addr) >> 24;
+        if (!first || first == 127 || first >= 224) return -1;
+        expected_family = AF_INET;
+    } else if (strchr(ip, '%') == NULL && inet_pton(AF_INET6, ip, &expected6) == 1
+            && !tunnel_v6_disallowed(&expected6)) {
+        expected_family = AF_INET6;
+    } else {
+        return -1;
+    }
+    if (sa->sa_family == AF_INET && size >= sizeof(struct sockaddr_in)) {
         const struct sockaddr_in *v4 = (const struct sockaddr_in *)sa;
         if (!v4->sin_port || ntohs(v4->sin_port) != strtoul(port, NULL, 10)) return -1;
         if (v4->sin_addr.s_addr == htonl(INADDR_LOOPBACK)) return 0;
-        unsigned int first = ntohl(expected.s_addr) >> 24;
-        return first && first != 127 && first < 224 &&
-                v4->sin_addr.s_addr == expected.s_addr ? 1 : -1;
+        return expected_family == AF_INET && v4->sin_addr.s_addr == expected4.s_addr ? 1 : -1;
     }
-    if (sa->sa_family == AF_INET6) {
-        struct in6_addr expected;
-        if (size < sizeof(struct sockaddr_in6) || strchr(ip, '%') ||
-                inet_pton(AF_INET6, ip, &expected) != 1) return -1;
-        if (tunnel_v6_disallowed(&expected)) return -1;
+    if (sa->sa_family == AF_INET6 && size >= sizeof(struct sockaddr_in6)) {
         const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *)sa;
         if (!v6->sin6_port || ntohs(v6->sin6_port) != strtoul(port, NULL, 10)) return -1;
         if (tunnel_v6_loopback(&v6->sin6_addr)) return 0;
-        return v6->sin6_scope_id == 0 && !memcmp(&v6->sin6_addr, &expected, sizeof(expected)) ? 1 : -1;
+        return expected_family == AF_INET6 && v6->sin6_scope_id == 0
+            && !memcmp(&v6->sin6_addr, &expected6, sizeof(expected6)) ? 1 : -1;
     }
     return -1;
 }

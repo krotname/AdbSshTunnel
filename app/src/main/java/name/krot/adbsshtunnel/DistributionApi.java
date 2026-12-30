@@ -15,6 +15,7 @@ public interface DistributionApi {
     interface WifiProof {
         String identity(long handle, String iface, List<String> addresses, long now);
         long expiresAt();
+        long networkHandle();
     }
 
     interface WifiBackend {

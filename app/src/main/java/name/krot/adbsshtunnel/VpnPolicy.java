@@ -3,6 +3,9 @@ package name.krot.adbsshtunnel;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +59,19 @@ public final class VpnPolicy {
         }
         int first = Integer.parseInt(octets[0]);
         return first > 0 && first != 127 && first < 224 && !ip.startsWith("169.254.");
+    }
+
+    /** Keep the historical IPv4 choice on dual-stack VPN; use IPv6 when no usable IPv4 exists. */
+    public static List<String> preferredVpnAddresses(Collection<String> addresses) {
+        List<String> ipv4 = new ArrayList<>(), ipv6 = new ArrayList<>();
+        for (String address : addresses) {
+            if (!usable(address)) continue;
+            if (address.indexOf(':') >= 0) ipv6.add(address);
+            else ipv4.add(address);
+        }
+        Collections.sort(ipv4);
+        Collections.sort(ipv6);
+        return List.copyOf(ipv4.isEmpty() ? ipv6 : ipv4);
     }
 
     public void observe(Object id, String name, int ifindex, String address, State reason) {

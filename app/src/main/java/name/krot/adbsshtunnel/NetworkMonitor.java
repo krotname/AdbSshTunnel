@@ -111,7 +111,7 @@ public final class NetworkMonitor implements AutoCloseable {
             }
             @Override public void onLost(Network network) {
                 if (!current()) return;
-                if (wifiProof != null) invalidateWifiProof();
+                if (shouldInvalidateWifiProof(wifiProof, network.getNetworkHandle())) invalidateWifiProof();
                 observed.remove(network); emit();
             }
             @Override public void onBlockedStatusChanged(Network network, boolean blocked) {
@@ -302,6 +302,9 @@ public final class NetworkMonitor implements AutoCloseable {
         return wifiRegistration && wifiScanner != null && resolvedWifiGeneration != wifiGeneration;
     }
     private void invalidateWifiProof() { ++wifiGeneration; wifiProof = null; }
+    static boolean shouldInvalidateWifiProof(DistributionApi.WifiProof proof, long networkHandle) {
+        return proof != null && proof.networkHandle() == networkHandle;
+    }
     private static boolean sameWifiBinding(LinkProperties before, LinkProperties after) {
         if (before == null || after == null || !Objects.equals(before.getInterfaceName(), after.getInterfaceName())) return false;
         Set<String> left = new HashSet<>(), right = new HashSet<>();

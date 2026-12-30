@@ -58,7 +58,8 @@ public final class VpnMonitor extends ConnectivityManager.NetworkCallback implem
             InetAddress address = item.getAddress();
             if (VpnPolicy.usable(address.getHostAddress())) ips.add(address.getHostAddress());
         }
-        links.properties(network, properties.getInterfaceName(), ips);
+        links.properties(network, properties.getInterfaceName(),
+            new HashSet<>(VpnPolicy.preferredVpnAddresses(ips)));
     }
 
     public void refresh() { links.refresh(); }

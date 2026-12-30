@@ -58,7 +58,7 @@ unsigned="$(find app/build/outputs/apk/huawei/release -maxdepth 1 -name '*-unsig
 mkdir -p dist
 aligned="$RUNNER_TEMP/adbssh-huawei-aligned-$$.apk"
 trap 'rm -f "$keystore" "$aligned"' EXIT
-"$toolchain/zipalign" -f -p 4 "$unsigned" "$aligned"
+"$toolchain/zipalign" -f -P 16 4 "$unsigned" "$aligned"
 name="ADB-SSH-Tunnel-${version}-huawei.apk"
 output="dist/$name"
 "$toolchain/apksigner" sign \

@@ -819,10 +819,10 @@ public final class SshdService extends Service {
                         final boolean listening = ready;
                         main.post(() -> {
                             if (token != generation || !Settings.enabled(this)) return;
-                            }
+                            if (vpnOnly) vpnMonitor.refresh();
                             // The exit watcher owns failures between the probe and this callback.
                             if (token != generation || serverProcess != startedProcess || !startedProcess.isAlive()) return;
-                        });
+                            if (!listening) { launchFailed("SSH listener failed"); return; }
                             if (vpnOnly) endpoints = vpn.addresses();
                             running = true;
                             pendingPort = 0;

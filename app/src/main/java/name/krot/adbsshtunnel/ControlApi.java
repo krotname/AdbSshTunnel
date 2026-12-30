@@ -11,6 +11,7 @@ public final class ControlApi {
 
     public interface Backend {
         default boolean statusOnly() { return false; }
+        default boolean recoveryOnly() { return false; }
         default Map<String,Object> vpnStatus() throws ApiException {
             throw new ApiException(409, "vpn_inactive", "No active VPN listener");
         }
@@ -66,10 +67,13 @@ public final class ControlApi {
             String verb = method == null ? "" : method.toUpperCase(Locale.ROOT);
             if (!authorized(headers, token)) throw new ApiException(401, "unauthorized", "Bearer token required");
             boolean minimal = "GET".equals(method) && "/v1/vpn/status".equals(target);
-            if (backend.statusOnly() && !minimal)
-                throw new ApiException(403, "status_only", "Only VPN status is available");
+            boolean recovery = "GET".equals(method) && "/v1/recovery/status".equals(target);
+            boolean physical = backend.recoveryOnly();
+            if (physical ? !recovery : backend.statusOnly() ? !minimal : recovery)
+                throw new ApiException(403, "status_only", "Use the permitted status route");
             if (body != null && body.length > MAX_BODY)
                 throw new ApiException(413, "payload_too_large", "Body is limited to " + MAX_BODY + " bytes");
+            if (physical) return ok(Map.of("ssh", "ready", "adb", "unavailable", "reason", "ADB_UNAVAILABLE"));
             if (minimal) return ok(backend.vpnStatus());
             List<String> parts = path(target);
             if (parts.size() < 2 || !"v1".equals(parts.get(0))) throw notFound();

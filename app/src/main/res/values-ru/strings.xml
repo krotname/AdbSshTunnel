@@ -354,4 +354,25 @@
     <string name="link_keep_path">Сохраните рабочий канал. Сверьте порт подключения ADB, не выключая отладку.</string>
     <string name="link_check_path">Проверьте маршрут с компьютера. Действующие сеансы SSH не остановлены.</string>
     <string name="link_remote">Локальная проверка не подтверждает доступ с другого устройства.</string>
+    <string name="recovery_waiting_adb">SSH работает. Пока ADB недоступен, можно только посмотреть статус.</string>
+    <string name="recovery_retry">Восстанавливаем подключение…</string>
+    <string name="recovery_ready">Подключение готово</string>
+    <string name="recovery_paused">Попытки исчерпаны. Повторите вручную.</string>
+    <string name="recovery_network_lost">Нет разрешённой сети</string>
+    <string name="recovery_adb_changed">Порт ADB изменился</string>
+    <string name="recovery_listener_exit">Сервер SSH завершил работу</string>
+    <string name="recovery_history">Последние события · сначала новые</string>
+    <string name="recovery_empty">Событий пока нет</string>
+    <string name="announcement_switch">Объявлять SSH в разрешённом Wi-Fi</string>
+    <string name="announcement_explain">В этой сети Wi-Fi другие увидят случайное имя и порт, но не ключи. Локальное имя не подтверждает доступность.</string>
+    <string name="guard_title">Можно потерять доступ</string>
+    <string name="guard_backup">Если это единственное подключение, сначала проверьте запасной способ доступа к телефону.</string>
+    <string name="guard_stop">Остановка туннеля закроет активные сеансы SSH.</string>
+    <string name="guard_adb">Изменение настроек ADB может прервать отладку и работу туннеля SSH.</string>
+    <string name="guard_usb">Отключение отладки по USB может разорвать подключение к компьютеру и прервать работу ADB.</string>
+    <string name="guard_network">Изменение правил доступа может закрыть сеансы SSH. Если компьютер окажется под запретом, он не сможет подключиться снова.</string>
+    <string name="guard_keys">Замена доверенных ключей может закрыть сеансы SSH. Компьютеры с удалёнными ключами не смогут подключиться снова.</string>
+    <string name="guard_apply">Применить изменение</string>
+    <string name="guard_stale">Состояние изменилось. Проверьте текущие настройки и повторите действие.</string>
+    <string name="guard_stop_action">Остановить туннель</string>
 </resources>

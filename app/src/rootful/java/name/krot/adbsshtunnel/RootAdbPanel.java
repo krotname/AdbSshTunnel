@@ -44,12 +44,17 @@ final class RootAdbPanel implements AdbPanel {
         mode.addOnButtonCheckedListener((group, checkedId, checked) -> {
             if (!checked) return;
             boolean selected = checkedId == rootChoice.getId();
-            if (selected != rootMode()) {
+            if (selected == rootMode()) return;
+            group.check(rootMode() ? rootChoice.getId() : wirelessChoice.getId());
+            activity.confirmAccessChange(R.string.guard_adb, R.string.guard_apply, () -> {
+                if (selected == rootMode() || activity.rootOperationPending()) return;
                 Settings.prefs(activity).edit().putBoolean("root_mode", selected).commit();
+                group.check(rootMode() ? rootChoice.getId() : wirelessChoice.getId());
+                displayMode.run();
                 activity.refreshNetworkMonitorPolicies();
                 if (Settings.enabled(activity)) SshdService.select(activity, true);
-            }
-            displayMode.run(); activity.refresh();
+                activity.refresh();
+            });
         });
         displayMode.run();
         persistentAdb = new SwitchMaterial(activity);
@@ -59,6 +64,7 @@ final class RootAdbPanel implements AdbPanel {
         root.addView(persistentAdb);
         persistentAdb.setOnCheckedChangeListener((v, enabled) -> {
             if (enabled == RootSettings.read(activity).enabled || activity.rootOperationPending()) return;
+            v.setChecked(!enabled);
             configureRoot(RootSettings.read(activity).withEnabled(enabled));
         });
         persistentUsb = new SwitchMaterial(activity);
@@ -68,6 +74,7 @@ final class RootAdbPanel implements AdbPanel {
         root.addView(persistentUsb);
         persistentUsb.setOnCheckedChangeListener((v, enabled) -> {
             if (enabled == RootSettings.read(activity).usbEnabled || activity.rootOperationPending()) return;
+            v.setChecked(!enabled);
             configureRoot(RootSettings.read(activity).withUsbEnabled(enabled));
         });
         activity.text(root, activity.s(R.string.persistent_usb_help), 14);
@@ -86,18 +93,22 @@ final class RootAdbPanel implements AdbPanel {
             hold.setChecked(WirelessDebuggingHold.selected(activity));
             wireless.addView(hold);
             hold.setOnCheckedChangeListener((v, selected) -> {
+                if (selected == WirelessDebuggingHold.selected(activity)) return;
+                hold.setChecked(!selected);
                 if (selected && !WirelessDebuggingHold.permitted(activity)) {
-                    hold.setChecked(false);
                     activity.info(R.drawable.ic_adb, MainActivity.Look.VIOLET,
                         activity.s(R.string.wireless_hold), activity.s(R.string.wireless_hold_setup));
                     return;
                 }
-                android.content.SharedPreferences.Editor edit = Settings.prefs(activity)
-                    .edit().putBoolean("wireless_hold", selected);
-                if (!selected) edit.putBoolean("wireless_hold_armed", false);
-                edit.commit();
-                if (Settings.enabled(activity)) SshdService.select(activity, true);
-                activity.refresh();
+                activity.confirmAccessChange(R.string.guard_adb, R.string.guard_apply, () -> {
+                    android.content.SharedPreferences.Editor edit = Settings.prefs(activity)
+                        .edit().putBoolean("wireless_hold", selected);
+                    if (!selected) edit.putBoolean("wireless_hold_armed", false);
+                    edit.commit();
+                    hold.setChecked(WirelessDebuggingHold.selected(activity));
+                    if (Settings.enabled(activity)) SshdService.select(activity, true);
+                    activity.refresh();
+                });
             });
         }
         wirelessHoldStatus = activity.text(wireless, activity.s(WirelessDebuggingHold.status(activity)), 14);
@@ -114,6 +125,11 @@ final class RootAdbPanel implements AdbPanel {
     }
 
     private void configureRoot(RootPolicy policy) {
+        if (activity.rootOperationPending()) return;
+        activity.confirmAccessChange(R.string.guard_adb, R.string.guard_apply, () -> applyRoot(policy));
+    }
+
+    private void applyRoot(RootPolicy policy) {
         if (activity.rootOperationPending()) return;
         activity.setRootOperationPending(true);
         if (persistentAdb != null) persistentAdb.setEnabled(false);
@@ -199,7 +215,11 @@ final class RootAdbPanel implements AdbPanel {
                 RootPolicy updated = new RootPolicy(policy.enabled, String.valueOf(wifi.getText()),
                     String.valueOf(hotspot.getText()), String.valueOf(wireguard.getText()), policy.usbEnabled);
                 if (activity.rootOperationPending()) return;
-                pane.close(); configureRoot(updated);
+                activity.confirmAccessChange(R.string.guard_adb, R.string.save, () -> {
+                    if (activity.rootOperationPending()) return;
+                    pane.close();
+                    applyRoot(updated);
+                });
             } catch (IllegalArgumentException e) {
                 problem.setText(UiText.status(activity, e.getMessage()));
                 problem.setVisibility(View.VISIBLE);

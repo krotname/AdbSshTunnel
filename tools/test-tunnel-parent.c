@@ -23,6 +23,9 @@ static int test_clock(clockid_t id, struct timespec *now) {
 #define clock_gettime test_clock
 #include "tunnel-forward.h"
 #undef clock_gettime
+#define TUNNEL_PORT_TEST
+#include "../app/src/main/cpp/tunnel-server.c"
+#undef TUNNEL_PORT_TEST
 
 static int report_fd;
 
@@ -219,7 +222,54 @@ static int check_targets(void) {
     return 0;
 }
 
+static void check_launch_ports(void) {
+    assert(unsetenv("TUNNEL_VPN_IP") == 0);
+    assert(unsetenv("TUNNEL_STATUS_ONLY") == 0);
+    assert(!tunnel_configure_ports("0", "19192"));
+    const char *bad_flags[] = {"", "0", "01", "1 ", "true", "guest"};
+    for (size_t i = 0; i < sizeof(bad_flags) / sizeof(bad_flags[0]); ++i) {
+        assert(setenv("TUNNEL_STATUS_ONLY", bad_flags[i], 1) == 0);
+        assert(!tunnel_configure_ports("0", "19192"));
+    }
+
+    assert(setenv("TUNNEL_STATUS_ONLY", "1", 1) == 0);
+    const char *bad_adb[] = {"", "00", "+0", " 0", "0x", "5555", "41000"};
+    for (size_t i = 0; i < sizeof(bad_adb) / sizeof(bad_adb[0]); ++i)
+        assert(!tunnel_configure_ports(bad_adb[i], "19192"));
+    const char *bad_api[] = {"", "0", "5555", "8055", "19191", "19192x", "65536"};
+    for (size_t i = 0; i < sizeof(bad_api) / sizeof(bad_api[0]); ++i)
+        assert(!tunnel_configure_ports("0", bad_api[i]));
+
+    /* Replace stale destinations and exercise both stages of the Dropbear mapping. */
+    assert(setenv("ADB_TUNNEL_PORT", "41000", 1) == 0);
+    const char *apis[] = {"19192", "19194"};
+    for (size_t i = 0; i < sizeof(apis) / sizeof(apis[0]); ++i) {
+        assert(tunnel_configure_ports("0", apis[i]));
+        assert(strcmp(getenv("ADB_TUNNEL_PORT"), "0") == 0);
+        assert(strcmp(getenv("CONTROL_TUNNEL_PORT"), apis[i]) == 0);
+        for (unsigned int requested = 0; requested <= 65535; ++requested) {
+            unsigned int port = adb_tunnel_target("127.0.0.1", 9, requested, getenv("ADB_TUNNEL_PORT"));
+            assert(port == 0);
+            port = control_tunnel_target("127.0.0.1", 9, requested, getenv("CONTROL_TUNNEL_PORT"));
+            assert(port == (requested == 19192 ? (i == 0 ? 19192u : 19194u) : 0u));
+        }
+    }
+
+    assert(unsetenv("TUNNEL_STATUS_ONLY") == 0);
+    assert(!tunnel_configure_ports("0", "19192"));
+    assert(tunnel_configure_ports("41000", "19192"));
+    assert(adb_tunnel_target("127.0.0.1", 9, 5555, getenv("ADB_TUNNEL_PORT")) == 41000);
+    assert(setenv("TUNNEL_VPN_IP", "10.0.0.5", 1) == 0);
+    assert(tunnel_configure_ports("0", "19194"));
+    assert(!tunnel_configure_ports("0", "0"));
+    assert(tunnel_configure_ports("41000", "19194"));
+    assert(unsetenv("TUNNEL_VPN_IP") == 0);
+    assert(unsetenv("ADB_TUNNEL_PORT") == 0);
+    assert(unsetenv("CONTROL_TUNNEL_PORT") == 0);
+}
+
 int main(void) {
+    check_launch_ports();
     if (check_targets() != 0) return 3;
     check_forward_lifetime();
     if (prctl(PR_SET_CHILD_SUBREAPER, 1) != 0) return 2;

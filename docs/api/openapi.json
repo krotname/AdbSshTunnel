@@ -292,6 +292,18 @@
     }
   },
   "paths": {
+    "/v1/recovery/status": {
+      "get": {
+        "operationId": "getRecoveryStatus",
+        "summary": "Physical status-only listener: authenticated SSH readiness without ADB",
+        "description": "Exact GET only. Returns ssh=ready, adb=unavailable and reason=ADB_UNAVAILABLE in data. No settings, identifiers or privileged actions. Not exposed by normal or VPN listeners.",
+        "responses": {
+          "200": { "description": "Physical status only; ADB unavailable" },
+          "401": { "description": "Bearer token required" },
+          "403": { "description": "Not a physical status-only listener" }
+        }
+      }
+    },
     "/v1/vpn/status": {
       "get": {
         "summary": "Read minimal VPN status without starting ADB",

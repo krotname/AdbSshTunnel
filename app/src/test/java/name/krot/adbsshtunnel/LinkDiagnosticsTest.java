@@ -4,6 +4,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class LinkDiagnosticsTest {
+    @Test public void recoveryDoesNotReportHealthyAdbOnARestrictedListener() {
+        LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
+        f.enabled = f.listening = f.adbFailed = true;
+        f.networks = 1;
+        LinkDiagnostics.Snapshot snapshot = LinkDiagnostics.describe(f);
+        assertEquals(R.string.link_listening, snapshot.ssh);
+        assertEquals(R.string.adb_unavailable, snapshot.adb);
+        assertEquals(0, snapshot.port);
+        f.listening = false;
+        f.recovering = true;
+        assertEquals(R.string.recovery_retry, LinkDiagnostics.describe(f).ssh);
+        f.paused = true;
+        assertEquals(R.string.recovery_paused, LinkDiagnostics.describe(f).ssh);
+    }
+
     @Test public void offDoesNotExposeOldReadiness() {
         LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
         f.listening = true; f.port = 5555; f.networks = 2;

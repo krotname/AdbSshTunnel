@@ -64,7 +64,28 @@ public final class ControlApiTest {
         }
     }
 
+    @Test public void recoveryStatusIsExactMinimalAndAuthenticated() {
+        Fake physical = new Fake();
+        physical.restricted = physical.physical = true;
+        String route = "/v1/recovery/status";
+        assertEquals(401, ControlApi.handle("GET", route, Map.of(), null, physical, TOKEN).status);
+        ControlApi.Response status = get(route, physical);
+        assertEquals(200, status.status);
+        assertTrue(status.body.contains("ADB_UNAVAILABLE"));
+        assertFalse(status.body.contains(TOKEN));
+        for (String p : List.of(route + "/", route + "?", "/v1/vpn/status", "/v1/tunnel", "/v1/keys", "/v1/status"))
+            assertEquals(403, get(p, physical).status);
+        for (String method : List.of("POST", "PUT", "DELETE", "get"))
+            assertEquals(403, send(method, route, "{}", physical).status);
+        assertEquals("", physical.calls);
+        physical.physical = false;
+        assertEquals(403, get(route, physical).status);
+        assertEquals(403, get(route, new Fake()).status);
+    }
+
     private static final class Fake implements ControlApi.Backend {
+        boolean physical;
+        public boolean recoveryOnly() { return physical; }
         boolean restricted;
         public boolean statusOnly() { return restricted; }
         public Map<String,Object> vpnStatus() { return VpnPolicy.status("test", restricted); }

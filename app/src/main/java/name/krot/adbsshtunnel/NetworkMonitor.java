@@ -422,6 +422,22 @@ public final class NetworkMonitor implements AutoCloseable {
         }
     }
 
+    /** Only an observed, unambiguous Wi-Fi binding already accepted for this listener. */
+    public Network announcementNetwork(List<Entry> allowed) {
+        if (closed) return null;
+        Network result = null;
+        for (Entry entry : allowed) {
+            if (entry.kind != NetworkSettings.Kind.WIFI || !entry.decision.allowed
+                    || entry.addresses.isEmpty() || entry.handle == 0) continue;
+            for (Network network : observed.keySet()) {
+                if (network.getNetworkHandle() != entry.handle) continue;
+                if (result != null) return null;
+                result = network;
+            }
+        }
+        return result;
+    }
+
     public static List<Entry> listenerNetworks(List<Entry> entries) {
         List<Entry> listeners = new ArrayList<>();
         for (Entry entry : entries) {

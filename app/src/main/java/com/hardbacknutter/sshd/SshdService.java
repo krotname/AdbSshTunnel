@@ -33,6 +33,39 @@ public final class SshdService extends Service {
     private boolean modePending;
     private String modeFailure;
     private boolean adbRejected;
+    private int physicalTarget = -1;
+    private boolean physicalReady, apiRestricted;
+    private final RecoveryBudget recovery = new RecoveryBudget();
+    private final RecoveryEvents events = new RecoveryEvents();
+    private final LanAnnouncement announcement = new LanAnnouncement();
+    private final Runnable restart = () -> {
+        if (instance == this && Settings.enabled(this) && recovery.consume()) reconcile();
+    };
+
+    public static int[] recoveryEvents() {
+        SshdService s = instance;
+        return s == null ? new int[0] : s.events.snapshot();
+    }
+
+    public static void setAnnouncement(Context context, boolean enabled) {
+        LanAnnouncement.setEnabled(context, enabled);
+        SshdService s = instance;
+        if (s != null) s.updateAnnouncement();
+    }
+
+    private void updateAnnouncement() {
+        if (running && networkMonitor != null && physicalTarget >= 0 && guest == null
+                && vpnMonitor == null && !Settings.vpnOnly(this) && Settings.enabled(this)
+                && LanAnnouncement.enabled(this)) {
+            announcement.sync(this, networkMonitor.announcementNetwork(listenerNetworks));
+        } else announcement.close();
+    }
+
+    private void resetRecovery() {
+        main.removeCallbacks(restart);
+        recovery.reset();
+    }
+
     private boolean discovered;
     private final android.net.ConnectivityManager.NetworkCallback defaultRoute =
         new android.net.ConnectivityManager.NetworkCallback() {
@@ -99,7 +132,9 @@ public final class SshdService extends Service {
             }
         }
         f.vpnFailed = s.vpnBindFailed;
-        f.pending = s.pendingPort != 0 || (s.vpnTarget == 0 && !running);
+        f.pending = s.pendingPort != 0 || ((s.vpnTarget == 0 || s.physicalTarget == 0) && !running);
+        f.recovering = s.recovery.blocked();
+        f.paused = s.recovery.paused();
         f.listening = running && s.serverProcess != null && s.serverProcess.isAlive();
         f.localCheckFailed = s.routeCheck.failed();
         f.adbFailed = s.adbRejected;
@@ -289,7 +324,9 @@ public final class SshdService extends Service {
     }
 
     private void startControlApi(boolean restricted) {
-        if (controlServer != null) return;
+        if (controlServer != null && apiRestricted == restricted) return;
+        if (controlServer != null) stopControlApi();
+        apiRestricted = restricted;
         try {
             long epoch = ++apiEpoch;
             ControlServer server = new ControlServer();
@@ -361,6 +398,7 @@ public final class SshdService extends Service {
             else reconcile();
             return START_STICKY;
         }
+        physicalReady = false;
         cancelRootCheck();
         stopNative();
         cancelDiscovery();
@@ -390,6 +428,7 @@ public final class SshdService extends Service {
         try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
         mobileStandby.sync(this);
         boolean rootMode = Distribution.get().rootMode(this);
+        physicalReady = true;
         if (rootMode) checkRootGuard();
         else if (Build.VERSION.SDK_INT < 30) {
             // Android 10 has no TLS discovery. The user explicitly enables adbd
@@ -428,23 +467,30 @@ public final class SshdService extends Service {
         cancelDiscovery();
         vpnRetries.cancel();
         desiredPort = 0;
-        if (vpnMonitor != null) reconcile();
-        else {
-            stopNative();
-            publish(enabled ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
-        }
+        resetRecovery();
+        if (!enabled && guest != null) { endGuest(R.string.guest_changed); }
+        else reconcile();
         if (before.equals(state)) signalDiagnostics();
         if (enabled) discoverWireless(true);
     }
 
     private void discoverWireless(boolean resetBudget) {
+        discoverWireless(resetBudget, 0);
+    }
+
+    private void discoverWireless(boolean resetBudget, int verified) {
         cancelDiscovery();
         if (resetBudget) discoveryAttempt = 0;
         int token = discoveryGeneration;
         discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
                     || Distribution.get().rootMode(this)) return;
-            if (port == 0 || desiredPort != port) vpnRetries.cancel();
+            if (port == 0 || desiredPort != port) {
+                vpnRetries.cancel();
+                if (desiredPort != port) resetRecovery();
+            }
+            if (desiredPort > 0 && port > 0 && desiredPort != port)
+                events.record(R.string.recovery_adb_changed);
             boolean changed = desiredPort != port || adbRejected;
             String previousState = state;
             boolean lost = desiredPort > 0 && port == 0;
@@ -452,12 +498,12 @@ public final class SshdService extends Service {
             adbRejected = false;
             desiredPort = port;
             if (port != 0) main.removeCallbacks(retryDiscovery);
-            if (port == 0 && vpnMonitor == null) { stopNative(); publish(message); }
+            if (port == 0 && guest != null) endGuest(R.string.guest_changed);
             else reconcile();
             if (changed && previousState.equals(state)) signalDiagnostics();
             if (lost) { discoveryAttempt = 0; scheduleDiscoveryRetry(); }
         }));
-        discovery.start();
+        discovery.start(verified);
         scheduleDiscoveryRetry();
     }
 
@@ -474,6 +520,18 @@ public final class SshdService extends Service {
     public static boolean retry(Activity activity) {
         SshdService s = instance;
         boolean active = s != null;
+        if (active && Settings.enabled(activity) && s.guest == null) {
+            if (s.recovery.blocked()) {
+                s.resetRecovery(); s.vpnBindFailed = false; s.reconcile(); return true;
+            }
+            if (running && s.activePort == 0) {
+                s.vpnRetries.cancel();
+                if (s.wirelessEnabled()) s.discoverWireless(true);
+                else if (Distribution.get().rootMode(activity) && !s.modePending) s.checkRootGuard();
+                else if (Build.VERSION.SDK_INT < 30) { s.desiredPort = 5555; s.reconcile(); }
+                return true;
+            }
+        }
         boolean busy = active && (running || s.serverProcess != null || s.pendingPort != 0
             || s.guest != null || (s.rootCheck != null && !s.rootCheck.isDone()));
         if (active && TunnelActions.retryBind(Settings.enabled(activity), busy,
@@ -508,7 +566,7 @@ public final class SshdService extends Service {
             rootGuardStatus = error;
             modePending = false; modeFailure = error;
             signalDiagnostics();
-            if (error != null) { if (vpnMonitor != null) reconcile(); else publish(error); return; }
+            if (error != null) { reconcile(); return; }
             desiredPort = 5555; reconcile();
         }));
     }
@@ -529,6 +587,7 @@ public final class SshdService extends Service {
 
     private void vpnChanged() {
         stopProcess();
+        resetRecovery();
         vpnBindFailed = false;
         vpnRetries.cancel();
         reconcile();
@@ -539,6 +598,7 @@ public final class SshdService extends Service {
     private void reconcileVpn() {
         if (vpnMonitor == null) return;
         if (vpnBindFailed) { publish(getString(R.string.vpn_unsupported)); return; }
+        if (recovery.blocked()) return;
         boolean keys = !Settings.keys(this).isEmpty();
         int candidate = vpn.plan(Settings.enabled(this), keys, desiredPort);
         if (candidate < 0) {
@@ -572,25 +632,62 @@ public final class SshdService extends Service {
         }
         List<NetworkMonitor.Entry> allowed = NetworkMonitor.listenerNetworks(networks);
         if (!NetworkMonitor.sameListenerNetworks(listenerNetworks, allowed)) {
+            int previous = running && activePort == desiredPort ? activePort : 0;
             stopNative();
             listenerNetworks = allowed;
+            if (allowed.isEmpty()) events.record(R.string.recovery_network_lost);
+            else if (wirelessMonitor != null && debuggingOn && wirelessEnabled()) {
+                discoverWireless(true, previous);
+            }
         }
         if (allowed.isEmpty()) {
             publish(networks.isEmpty() ? "No available Wi-Fi, mobile or Bluetooth network"
                 : "SSH closed: no allowed network. Check lists and Android permissions");
             return;
         }
-        if (desiredPort == 0) {
-            if (wirelessMonitor != null) publish(wirelessEnabled() ? "ADB discovery unavailable" : "Waiting for Wireless Debugging");
-            else publish(rootGuardStatus != null ? rootGuardStatus : "Waiting for local ADB: configure the selected mode");
-            return;
-        }
-        if (activePort == desiredPort && (running || pendingPort == desiredPort)) return;
-        if (pendingPort == desiredPort) return;
+        if (!physicalReady || modePending || recovery.blocked()) return;
+        if (Settings.keys(this).isEmpty()) { stopNative(); return; }
+        if (physicalTarget == desiredPort) return;
         SortedSet<String> addresses = new TreeSet<>();
         for (NetworkMonitor.Entry entry : allowed) addresses.addAll(entry.addresses);
         startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 && !Distribution.get().rootMode(this), addresses);
     }
+    private static void probeAdb(int port, boolean wireless, boolean root) throws IOException {
+        if (wireless) AdbTlsProbe.verify(port);
+        else if (!root) AdbTlsProbe.verifyAuthenticatedPlain(port);
+        else AdbTlsProbe.verifyPlain(port);
+    }
+
+    // A rejected candidate must not interrupt an established status-only connection.
+    private void retryAdb(int port, boolean wireless, boolean root) {
+        int token = generation;
+        long ticket = vpnRetries.revision();
+        long delay = vpnRetries.nextDelay();
+        if (delay <= 0) return;
+        main.postDelayed(() -> {
+            if (!canRetryAdb(token, ticket, root)) return;
+            probes.execute(() -> {
+                boolean verified;
+                try { probeAdb(port, wireless, root); verified = true; }
+                catch (IOException unavailable) { verified = false; }
+                final boolean accepted = verified;
+                main.post(() -> {
+                    if (!canRetryAdb(token, ticket, root)) return;
+                    if (!accepted) { retryAdb(port, wireless, root); return; }
+                    desiredPort = port;
+                    reconcile();
+                });
+            });
+        }, delay);
+    }
+
+    private boolean canRetryAdb(int token, long ticket, boolean root) {
+        return token == generation && instance == this && vpnRetries.current(ticket)
+            && desiredPort == 0 && Settings.enabled(this) && guest == null
+            && root == Distribution.get().rootMode(this) && (vpnMonitor != null) == Settings.vpnOnly(this)
+            && (root || Build.VERSION.SDK_INT < 30 || wirelessEnabled());
+    }
+
     private void startForPort(int port, boolean wireless, SortedSet<String> addresses) {
         boolean rootMode = Distribution.get().rootMode(this);
         stopProcess();
@@ -603,19 +700,14 @@ public final class SshdService extends Service {
         if (vpnOnly) {
             if (vpn.addresses().isEmpty() || !addresses.equals(new TreeSet<>(vpn.addresses()))) return;
             vpnTarget = port;
-        }
+        } else if (guest == null) physicalTarget = port;
         int token = ++generation;
         pendingPort = port;
-        publish(port == 0 ? getString(R.string.vpn_starting) : "Checking local ADB " + port);
+        publish(port > 0 ? "Checking local ADB " + port
+            : vpnOnly ? getString(R.string.vpn_starting) : "Starting");
         probes.execute(() -> {
             String failure = null;
-            try {
-                if (port != 0) {
-                    if (wireless) AdbTlsProbe.verify(port);
-                    else if (!rootMode) AdbTlsProbe.verifyAuthenticatedPlain(port);
-                    else AdbTlsProbe.verifyPlain(port);
-                }
-            }
+            try { if (port != 0) probeAdb(port, wireless, rootMode); }
             catch (IOException e) { failure = "Local ADB unavailable; configure debugging first"; }
             final String error = failure;
             main.post(() -> {
@@ -625,20 +717,10 @@ public final class SshdService extends Service {
                 if (port != 0) adbRejected = error != null;
                 if (changed) signalDiagnostics();
                 if (wireless && discovery != null) discovery.listenerProbe(port, error == null);
-                if (vpnOnly && error != null) {
+                if (guest == null && error != null) {
                     desiredPort = 0;
                     reconcile();
-                    int retryToken = generation;
-                    long ticket = vpnRetries.revision();
-                    long delay = vpnRetries.nextDelay();
-                    if (delay > 0) {
-                        main.postDelayed(() -> {
-                            if (retryToken != generation || !vpnRetries.current(ticket)
-                                    || !Settings.enabled(this) || vpnMonitor == null) return;
-                            desiredPort = port;
-                            reconcile();
-                        }, delay);
-                    }
+                    retryAdb(port, wireless, rootMode);
                     return;
                 }
                 if (error != null) {
@@ -652,9 +734,9 @@ public final class SshdService extends Service {
                         vpnMonitor.refresh();
                         if (token != generation || vpn.plan(Settings.enabled(this),
                                 !Settings.keys(this).isEmpty(), port) != port) return;
-                        startControlApi(port == 0);
-                        if (controlServer == null) { launchFailed("Control API unavailable"); return; }
                     }
+                    startControlApi(port == 0);
+                    if (controlServer == null) { launchFailed("Control API unavailable"); return; }
                     Settings.writePolicy(this, port == 0 ? 0 : 5555);
                     File config = Settings.config(this);
                     List<String> arguments = new ArrayList<>(Arrays.asList("sshd", "-e", "-R", "-F", "-s", "-k", "-T", "3", "-c", "/system/bin/false"));
@@ -682,7 +764,10 @@ public final class SshdService extends Service {
                         env.put("TUNNEL_VPN_INDEX", Integer.toString(vpn.index()));
                         env.put("TUNNEL_VPN_PORT", Integer.toString(name.krot.adbsshtunnel.BuildConfig.SSH_PORT));
                         env.put("TUNNEL_VPN_READY", receipt.getAbsolutePath());
-                    } else receipt = null;
+                    } else {
+                        receipt = null;
+                        if (port == 0) builder.environment().put("TUNNEL_STATUS_ONLY", "1");
+                    }
                     if (port != 0) forwardPower = new ForwardPower(this, main, builder);
                     java.lang.Process startedProcess = builder.start();
                     serverProcess = startedProcess;
@@ -718,9 +803,16 @@ public final class SshdService extends Service {
                             if (vpnOnly) endpoints = vpn.addresses();
                             running = true;
                             pendingPort = 0;
+                            recovery.ready(SystemClock.elapsedRealtime());
+                            events.record(port == 0 ? R.string.recovery_waiting_adb : R.string.recovery_ready);
+                            updateAnnouncement();
+                            if (port > 0) vpnRetries.cancel();
                             if (vpnOnly) {
-                                if (port > 0) vpnRetries.cancel();
                                 publish(getString(port == 0 ? R.string.vpn_limited : R.string.vpn_ready));
+                                return;
+                            }
+                            if (port == 0) {
+                                publish("SSH status only");
                                 return;
                             }
                             if (guest != null) {
@@ -736,10 +828,20 @@ public final class SshdService extends Service {
         });
     }
     private void launchFailed(String message) {
-        if (vpnMonitor == null) { failAndStop(message); return; }
+        if (guest != null) { failAndStop(message); return; }
         stopProcess();
-        vpnBindFailed = true;
-        publish(getString(R.string.vpn_unsupported));
+        if (instance != this || !Settings.enabled(this)) return;
+        events.record(R.string.recovery_listener_exit);
+        long delay = recovery.failed(SystemClock.elapsedRealtime());
+        if (delay > 0) {
+            events.record(R.string.recovery_retry);
+            publish("Recovering SSH");
+            main.postDelayed(restart, delay);
+        } else if (recovery.paused()) {
+            vpnBindFailed = vpnMonitor != null;
+            events.record(R.string.recovery_paused);
+            publish("SSH retries paused");
+        }
     }
 
     private void failAndStop(String message) {
@@ -747,6 +849,7 @@ public final class SshdService extends Service {
         stopNative(); publish(message); stopSelf();
     }
     private void stopNative() {
+        resetRecovery();
         if (guest != null) {
             guest.close();
             guest = null;
@@ -755,6 +858,8 @@ public final class SshdService extends Service {
         stopProcess();
     }
     private void stopProcess() {
+        announcement.close();
+        physicalTarget = -1;
         routeCheck.invalidate();
         if (vpnTarget >= 0) {
             stopControlApi();
@@ -768,6 +873,7 @@ public final class SshdService extends Service {
         }
         if (forwardPower != null) { forwardPower.close(); forwardPower = null; }
         ++generation; running = false; activePort = 0; pendingPort = 0;
+        if (Settings.port(this) != 0) Settings.prefs(this).edit().remove("adb_port").apply();
         if (serverProcess != null) {
             serverProcess.destroyForcibly(); serverProcess = null;
             try { serverStopped.await(1, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -802,6 +908,7 @@ public final class SshdService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
+        writer.println("recovery_paused=" + recovery.paused() + " status_only=" + (running && activePort == 0));
         writer.println("route_monitor=" + watchingDefault + " local_ssh_failed=" + routeCheck.failed()
             + " mode_check_failed=" + (modeFailure != null) + " adb_probe_failed=" + adbRejected);
         writer.print("ssh_enabled=" + Settings.enabled(this));

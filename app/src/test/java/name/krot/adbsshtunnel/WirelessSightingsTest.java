@@ -40,6 +40,96 @@ public class WirelessSightingsTest {
         assertTrue(events.verified(events.found(WIFI), OLD));
     }
 
+    @Test public void handoverRequiresRealStlsAndAdoptsFirstAnnouncementSilently() {
+        assertFalse(events.retain(OLD, false));
+        assertFalse(events.retain(0, true));
+        assertFalse(events.retain(65536, true));
+        assertFalse(events.hasPort());
+        assertTrue(events.retain(OLD, true));
+        assertTrue(events.hasPort());
+        assertNull(events.lost(WIFI)); // No key inherited from the old network.
+        WirelessSightings.Sighting fresh = events.found(OTHER);
+        assertTrue(events.staleCache(fresh, NEW, OLD));
+        assertTrue(events.duplicate(fresh, OLD));
+        assertEquals(OLD, events.lost(OTHER).port);
+    }
+
+    @Test public void differentPortAfterHandoverStillNeedsVerification() {
+        assertTrue(events.retain(OLD, true));
+        WirelessSightings.Sighting found = events.found(OTHER);
+        assertFalse(events.duplicate(found, NEW));
+        assertTrue(events.verified(found, NEW));
+        assertTrue(events.obsoleteLoss(OTHER, OLD));
+        assertFalse(events.obsoleteLoss(OTHER, NEW));
+        assertFalse(events.obsoleteLoss(OTHER, 0));
+        assertEquals(NEW, events.lost(OTHER).port);
+    }
+
+    @Test public void changedFoundHintRetriesStaleCacheButCannotPublishItsPort() {
+        events.verified(events.found(WIFI), OLD);
+        WirelessSightings.Sighting found = events.found(WIFI);
+        assertTrue(events.staleCache(found, NEW, OLD));
+        assertFalse(events.staleCache(found, 0, OLD));
+        assertFalse(events.staleCache(found, OLD, OLD));
+        assertFalse(events.staleCache(found, OLD, NEW));
+        assertFalse(events.staleCache(found, NEW, NEW));
+        assertFalse(events.duplicate(found, NEW));
+        assertEquals(OLD, events.lost(WIFI).port);
+        assertFalse(events.staleCache(found, NEW, OLD));
+    }
+
+    @Test public void lateGoodbyeDuringReplacementAllowsFreshResolutionNotOldCallbacks() {
+        events.verified(events.found(WIFI), OLD);
+        WirelessSightings.Sighting pending = events.found(WIFI);
+        WirelessEndpoint.Check lost = events.lost(WIFI);
+        assertEquals(OLD, lost.port);
+        assertFalse(events.verified(pending, NEW));
+        WirelessSightings.Sighting recovery = events.recovery(WIFI);
+        assertNotNull(recovery);
+        assertTrue(events.obsoleteLoss(WIFI, 0));
+        assertTrue(events.verified(recovery, NEW));
+        assertFalse(events.revoke(lost, false));
+        assertFalse(events.obsoleteLoss(WIFI, NEW));
+        assertEquals(NEW, events.lost(WIFI).port);
+        assertNull(events.recovery(WIFI));
+    }
+
+    @Test public void lateGoodbyeReusesTheJustCompletedStlsCheck() {
+        events.verified(events.found(WIFI), OLD);
+        events.found(WIFI);
+        WirelessEndpoint.Check lost = events.lost(WIFI);
+        assertFalse(events.revoke(lost, true));
+        WirelessSightings.Sighting recovery = events.recovery(WIFI);
+        assertEquals(0, events.previous(recovery, NEW));
+        assertTrue(events.duplicate(recovery, OLD));
+        assertNotNull(events.lost(WIFI));
+    }
+
+    @Test public void recoveryCannotLeapfrogLaterEventsOrStop() {
+        events.verified(events.found(WIFI), OLD);
+        events.found(WIFI);
+        WirelessSightings.Sighting newer = events.found(OTHER);
+        events.lost(WIFI);
+        WirelessSightings.Sighting recovery = events.recovery(WIFI);
+        assertNotNull(recovery);
+        assertTrue(events.verified(newer, NEW));
+        assertFalse(events.verified(recovery, OLD));
+        assertNull(events.recovery(WIFI));
+        events.clear();
+        assertFalse(events.hasPort());
+        assertFalse(events.verified(newer, NEW));
+    }
+
+    @Test public void ordinaryLossHasNoRecoveryWork() {
+        events.verified(events.found(WIFI), OLD);
+        assertTrue(events.duplicate(events.found(WIFI), OLD));
+        assertNotNull(events.lost(WIFI));
+        assertNull(events.recovery(WIFI));
+        events.found(OTHER);
+        assertNull(events.lost(OTHER));
+        assertNull(events.recovery(OTHER));
+    }
+
     @Test public void duplicateFloodDoesNotHideSameNameReplacement() {
         assertTrue(events.verified(events.found(WIFI), OLD));
         for (int i = 0; i < 10000; ++i) assertTrue(events.duplicate(events.found(WIFI), OLD));

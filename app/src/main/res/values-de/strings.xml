@@ -354,4 +354,25 @@
     <string name="link_keep_path">Keep any working connection. Check the ADB connect port without turning debugging off.</string>
     <string name="link_check_path">Check the network route from the computer. Existing SSH sessions have not been stopped.</string>
     <string name="link_remote">A local check does not confirm access from another device.</string>
+    <string name="recovery_waiting_adb">SSH läuft. Bis ADB verfügbar ist, ist nur der Status abrufbar.</string>
+    <string name="recovery_retry">Verbindung wird wiederhergestellt…</string>
+    <string name="recovery_ready">Verbindung bereit</string>
+    <string name="recovery_paused">Keine weiteren Versuche. Bitte manuell erneut versuchen.</string>
+    <string name="recovery_network_lost">Kein zugelassenes Netzwerk</string>
+    <string name="recovery_adb_changed">ADB-Port geändert</string>
+    <string name="recovery_listener_exit">SSH-Server beendet</string>
+    <string name="recovery_history">Letzte Ereignisse · neueste zuerst</string>
+    <string name="recovery_empty">Noch keine Ereignisse</string>
+    <string name="announcement_switch">SSH in erlaubten WLANs ankündigen</string>
+    <string name="announcement_explain">Andere in diesem WLAN sehen einen zufälligen Namen und den Port, keine Schlüssel. Der lokale Name bestätigt keine Erreichbarkeit.</string>
+    <string name="guard_title">Zugriff kann verloren gehen</string>
+    <string name="guard_backup">Bei nur einer Verbindung zuerst einen anderen Zugang zum Telefon prüfen.</string>
+    <string name="guard_stop">Beim Beenden des Tunnels werden aktive SSH-Sitzungen geschlossen.</string>
+    <string name="guard_adb">Änderungen an ADB können die Fehlersuche und den SSH-Tunnel unterbrechen.</string>
+    <string name="guard_usb">Beim Ausschalten des USB-Debuggings können die Verbindung zum Computer und ADB unterbrochen werden.</string>
+    <string name="guard_network">Neue Zugriffsregeln können SSH-Sitzungen beenden. Gesperrte Computer können sich nicht erneut verbinden.</string>
+    <string name="guard_keys">Neue vertrauenswürdige Schlüssel können SSH-Sitzungen beenden. Computer mit entfernten Schlüsseln können sich nicht erneut verbinden.</string>
+    <string name="guard_apply">Änderung anwenden</string>
+    <string name="guard_stale">Status geändert. Aktuelle Einstellungen prüfen und erneut versuchen.</string>
+    <string name="guard_stop_action">Tunnel beenden</string>
 </resources>

@@ -354,4 +354,25 @@
     <string name="link_keep_path">Keep any working connection. Check the ADB connect port without turning debugging off.</string>
     <string name="link_check_path">Check the network route from the computer. Existing SSH sessions have not been stopped.</string>
     <string name="link_remote">A local check does not confirm access from another device.</string>
+    <string name="recovery_waiting_adb">SSH is running. Status only until ADB is ready.</string>
+    <string name="recovery_retry">Restoring the connection…</string>
+    <string name="recovery_ready">Connection ready</string>
+    <string name="recovery_paused">No attempts left. Retry manually.</string>
+    <string name="recovery_network_lost">No allowed network</string>
+    <string name="recovery_adb_changed">ADB port changed</string>
+    <string name="recovery_listener_exit">SSH server stopped</string>
+    <string name="recovery_history">Recent events · newest first</string>
+    <string name="recovery_empty">No events yet</string>
+    <string name="announcement_switch">Advertise SSH on allowed Wi-Fi</string>
+    <string name="announcement_explain">Others on this Wi-Fi can see a random name and port, not your keys. The local name does not confirm reachability.</string>
+    <string name="guard_title">You may lose access</string>
+    <string name="guard_backup">If this is your only connection, make sure you have another way to reach the phone first.</string>
+    <string name="guard_stop">Stopping the tunnel closes active SSH sessions.</string>
+    <string name="guard_adb">Changing ADB settings can interrupt debugging and the SSH tunnel.</string>
+    <string name="guard_usb">Disabling USB debugging may disconnect the computer and interrupt ADB.</string>
+    <string name="guard_network">Changing access rules may close existing SSH sessions. A blocked computer cannot reconnect.</string>
+    <string name="guard_keys">Replacing trusted keys may close SSH sessions. Computers whose key is removed cannot reconnect.</string>
+    <string name="guard_apply">Apply change</string>
+    <string name="guard_stale">State changed. Review the current settings and try again.</string>
+    <string name="guard_stop_action">Stop tunnel</string>
 </resources>

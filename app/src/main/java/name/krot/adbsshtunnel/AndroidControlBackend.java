@@ -25,15 +25,20 @@ public final class AndroidControlBackend implements ControlApi.Backend {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final boolean statusOnly;
+    private final boolean physical;
     private final java.util.function.BooleanSupplier current;
 
     public AndroidControlBackend(Context context, boolean statusOnly, java.util.function.BooleanSupplier current) {
         this.context = context.getApplicationContext();
         this.statusOnly = statusOnly;
+        this.physical = statusOnly && !Settings.vpnOnly(context);
         this.current = current;
     }
 
     @Override public boolean statusOnly() { return statusOnly || !current.getAsBoolean(); }
+    @Override public boolean recoveryOnly() {
+        return physical && current.getAsBoolean() && SshdService.running && !Settings.vpnOnly(context);
+    }
 
     @Override public Map<String,Object> vpnStatus() throws ControlApi.ApiException {
         if (!current.getAsBoolean() || !SshdService.running || !Settings.vpnOnly(context))

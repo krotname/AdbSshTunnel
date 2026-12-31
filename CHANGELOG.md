@@ -2,6 +2,8 @@
 
 ## Android 4.0.0
 
+- Keep the power indicator still between state changes. The open main screen no longer drives a continuous animation.
+
 - Restore SSH with a finite failure budget; re-evaluate network and Wireless Debugging events without polling healthy connections.
 - Keep key-authenticated, read-only recovery status available on permitted physical networks while waiting for ADB.
 - Add an in-memory diagnostic history, confirmation for disruptive local changes and optional Wi-Fi DNS-SD discovery.

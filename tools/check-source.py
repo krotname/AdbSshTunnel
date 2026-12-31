@@ -18,4 +18,8 @@ ns = '{http://schemas.android.com/apk/res/android}'
 for component in manifest.findall('application/service'):
     if component.get(ns + 'name') == 'com.hardbacknutter.sshd.SshdService':
         assert component.get(ns + 'exported') == 'false'
+glow_source = (root / "app/src/main/java/name/krot/adbsshtunnel/PowerGlow.java").read_text(encoding="utf-8")
+for trigger in ("Animator", "postInvalidate", "postDelayed", "postOnAnimation", "Choreographer"):
+    if trigger in glow_source:
+        raise SystemExit(f"PowerGlow must reuse the finite activity transition: {trigger}")
 print(f'Source preparation checks passed: {len(files)} files; Gradle and device acceptance still required')

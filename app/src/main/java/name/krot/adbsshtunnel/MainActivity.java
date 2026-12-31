@@ -667,6 +667,7 @@ public final class MainActivity extends AppCompatActivity {
         tint.setDuration(450);
         tint.addUpdateListener(animation -> {
             float fraction = animation.getAnimatedFraction();
+            glow.advance(fraction);
             int[] now = new int[from.length];
             for (int i = 0; i < now.length; i++) now[i] = (int) evaluator.evaluate(fraction, from[i], target[i]);
             applyTint(now);

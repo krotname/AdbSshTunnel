@@ -488,6 +488,35 @@ public final class SshdService extends Service {
         scheduleRoamStep();
     }
 
+    private int portObservation;
+
+    private void checkWithdrawal(int observation) {
+        int previous = activePort;
+        LiveAdbTarget target = liveTarget;
+        roam.cancelUpdate();
+        roam.takeDeferred();
+        desiredPort = previous;
+        probes.execute(() -> {
+            boolean keep = tlsResponds(previous);
+            main.post(() -> {
+                if (portObservation != observation || liveTarget != target || activePort != previous
+                        || instance != this || !Settings.enabled(this) || !wirelessEnabled()) return;
+                if (keep) {
+                    subscriptionFailed = true;
+                } else {
+                    vpnRetries.cancel();
+                    desiredPort = 0;
+                    discovered = false;
+                    adbRejected = true;
+                    discoveryAttempt = 0;
+                    reconcile();
+                }
+                scheduleDiscoveryRetry();
+                signalDiagnostics();
+            });
+        });
+    }
+
     private void updateLivePort(int port) {
         long ticket = roam.begin(port);
         if (ticket == 0) return;
@@ -500,6 +529,7 @@ public final class SshdService extends Service {
                 if (target != liveTarget || !roam.accept(ticket, desiredPort) || instance != this
                         || !Settings.enabled(this) || !wirelessEnabled() || guest != null
                         || Settings.vpnOnly(this) || Distribution.get().rootMode(this)) return;
+                boolean deferred = roam.takeDeferred();
                 if (discovery != null) discovery.listenerProbe(port, verified);
                 if (!verified) {
                     desiredPort = keep ? old : 0;
@@ -515,11 +545,13 @@ public final class SshdService extends Service {
                 catch (IOException | RuntimeException unavailable) {
                     launchFailed("Cannot update ADB target"); return;
                 }
+                ++portObservation;
                 physicalTarget = activePort = port;
                 adbRejected = false;
                 vpnRetries.cancel();
                 Settings.prefs(this).edit().putInt("adb_port", port).apply();
                 publishReady(port);
+                if (deferred) discoverWireless(false, activePort);
             });
         });
     }
@@ -543,6 +575,7 @@ public final class SshdService extends Service {
     private int discoveryAttempt;
 
     private void cancelDiscovery() {
+        ++portObservation;
         main.removeCallbacks(retryDiscovery);
         subscriptionFailed = false;
         ++discoveryGeneration;
@@ -568,12 +601,18 @@ public final class SshdService extends Service {
     }
 
     private void discoverWireless(boolean resetBudget, int verified) {
+        if (roam.deferSubscription()) return;
         cancelDiscovery();
         if (resetBudget) discoveryAttempt = 0;
         int token = discoveryGeneration;
         discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
                     || Distribution.get().rootMode(this)) return;
+            int observation = ++portObservation;
+            if (port == 0 && running && liveTarget != null && activePort > 0) {
+                checkWithdrawal(observation);
+                return;
+            }
             if (port == 0 || desiredPort != port) {
                 vpnRetries.cancel();
                 if (desiredPort != port) resetRecovery();
@@ -749,7 +788,11 @@ public final class SshdService extends Service {
         }
         if (!physicalReady || modePending || recovery.blocked()) return;
         if (Settings.keys(this).isEmpty()) { stopNative(); return; }
-        if (physicalTarget == desiredPort) { roam.cancelUpdate(); return; }
+        if (physicalTarget == desiredPort) {
+            roam.cancelUpdate();
+            if (roam.takeDeferred() && liveTarget != null) discoverWireless(false, activePort);
+            return;
+        }
         if (running && liveTarget != null && activePort > 0 && desiredPort >= 1024
                 && wirelessEnabled() && !Distribution.get().rootMode(this)) {
             updateLivePort(desiredPort);
@@ -984,6 +1027,7 @@ public final class SshdService extends Service {
     }
     private void stopProcess() {
         roam.cancelUpdate();
+        roam.takeDeferred();
         if (liveTarget != null) { liveTarget.close(); liveTarget = null; }
         announcement.close();
         physicalTarget = -1;

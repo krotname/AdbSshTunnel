@@ -40,6 +40,23 @@ public class RoamRecoveryTest {
         assertFalse(window.accept(stopped, 41003));
     }
 
+    @Test public void roamDuringSwapOnlyRearmsAfterTheCandidateWasDecided() {
+        RoamRecovery window = new RoamRecovery();
+        assertFalse(window.deferSubscription());
+        long q = window.begin(42002);
+        assertTrue(window.deferSubscription());
+        assertTrue(window.deferSubscription());
+        long r = window.begin(42003);
+        assertFalse(window.accept(q, 42003));
+        assertTrue(window.accept(r, 42003));
+        assertTrue(window.takeDeferred());
+        assertFalse(window.takeDeferred());
+        window.begin(42004);
+        assertTrue(window.deferSubscription());
+        window.stop();
+        assertFalse(window.takeDeferred());
+    }
+
     @Test public void atomicSwitchChangesOnlyNewReadsAndNeverReusesPriorGeneration() throws Exception {
         Path parent = Files.createTempDirectory("port-test");
         try {
@@ -48,10 +65,10 @@ public class RoamRecoveryTest {
             try (old; var channel = Files.newInputStream(path)) {
                 old.publish(43000);
                 assertEquals("42000", new String(channel.readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII));
-                assertEquals("43000", Files.readString(path));
+                assertEquals("43000", new String(Files.readAllBytes(path), java.nio.charset.StandardCharsets.US_ASCII));
                 assertThrows(IOException.class, () -> old.publish(0));
                 assertThrows(IOException.class, () -> old.publish(65536));
-                assertEquals("43000", Files.readString(path));
+                assertEquals("43000", new String(Files.readAllBytes(path), java.nio.charset.StandardCharsets.US_ASCII));
             }
             assertFalse(Files.exists(path));
             assertThrows(IOException.class, () -> old.publish(44000));

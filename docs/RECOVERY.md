@@ -39,6 +39,10 @@ Physical Wi-Fi listeners select the approved Android network before binding. Thi
 
 A hidden Wi-Fi identity, missing radio events, disabled system debugging, missing local service announcements or isolation between clients can prevent recovery. Do not whitelist unknown networks or rotate your keys to diagnose a timeout.
 
+## The Wi-Fi rule is allowed but SSH is closed
+
+An allowed name is a rule, not proof that SSH is listening. If Android hides the name from the background service, the listener closes rather than accepting an unverified network. Open the app to let the service observe the network again. For access while the screen is off, check system Location and the app location permission (Allow all the time). The app reads network identity, not GPS coordinates. Do not add an unknown network or allow all networks.
+
 ## New Wi-Fi address
 
 On Android 13+ the owner can opt into the `_adbssh._tcp` DNS-SD announcement in Diagnostics. It is off by default. It advertises an opaque service name and the SSH port only on a currently permitted Wi-Fi network. Other peers there can observe the announcement. Do not enable it on untrusted networks. Disable it to withdraw the service.

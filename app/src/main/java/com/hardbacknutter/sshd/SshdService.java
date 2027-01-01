@@ -19,8 +19,6 @@ public final class SshdService extends Service {
     static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;
     public static volatile String state = "Stopped";
-    /** True when root mode or granted background location supports background Wi-Fi identity reads. */
-    public static volatile boolean readsWifi;
     private java.lang.Process serverProcess;
     private volatile int generation;
     private int discoveryGeneration;
@@ -137,6 +135,7 @@ public final class SshdService extends Service {
                 default: f.vpnReason = R.string.vpn_waiting; break;
             }
         }
+        if (!f.vpnOnly && f.networks == 0) f.networkReason = UiText.networkReason(state);
         f.vpnFailed = s.vpnBindFailed;
         f.pending = s.pendingPort != 0 || ((s.vpnTarget == 0 || s.physicalTarget == 0) && !running);
         f.recovering = s.recovery.blocked();
@@ -343,6 +342,16 @@ public final class SshdService extends Service {
             android.util.Log.w("AdbSshTunnel", "Control API unavailable: " + error.getMessage());
         }
     }
+    /** Re-read system observations on foreground return, never borrow an activity SSID. */
+    public static void reobserveNetworks() {
+        SshdService s = instance;
+        if (s == null || !Settings.enabled(s) || s.networkMonitor == null
+                || !NetworkReadiness.canReobserve(running, s.physicalTarget >= 0 || s.pendingPort != 0,
+                    s.guest != null || s.vpnMonitor != null || Settings.vpnOnly(s)
+                    || Distribution.get().rootMode(s), networks)) return;
+        s.networkMonitor.refresh();
+    }
+
     /** Re-evaluates saved network rules without restarting the SSH server. */
     public static void refreshNetworkPolicies() {
         SshdService service = instance;
@@ -417,7 +426,6 @@ public final class SshdService extends Service {
         } else startControlApi(false);
         desiredPort = 0; networks = Collections.emptyList(); listenerNetworks = Collections.emptyList();
         debuggingOn = false; discovered = false; adbRejected = false;
-        readsWifi = NetworkMonitor.usesRootWifi(this) || NetworkMonitor.backgroundWifiAllowed(this);
         networkMonitor = new NetworkMonitor(this, entries -> {
             networks = entries;
             if (wirelessMonitor != null) wirelessMonitor.networksChanged(entries);
@@ -782,8 +790,11 @@ public final class SshdService extends Service {
             }
         }
         if (allowed.isEmpty()) {
-            publish(networks.isEmpty() ? "No available Wi-Fi, mobile or Bluetooth network"
-                : "SSH closed: no allowed network. Check lists and Android permissions");
+            boolean foregroundOnly = !Distribution.get().rootMode(this)
+                    && !NetworkMonitor.backgroundWifiAllowed(this)
+                    && UiText.granted(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    && UiText.locationOn(this);
+            publish(NetworkReadiness.closed(networks, foregroundOnly));
             return;
         }
         if (!physicalReady || modePending || recovery.blocked()) return;
@@ -1061,7 +1072,6 @@ public final class SshdService extends Service {
         mobileStandby.close();
         chrome.close();
         if (panMaintenance != null) { panMaintenance.close(); panMaintenance = null; }
-        readsWifi = false;
         stopControlApi();
         closeVpn();
         if (instance == this) instance = null;

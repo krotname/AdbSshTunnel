@@ -80,8 +80,22 @@ public final class UiText {
         }
         return context.getString(id);
     }
+    public static int networkReason(String state) {
+        if (state == null) return 0;
+        switch (state) {
+            case NetworkReadiness.BACKGROUND: return R.string.wifi_background_title;
+            case NetworkReadiness.NO_ADDRESS: return R.string.network_address_title;
+            case NetworkReadiness.STALE: return R.string.service_pending_title;
+            case NetworkReadiness.UNKNOWN: return R.string.identity_hidden_title;
+            case "Open the app to identify Wi-Fi": return R.string.problem_wifi_title;
+            default: return 0;
+        }
+    }
+
     public static String status(Context context, String state) {
         if (state == null) return "";
+        int network = networkReason(state);
+        if (network != 0) return context.getString(network);
         String external = Distribution.get().localizeStatus(context, state);
         if (external != null) return external;
         int id = 0;
@@ -141,7 +155,7 @@ public final class UiText {
         "Use ssh-ed25519 or ssh-rsa public keys without options", "Invalid Base64 public key"));
 
     /** The screen that fixes a problem. */
-    public enum Fix { KEYS, PERMISSIONS, INTERNET, ACCESS, DEVELOPER, ADB, RETRY }
+    public enum Fix { KEYS, PERMISSIONS, APP_LOCATION, INTERNET, ACCESS, DEVELOPER, ADB, RETRY }
 
     /** A backend state explained in plain words: what happened, what to do, and where. */
     public static final class Problem {
@@ -152,6 +166,14 @@ public final class UiText {
             R.string.problem_wifi_title, R.string.problem_wifi_what, R.string.problem_wifi_todo, Fix.PERMISSIONS, false);
         public static final Problem NO_NETWORK = new Problem("NO_NETWORK", R.drawable.ic_network,
             R.string.problem_offline_title, R.string.problem_offline_what, R.string.problem_offline_todo, Fix.INTERNET, false);
+        public static final Problem BACKGROUND_NETWORK = new Problem("BACKGROUND_NETWORK", R.drawable.ic_network,
+            R.string.wifi_background_title, R.string.wifi_background_what, R.string.wifi_background_todo, Fix.APP_LOCATION, true);
+        public static final Problem NO_ADDRESS_NETWORK = new Problem("NO_ADDRESS_NETWORK", R.drawable.ic_network,
+            R.string.network_address_title, R.string.network_address_what, R.string.network_address_todo, Fix.INTERNET, true);
+        public static final Problem STALE_NETWORK = new Problem("STALE_NETWORK", R.drawable.ic_network,
+            R.string.service_pending_title, R.string.service_pending_what, R.string.service_pending_todo, Fix.RETRY, true);
+        public static final Problem UNKNOWN_NETWORK = new Problem("UNKNOWN_NETWORK", R.drawable.ic_network,
+            R.string.identity_hidden_title, R.string.identity_hidden_what, R.string.identity_hidden_todo, Fix.PERMISSIONS, true);
         public static final Problem NETWORK_BLOCKED = new Problem("NETWORK_BLOCKED", R.drawable.ic_network,
             R.string.problem_blocked_title, R.string.problem_blocked_what, R.string.problem_blocked_todo, Fix.ACCESS, false);
         public static final Problem WIRELESS = new Problem("WIRELESS", R.drawable.ic_adb,
@@ -167,6 +189,7 @@ public final class UiText {
             R.string.problem_unknown_title, R.string.problem_unknown_what,
             R.string.problem_unknown_todo, Fix.RETRY, false);
         private static final List<Problem> ALL = List.of(NONE, KEYS, WIFI_IDENTITY, NO_NETWORK,
+            BACKGROUND_NETWORK, NO_ADDRESS_NETWORK, STALE_NETWORK, UNKNOWN_NETWORK,
             NETWORK_BLOCKED, WIRELESS, ADB_NOT_READY, DISCOVERY, SSH_FAILED, UNKNOWN);
 
         public final String name;
@@ -193,6 +216,10 @@ public final class UiText {
             || state.startsWith("Checking ")
             || state.startsWith("SSH :" + BuildConfig.SSH_PORT + " → ADB :")) return Problem.NONE;
         switch (state) {
+            case NetworkReadiness.BACKGROUND: return Problem.BACKGROUND_NETWORK;
+            case NetworkReadiness.NO_ADDRESS: return Problem.NO_ADDRESS_NETWORK;
+            case NetworkReadiness.STALE: return Problem.STALE_NETWORK;
+            case NetworkReadiness.UNKNOWN: return Problem.UNKNOWN_NETWORK;
             case "Open the app to identify Wi-Fi": return Problem.WIFI_IDENTITY;
             case "No available Wi-Fi, mobile or Bluetooth network": return Problem.NO_NETWORK;
             case "SSH closed: no allowed network. Check lists and Android permissions": return Problem.NETWORK_BLOCKED;

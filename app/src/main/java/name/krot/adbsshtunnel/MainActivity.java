@@ -112,12 +112,11 @@ public final class MainActivity extends AppCompatActivity {
         checkingNetworks = false;
         refresh();
     };
-    private final Runnable accessRecheck = () -> showNetworks(networks);
+    private final Runnable accessRecheck = () -> { showNetworks(networks); refresh(); };
     /** A refused permission dialog that returns faster than this was never shown: Android remembers "Don't allow". */
     private static final long SILENT_DENIAL_MS = 900;
     private long identityAskedAt, bluetoothAskedAt;
-    /** Identity access the tunnel was last restarted for; one restart per change, never a loop. */
-    private static String revivedFor;
+    private boolean reobserved;
     private boolean compact, narrow, checkingAddress;
     private NestedScrollView homeScroll;
     private String homeConfigKey;
@@ -639,6 +638,7 @@ public final class MainActivity extends AppCompatActivity {
     private void retry(long revision) {
         if (revision != name.krot.adbsshtunnel.Settings.tunnelRevision()) return;
         try {
+            SshdService.reobserveNetworks();
             if (!SshdService.retry(this)) showProblem();
         } catch (Exception e) { error(e.getMessage()); }
         refresh();
@@ -684,7 +684,7 @@ public final class MainActivity extends AppCompatActivity {
     /** The problem the main screen shows for the current tunnel state, if any. */
     private UiText.Problem currentProblem(boolean enabled, String state) {
         if (enabled && vpnOnly()) return UiText.Problem.NONE;
-        UiText.Problem problem = UiText.visibleProblem(enabled, state);
+        UiText.Problem problem = UiText.visibleProblem(enabled, NetworkReadiness.display(state, accessNetworks));
         // A rejected key stays in the last state until the next start; once the saved keys are fixed it is resolved.
         if (!enabled && problem == UiText.Problem.KEYS && keysValid()) return UiText.Problem.NONE;
         return problem;
@@ -821,7 +821,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     /** What happened, what to do and a button that opens the right place. */
     private void showProblem() {
-        String raw = SshdService.state;
+        String raw = NetworkReadiness.display(SshdService.state, accessNetworks);
         UiText.Problem problem = currentProblem(name.krot.adbsshtunnel.Settings.enabled(this), raw);
         if (problem == UiText.Problem.NONE) {
             info(R.drawable.ic_info, Look.BLUE, s(R.string.status_details), UiText.status(this, raw));
@@ -870,6 +870,7 @@ public final class MainActivity extends AppCompatActivity {
     private int fixLabel(UiText.Fix fix) {
         switch (fix) {
             case KEYS: return R.string.open_keys;
+            case APP_LOCATION: return R.string.app_location_settings;
             case PERMISSIONS: return R.string.open_permissions;
             case INTERNET: return R.string.internet_settings;
             case ACCESS: return R.string.open_access;
@@ -881,6 +882,10 @@ public final class MainActivity extends AppCompatActivity {
     private void fix(UiText.Fix fix, long revision) {
         switch (fix) {
             case KEYS: editKeys(); break;
+            case APP_LOCATION:
+                openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())), R.string.wifi_background_todo);
+                break;
             case PERMISSIONS: permissions(); break;
             case INTERNET: internetSettings(); break;
             case ACCESS: showSheet(SHEET_ACCESS); break;
@@ -1290,31 +1295,22 @@ public final class MainActivity extends AppCompatActivity {
         requestPermissions(missing.toArray(new String[0]), 2);
     }
     /** Permissions and system location that decide whether the current networks can be named. */
-    private String identityAccess() {
-        return UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) + "|" + UiText.locationOn(this)
-            + "|" + UiText.granted(this, Manifest.permission.READ_PHONE_STATE) + "|" + NetworkMonitor.usesRootWifi(this);
-    }
     void openSettings(Intent intent, int hint) {
         try {
             startActivity(intent);
             Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
         } catch (ActivityNotFoundException e) { permissions(); }
     }
-    /** A tunnel started without location access cannot read the Wi-Fi name; one restart from the open app can. */
+    /** One opportunity per appearance, even when Android permissions did not change. */
     private void reviveIdentity() {
-        if (vpnOnly()) return;
-        if (!visible || !name.krot.adbsshtunnel.Settings.enabled(this) || SshdService.readsWifi || NetworkMonitor.usesRootWifi(this)
-            || !UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) || !UiText.locationOn(this)) return;
-        boolean named = false, blind = false;
-        for (NetworkMonitor.Entry entry : networks)
-            if (entry.kind == NetworkSettings.Kind.WIFI && NetworkAccess.known(entry.identity)) named = true;
-        // Only a service that itself cannot name the Wi-Fi is restarted; a working one keeps its sessions.
-        for (NetworkMonitor.Entry entry : SshdService.networks)
-            if (entry.kind == NetworkSettings.Kind.WIFI && !NetworkAccess.known(entry.identity)) blind = true;
-        String access = identityAccess();
-        if (!named || !blind || access.equals(revivedFor)) return;
-        revivedFor = access;
-        SshdService.select(this, true);
+        if (reobserved || !visible || vpnOnly() || NetworkMonitor.usesRootWifi(this)
+                || !name.krot.adbsshtunnel.Settings.enabled(this)) return;
+        for (NetworkMonitor.Entry entry : networks) {
+            if (entry.kind != NetworkSettings.Kind.WIFI || !NetworkAccess.known(entry.identity)) continue;
+            reobserved = true;
+            SshdService.reobserveNetworks();
+            return;
+        }
     }
     /** Shows a network list after the grace for a momentary empty report; non-empty lists show at once. */
     private void showNetworks(List<NetworkMonitor.Entry> entries) {
@@ -2252,6 +2248,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onStart();
         if (!uiStarted) return;
         visible = true;
+        reobserved = false;
         StandbyTimer.restore(this);
         ForwardUsage.observe(usageChanged);
         showUsageState();
@@ -2295,7 +2292,7 @@ public final class MainActivity extends AppCompatActivity {
         else if (fine && UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) && !UiText.locationOn(this))
             openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
         // rulesChanged() already restarts an enabled tunnel from the open app; no second restart for the same access.
-        revivedFor = identityAccess();
+        reobserved = false;
         watchNetworks(); rulesChanged();
     }
     @Override protected void onStop() {

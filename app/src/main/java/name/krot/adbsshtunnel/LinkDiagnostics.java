@@ -17,7 +17,7 @@ public final class LinkDiagnostics {
     public static final class Facts {
         public boolean enabled, startFailed, vpnOnly, vpnFailed, pending, listening, localCheckFailed, recovering, paused;
         public boolean wirelessOff, discovery, adbFailed, checkingMode, noKeys, noNetworks;
-        public int networks, port, vpnReason, modeError, modeAdvice;
+        public int networks, port, vpnReason, networkReason, modeError, modeAdvice;
     }
 
     public static Snapshot describe(Facts f) {
@@ -27,7 +27,8 @@ public final class LinkDiagnostics {
                 f.noKeys ? R.string.problem_keys_title : f.startFailed ? R.string.link_check_path : R.string.link_stopped, 0, 0, f.vpnOnly);
         }
         int network = f.vpnOnly ? (f.vpnReason != 0 ? f.vpnReason : R.string.link_vpn_allowed)
-            : f.networks > 0 ? R.string.link_allowed : f.noNetworks ? R.string.no_network : R.string.ssh_closed;
+            : f.networks > 0 ? R.string.link_allowed : f.networkReason != 0 ? f.networkReason
+            : f.noNetworks ? R.string.no_network : R.string.ssh_closed;
         int adb = f.modeError != 0 ? f.modeError : f.checkingMode ? R.string.link_checking
             : f.wirelessOff ? R.string.waiting_wireless : f.adbFailed ? R.string.adb_unavailable
             : f.port > 0 ? R.string.link_adb_verified : f.discovery ? R.string.link_discovery : R.string.link_unknown;

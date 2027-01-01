@@ -2,6 +2,8 @@
 
 ## Android 4.0.1
 
+- Distinguish an allowed Wi-Fi rule from a service that cannot read the network name in the background. Recheck on return without restarting a working SSH session.
+
 - Detect band changes on an allowed Wi-Fi network even if the SSID and IP stay the same. Recheck local Wireless Debugging after the handover without a background poll.
 - Update the verified ADB port for new channels without restarting a healthy SSH listener on the same allowed binding.
 - Bind physical Wi-Fi listeners to the corresponding Android network. System restrictions and VPN-only approvals still apply.

@@ -42,7 +42,7 @@ class HuaweiDistributionTest(unittest.TestCase):
     def test_gradle_declares_three_distributions_and_root_free_huawei(self):
         gradle = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
         self.assertIn("versionName '4.0.1'", gradle)
-        self.assertIn('versionCode 53', gradle)
+        self.assertIn('versionCode 54', gradle)
         huawei = balanced_block(gradle, 'huawei {')
         self.assertIn("dimension 'distribution'", huawei)
         self.assertIn("'WIRELESS_HOLD_SUPPORTED', 'false'", huawei)

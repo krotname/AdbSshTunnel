@@ -114,7 +114,7 @@ public final class SshdService extends Service {
     }
 
     /** Same main-thread snapshot as the UI. No network, shell or permission requests. */
-    public static LinkDiagnostics.Snapshot diagnostics(Context context) {
+    public static LinkDiagnostics.Snapshot diagnostics(Context context, List<NetworkMonitor.Entry> visible) {
         SshdService s = instance;
         LinkDiagnostics.Facts f = new LinkDiagnostics.Facts();
         f.enabled = s != null && Settings.enabled(context);
@@ -135,7 +135,9 @@ public final class SshdService extends Service {
                 default: f.vpnReason = R.string.vpn_waiting; break;
             }
         }
-        if (!f.vpnOnly && f.networks == 0) f.networkReason = UiText.networkReason(state);
+        if (!f.vpnOnly && f.networks == 0) {
+            f.networkReason = NetworkReadiness.diagnosticReason(state, visible);
+        }
         f.vpnFailed = s.vpnBindFailed;
         f.pending = s.pendingPort != 0 || ((s.vpnTarget == 0 || s.physicalTarget == 0) && !running);
         f.recovering = s.recovery.blocked();

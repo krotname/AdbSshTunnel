@@ -54,6 +54,25 @@ public class NetworkReadinessTest {
         assertEquals("SSH listener failed", NetworkReadiness.display("SSH listener failed", visible));
     }
 
+    @Test public void staleServiceObservationIsConsistentInBothPanels() {
+        var names = List.of(wifi("home", true));
+        for (String raw : List.of(NetworkReadiness.EMPTY, NetworkReadiness.DENIED)) {
+            LinkDiagnostics.Facts facts = new LinkDiagnostics.Facts();
+            facts.enabled = true;
+            facts.noNetworks = NetworkReadiness.EMPTY.equals(raw);
+            facts.networkReason = NetworkReadiness.diagnosticReason(raw, names);
+            assertEquals(UiText.problem(NetworkReadiness.display(raw, names)).title,
+                    LinkDiagnostics.describe(facts).network);
+            assertEquals(R.string.service_pending_title, LinkDiagnostics.describe(facts).advice);
+        }
+    }
+
+    @Test public void deniedOrCancelledPermissionIsNotAChange() {
+        assertFalse(NetworkReadiness.permissionGranted(new int[0]));
+        assertFalse(NetworkReadiness.permissionGranted(new int[]{-1, -1}));
+        assertTrue(NetworkReadiness.permissionGranted(new int[]{-1, 0}));
+    }
+
     @Test public void neverRefreshAHealthyOrSpecialListener() {
         for (int mask = 0; mask < 16; mask++) {
             var networks = List.of(wifi((mask & 8) == 0 ? null : "home", true));

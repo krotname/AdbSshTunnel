@@ -792,7 +792,7 @@ public final class MainActivity extends AppCompatActivity {
         primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
 
         refreshDiagnostics = () -> {
-            DiagnosticsText values = new DiagnosticsText(SshdService.diagnostics(this),
+            DiagnosticsText values = new DiagnosticsText(SshdService.diagnostics(this, accessNetworks),
                 name.krot.adbsshtunnel.Settings.enabled(this), this::getString);
             showValue(tunnel, values.tunnel);
             showValue(ssh, values.ssh);
@@ -2291,9 +2291,11 @@ public final class MainActivity extends AppCompatActivity {
             Uri.parse("package:" + getPackageName())), R.string.identify_in_settings);
         else if (fine && UiText.granted(this, Manifest.permission.ACCESS_FINE_LOCATION) && !UiText.locationOn(this))
             openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), R.string.identify_location_hint);
-        // rulesChanged() already restarts an enabled tunnel from the open app; no second restart for the same access.
+        // A permission result is not a network rule edit. Do not stop healthy clients.
         reobserved = false;
-        watchNetworks(); rulesChanged();
+        if (visible) watchNetworks();
+        if (NetworkReadiness.permissionGranted(results)) SshdService.refreshNetworkPolicies();
+        refresh();
     }
     @Override protected void onStop() {
         if (!uiStarted) {

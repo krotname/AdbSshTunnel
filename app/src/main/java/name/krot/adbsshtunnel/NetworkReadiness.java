@@ -37,6 +37,15 @@ public final class NetworkReadiness {
         return service;
     }
 
+    public static int diagnosticReason(String state, List<NetworkMonitor.Entry> visible) {
+        return UiText.networkReason(display(state, visible));
+    }
+
+    public static boolean permissionGranted(int[] results) {
+        for (int result : results) if (result == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+        return false;
+    }
+
     public static boolean canReobserve(boolean running, boolean pending, boolean special,
                                        List<NetworkMonitor.Entry> current) {
         return !running && !pending && !special && NetworkMonitor.listenerNetworks(current).isEmpty();

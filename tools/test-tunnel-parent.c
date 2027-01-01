@@ -24,6 +24,58 @@ static int test_clock(clockid_t id, struct timespec *now) {
 #include "tunnel-forward.h"
 #undef clock_gettime
 #define TUNNEL_PORT_TEST
+/* Exercise the daemon hook with real listening sockets on the host. Only
+ * substitute Android selection and the NIC addresses, never socket identity. */
+#include <stdint.h>
+static int selected_fd = -1, selections, bind_calls, deny_selection;
+static uint64_t selected_handle;
+static int android_setsocknetwork(uint64_t network, int fd) {
+    struct sockaddr_in local;
+    socklen_t length = sizeof(local);
+    assert(getsockname(fd, (struct sockaddr *)&local, &length) == 0 && !local.sin_port);
+    ++selections;
+    selected_fd = fd;
+    selected_handle = network;
+    if (!deny_selection) return 0;
+    errno = EACCES;
+    return -1;
+}
+
+struct test_address {
+    int fd;
+    struct sockaddr_storage address;
+    socklen_t length;
+};
+static struct test_address simulated[4];
+static int simulated_count;
+
+static int test_listener_bind(int fd, const struct sockaddr *sa, socklen_t length) {
+    ++bind_calls;
+    assert(simulated_count < 4);
+    struct test_address *result = &simulated[simulated_count++];
+    result->fd = fd;
+    result->length = length;
+    memcpy(&result->address, sa, length);
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    return bind(fd, (struct sockaddr *)&local, sizeof(local));
+}
+
+static int test_listener_name(int fd, struct sockaddr *address, socklen_t *length) {
+    for (int i = 0; i < simulated_count; ++i) {
+        if (simulated[i].fd != fd) continue;
+        assert(*length >= simulated[i].length);
+        *length = simulated[i].length;
+        memcpy(address, &simulated[i].address, *length);
+        return 0;
+    }
+    return getsockname(fd, address, length);
+}
+
+#define bind test_listener_bind
+#define getsockname test_listener_name
+#include "../app/src/main/cpp/tunnel-physical.c"
+#undef getsockname
+#undef bind
 #include "../app/src/main/cpp/tunnel-server.c"
 #undef TUNNEL_PORT_TEST
 
@@ -268,13 +320,11 @@ static void check_launch_ports(void) {
     assert(unsetenv("CONTROL_TUNNEL_PORT") == 0);
 }
 
-static void expect_physical_receipt(const char *path, struct tunnel_bound_address *bound,
-                                    const int *sockets, int count, int expected_exit) {
+static void expect_physical_receipt(const int *sockets, int count, int expected_exit) {
     pid_t child = fork();
     assert(child >= 0);
     if (!child) {
-        if (sockets) tunnel_verify_listeners(sockets, count);
-        else tunnel_physical_receipt(bound, count, path);
+        tunnel_verify_listeners(sockets, count);
         _exit(0);
     }
     int status;
@@ -297,48 +347,96 @@ static void check_physical_listeners(void) {
     assert(!tunnel_configure_listeners(7, args, "0"));
     char *bad[] = {"sshd", "-p", "127.0.0.1:19191", "-p", "192.0.2.5:19191,127.0.0.1:19191"};
     assert(!tunnel_configure_listeners(5, bad, "41000"));
-    assert(tunnel_configure_listeners(8, args, "41000"));
-    assert(tunnel_configure_listeners(8, args, "0"));
+    assert(unsetenv("TUNNEL_WIFI_HANDLES") == 0);
+    assert(!tunnel_configure_listeners(8, args, "41000"));
+    const char *invalid[] = {"", "1", "1,2,3", ",1", "1,", "1,,2", "1,2,", "-1,2",
+                             "+1,2", " 1,2", "0,00", "0,0x10", "1,18446744073709551616"};
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); ++i) {
+        assert(setenv("TUNNEL_WIFI_HANDLES", invalid[i], 1) == 0);
+        assert(!tunnel_configure_listeners(8, args, "41000"));
+    }
+    char *duplicate[] = {"sshd", "-p", "[2001:db8::5]:19191", "-p", "127.0.0.1:19191",
+                         "-p", "[2001:db8:0:0:0:0:0:5]:19191"};
+    assert(setenv("TUNNEL_WIFI_HANDLES", "1,2", 1) == 0);
+    assert(!tunnel_configure_listeners(7, duplicate, "41000"));
 
-    /* An actual listening loopback socket alone is not a physical bind receipt. */
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in local = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-    assert(fd >= 0 && bind(fd, (struct sockaddr *)&local, sizeof(local)) == 0);
-    int sockets[] = {fd, fd};
-    expect_physical_receipt(path, NULL, sockets, 2, 125);  /* bound, not listening */
-    assert(listen(fd, 1) == 0);
-    expect_physical_receipt(path, NULL, sockets, 1, 125);
+    struct sockaddr_in local = { .sin_family = AF_INET, .sin_port = htons(19191),
+                                 .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    struct sockaddr_in v4 = local;
+    struct sockaddr_in6 v6 = { .sin6_family = AF_INET6, .sin6_port = htons(19191) };
+    assert(fd >= 0 && inet_pton(AF_INET, "192.0.2.5", &v4.sin_addr) == 1);
+    assert(inet_pton(AF_INET6, "2001:db8:0:0:0:0:0:5", &v6.sin6_addr) == 1);
+    assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
+    assert(tunnel_listener_bind(fd, (struct sockaddr *)&v4, sizeof(v4)) == -1 && errno == EACCES);
+    assert(setenv("TUNNEL_PHYSICAL_READY", path, 1) == 0);
+
+    /* A denied Android selection is terminal, including a retry by Dropbear. */
+    assert(tunnel_configure_listeners(8, args, "41000"));
+    deny_selection = 1;
+    assert(tunnel_listener_bind(fd, (struct sockaddr *)&v4, sizeof(v4)) == -1 && errno == EACCES);
+    deny_selection = 0;
+    assert(tunnel_listener_bind(fd, (struct sockaddr *)&v4, sizeof(v4)) == -1);
+    assert(selections == 1 && selected_handle == 1 && bind_calls == 0);
     assert(close(fd) == 0);
 
-    /* Synthetic addresses keep the combined IPv4/IPv6 test independent of the host NICs. */
-    struct tunnel_bound_address bound[4] = {0};
-    local.sin_port = htons(19191);
-    memcpy(&bound[0].address, &local, sizeof(local));
-    bound[0].length = sizeof(local);
-    struct sockaddr_in6 v6 = { .sin6_family = AF_INET6, .sin6_port = htons(19191) };
-    assert(inet_pton(AF_INET6, "2001:db8:0:0:0:0:0:5", &v6.sin6_addr) == 1);
-    memcpy(&bound[1].address, &v6, sizeof(v6));
-    bound[1].length = sizeof(v6);
-    expect_physical_receipt(path, bound, NULL, 2, 125);  /* missing only IPv4 */
-    bound[2] = bound[1];
-    expect_physical_receipt(path, bound, NULL, 3, 125);  /* duplicate, same count */
-    assert(inet_pton(AF_INET, "192.0.2.5", &local.sin_addr) == 1);
-    local.sin_port = htons(19193);
-    memcpy(&bound[2].address, &local, sizeof(local));
-    bound[2].length = sizeof(local);
-    expect_physical_receipt(path, bound, NULL, 3, 125);  /* wrong port */
-    local.sin_port = htons(19191);
-    memcpy(&bound[2].address, &local, sizeof(local));
-    expect_physical_receipt(path, bound, NULL, 4, 125);  /* extra socket */
+    /* Synthetic PAN has no Android network handle. Loopback can be anywhere. */
+    char *pan[] = {"sshd", "-p", "192.0.2.5:19191", "-p", "127.0.0.1:19191"};
+    assert(setenv("TUNNEL_WIFI_HANDLES", "0", 1) == 0);
+    assert(tunnel_configure_listeners(5, pan, "41000"));
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0 && tunnel_listener_bind(fd, (struct sockaddr *)&v4, sizeof(v4)) == 0);
+    assert(selections == 1 && bind_calls == 1);
+    int only[] = {fd, fd};
+    expect_physical_receipt(only, 2, 125);  /* bound, not listening */
+    assert(listen(fd, 1) == 0);
+    expect_physical_receipt(only, 1, 125);
+    assert(close(fd) == 0);
+
+    /* Bind IPv6 first, loopback second, IPv4 last. Receipt order differs again. */
+    assert(setenv("TUNNEL_WIFI_HANDLES", "4294967297,18446744073709551615", 1) == 0);
+    assert(tunnel_configure_listeners(8, args, "41000"));
+    assert(tunnel_configure_listeners(8, args, "0"));
+    simulated_count = selections = bind_calls = 0;
+    int sockets[4];
+    for (int i = 0; i < 4; ++i) {
+        sockets[i] = socket(AF_INET, SOCK_STREAM, 0);
+        assert(sockets[i] >= 0);
+    }
+    v6.sin6_scope_id = 2;
+    assert(tunnel_listener_bind(sockets[1], (struct sockaddr *)&v6, sizeof(v6)) == -1);
+    v6.sin6_scope_id = 0;
+    v4.sin_port = htons(19193);
+    assert(tunnel_listener_bind(sockets[2], (struct sockaddr *)&v4, sizeof(v4)) == -1);
+    v4.sin_port = htons(19191);
+    assert(selections == 0 && bind_calls == 0);
+    assert(tunnel_listener_bind(sockets[1], (struct sockaddr *)&v6, sizeof(v6)) == 0);
+    assert(selections == 1 && selected_handle == UINT64_MAX && selected_fd == sockets[1]);
+    assert(tunnel_listener_bind(sockets[0], (struct sockaddr *)&local, sizeof(local)) == 0);
+    assert(selections == 1 && bind_calls == 2);
+    assert(tunnel_listener_bind(sockets[2], (struct sockaddr *)&v4, sizeof(v4)) == 0);
+    assert(selections == 2 && selected_handle == UINT64_C(4294967297) && selected_fd == sockets[2]);
+    assert(test_listener_bind(sockets[3], (struct sockaddr *)&v4, sizeof(v4)) == 0);
+    for (int i = 0; i < 4; ++i) assert(listen(sockets[i], 1) == 0);
+    expect_physical_receipt(sockets, 2, 125);  /* missing IPv4 */
+    expect_physical_receipt(sockets, 4, 125);  /* extra */
+    int duplicate_fd[] = {sockets[0], sockets[1], sockets[1]};
+    expect_physical_receipt(duplicate_fd, 3, 125);
+    int unselected[] = {sockets[0], sockets[1], sockets[3]};
+    expect_physical_receipt(unselected, 3, 125);  /* right address, wrong socket */
+    ((struct sockaddr_in *)&simulated[2].address)->sin_port = htons(19193);
+    expect_physical_receipt(sockets, 3, 125);
+    ((struct sockaddr_in *)&simulated[2].address)->sin_port = htons(19191);
     char bytes[2];
     assert(pread(receipt, bytes, sizeof(bytes), 0) == 0);
-    expect_physical_receipt(path, bound, NULL, 3, 0);    /* complete, reordered */
-    expect_physical_receipt(path, bound, NULL, 3, 125);  /* stale marker */
+    expect_physical_receipt(sockets, 3, 0);
+    expect_physical_receipt(sockets, 3, 125);  /* stale marker */
     assert(pread(receipt, bytes, sizeof(bytes), 0) == 1 && bytes[0] == '1');
     assert(close(receipt) == 0 && unlink(path) == 0);
-    expect_physical_receipt(path, bound, NULL, 3, 125);  /* must not recreate it */
+    expect_physical_receipt(sockets, 3, 125);  /* must not recreate it */
+    for (int i = 0; i < 4; ++i) assert(close(sockets[i]) == 0);
     assert(unsetenv("TUNNEL_PHYSICAL_READY") == 0);
-    assert(unsetenv("TUNNEL_PHYSICAL_BINDS") == 0);
+    assert(unsetenv("TUNNEL_WIFI_HANDLES") == 0);
 }
 
 int main(void) {

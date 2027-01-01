@@ -7,6 +7,10 @@ option(BUILD_ROOT_CONTROLLER "Build the optional root ADB controller" OFF)
 foreach(target tomcrypt tommath dropbear)
     target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
 endforeach()
+target_sources(dropbear PRIVATE src/main/cpp/tunnel-physical.c)
+target_include_directories(dropbear PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../tools)
+# Both the daemon and the JNI wrapper consume the same Dropbear archive.
+set_property(TARGET dropbear APPEND PROPERTY INTERFACE_LINK_LIBRARIES android)
 target_sources(jni-dropbear PRIVATE src/main/cpp/hostkey-jni.c)
 add_executable(tunnel-server src/main/cpp/tunnel-server.c)
 target_include_directories(tunnel-server PRIVATE ${DROPBEAR_INCLUDES}

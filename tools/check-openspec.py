@@ -24,6 +24,7 @@ ANDROID_TOOLS = frozenset((
     'tools/tunnel-forward.h', 'tools/tunnel-vpn.h',
     'tools/test-tunnel-parent.c', 'tools/test-root-controller.c',
     'tools/test-tunnel-vpn.c',
+    'tools/test-tunnel-live-target.c',
     'tools/TestHostKeyPublic.java',
 ))
 

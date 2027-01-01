@@ -59,6 +59,45 @@ public final class NetworkMonitorTest {
         assertTrue(NetworkMonitor.sameEntries(List.of(entry("bnep0", policy)), List.of(entry("bnep0", policy))));
     }
 
+    @Test public void sameListenerSurvivesRoamingInBothDirections() {
+        NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("lab"), Set.of());
+        List<NetworkMonitor.Entry> first = List.of(wifi("lab", 5L, "192.0.2.5", policy));
+        List<NetworkMonitor.Entry> next = List.of(wifi("lab", 5L, "192.0.2.5", policy));
+        WifiRoam roam = new WifiRoam();
+        roam.bind(first);
+        assertFalse(roam.observe("lab", 0x050200c0, 2412, null));
+        roam.bind(next);
+        assertTrue(roam.observe("lab", 0x050200c0, 5180, null));
+        roam.bind(first);
+        assertTrue(roam.observe("lab", 0x050200c0, 2462, null));
+        assertTrue(NetworkMonitor.sameListenerNetworks(
+                NetworkMonitor.listenerNetworks(first), NetworkMonitor.listenerNetworks(next)));
+    }
+
+    @Test public void losingOrReplacingTheWifiBindingDropsTheRadioBaseline() {
+        NetworkPolicy policy = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of("lab", "other"), Set.of());
+        NetworkPolicy denied = new NetworkPolicy(NetworkPolicy.Mode.ALLOWLIST, Set.of(), Set.of());
+        NetworkMonitor.Entry active = wifi("lab", 5L, "192.0.2.5", policy);
+        WifiRoam roam = new WifiRoam();
+        for (List<NetworkMonitor.Entry> change : List.of(
+                List.<NetworkMonitor.Entry>of(), List.of(entry("bnep0", policy)),
+                List.of(wifi("lab", 5L, "192.0.2.5", denied)),
+                List.of(active, wifi("lab", 6L, "192.0.2.6", policy)),
+                List.of(wifi("other", 5L, "192.0.2.5", policy)),
+                List.of(wifi("lab", 6L, "192.0.2.5", policy)),
+                List.of(wifi("lab", 5L, "192.0.2.6", policy)),
+                List.of(new NetworkMonitor.Entry(NetworkSettings.Kind.WIFI, "lab", "Wi-Fi",
+                        "wlan1", 5L, active.addresses, policy.decide("lab"))))) {
+            roam.bind(List.of(active));
+            assertFalse(roam.observe("lab", 0x050200c0, 2412, null));
+            roam.bind(change);
+            assertFalse(roam.observe("lab", 0x050200c0, 5180, null));
+            roam.bind(List.of(active));
+            assertFalse(roam.observe("lab", 0x050200c0, 5180, null));
+            roam.bind(List.of());
+        }
+    }
+
     @Test public void losingAnUnrelatedNetworkKeepsTheWifiProof() {
         DistributionApi.WifiProof proof = new DistributionApi.WifiProof() {
             @Override public String identity(long handle, String iface, List<String> addresses, long now) {

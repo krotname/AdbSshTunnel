@@ -130,6 +130,9 @@ if "adb_forward_started();" in text:
                        .replace('\n    if (destport) adb_forward_started();', ''))
 target = '    destport = adb_tunnel_target(desthost, tunnel_host_len, tunnel_requested, getenv("ADB_TUNNEL_PORT"));'
 patch_once(forward, target, target + '\n    channel->tunnel_adb = destport != 0;')
+# The target header is the first include, also in previously prepared trees.
+patch_once(forward, '#include "../../tunnel-target.h"',
+           '#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n#include "../../tunnel-target.h"')
 patch_once(common, '#include "channel.h"', '#include "channel.h"\n#include "../../tunnel-forward.h"')
 patch_once(common, '\tconsumed = datalen;',
            '\tadb_forward_data(channel->tunnel_adb, datalen);\n\tconsumed = datalen;')

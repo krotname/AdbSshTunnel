@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 4.0.1
+
+- Detect band changes on an allowed Wi-Fi network even if the SSID and IP stay the same. Recheck local Wireless Debugging after the handover without a background poll.
+- Update the verified ADB port for new channels without restarting a healthy SSH listener on the same allowed binding.
+- Bind physical Wi-Fi listeners to the corresponding Android network. System restrictions and VPN-only approvals still apply.
+
 ## Android 4.0.0
 
 - Keep the power indicator still between state changes. The open main screen no longer drives a continuous animation.

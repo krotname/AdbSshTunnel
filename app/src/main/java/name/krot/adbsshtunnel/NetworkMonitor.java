@@ -41,6 +41,9 @@ public final class NetworkMonitor implements AutoCloseable {
     private final ConnectivityManager manager;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Listener listener;
+    private final Runnable onWifiRoamed;
+    private final WifiRoam wifiRoam;
+    private final Runnable signalHint = this::observeWifiRoam;
     private final Map<Network, Observed> observed = new HashMap<>();
     private boolean closed, registered, receiverRegistered;
     private final Map<Integer, PhoneWatch> phones = new HashMap<>();
@@ -65,11 +68,21 @@ public final class NetworkMonitor implements AutoCloseable {
     private final BroadcastReceiver location = new BroadcastReceiver() {
         @SuppressWarnings("deprecation")
         @Override public void onReceive(Context c, Intent i) {
+            if (closed) return;
             if (LocationManager.MODE_CHANGED_ACTION.equals(i.getAction())) {
                 if (!usesRootWifi(context)) refresh();
                 return;
             }
-            if (!usesRootWifi(context)) return;
+            if (WifiManager.RSSI_CHANGED_ACTION.equals(i.getAction())) {
+                // A real network callback takes priority over an RSSI burst.
+                if (wifiRoam != null && wifiRoam.bound() && !wifiRegistration
+                        && !main.hasCallbacks(signalHint)) main.postDelayed(signalHint, 1000);
+                return;
+            }
+            if (!usesRootWifi(context)) {
+                if (WifiManager.NETWORK_STATE_CHANGED_ACTION.equals(i.getAction())) observeWifiRoam();
+                return;
+            }
             // Discard an in-flight read, but keep a live binding during routine Wi-Fi events.
             ++wifiGeneration;
             NetworkInfo info = i.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
@@ -83,6 +96,11 @@ public final class NetworkMonitor implements AutoCloseable {
     };
     public static boolean usesRootWifi(Context context) { return Distribution.get().usesRootWifi(context); }
     public NetworkMonitor(Context context, Listener listener) {
+        this(context, listener, null);
+    }
+    public NetworkMonitor(Context context, Listener listener, Runnable onWifiRoamed) {
+        this.onWifiRoamed = onWifiRoamed;
+        wifiRoam = onWifiRoamed == null ? null : new WifiRoam();
         this.context = context; this.listener = listener;
         manager = context.getSystemService(ConnectivityManager.class);
         wifiBackend = Distribution.get().createWifiBackend(context);
@@ -91,22 +109,32 @@ public final class NetworkMonitor implements AutoCloseable {
             Callback() { super(); }
             @androidx.annotation.RequiresApi(31) Callback(int flags) { super(flags); }
             private boolean current() { return !closed && callback == this; }
+            private void updated(Network network) {
+                emit();
+                Observed state = observed.get(network);
+                if (current() && state != null && state.capabilities != null
+                        && state.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+                    observeWifiRoam();
+            }
             @Override public void onAvailable(Network network) {
                 if (!current()) return;
                 observed.put(network, new Observed()); emit();
             }
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
                 if (!current()) return;
-                observed.computeIfAbsent(network, n -> new Observed()).capabilities = caps; emit();
+                Observed state = observed.get(network);
+                if (state == null) return; // Already lost; only onAvailable starts an observation.
+                state.capabilities = caps; updated(network);
                 requestWifiProof();
             }
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
                 if (!current()) return;
                 Observed previous = observed.get(network);
-                if ((previous == null || previous.capabilities == null
+                if (previous == null) return;
+                if ((previous.capabilities == null
                         || previous.capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
-                        && (previous == null || !sameWifiBinding(previous.links, links))) invalidateWifiProof();
-                observed.computeIfAbsent(network, n -> new Observed()).links = links; emit();
+                        && !sameWifiBinding(previous.links, links)) invalidateWifiProof();
+                previous.links = links; updated(network);
                 requestWifiProof();
             }
             @Override public void onLost(Network network) {
@@ -116,7 +144,9 @@ public final class NetworkMonitor implements AutoCloseable {
             }
             @Override public void onBlockedStatusChanged(Network network, boolean blocked) {
                 if (!current()) return;
-                observed.computeIfAbsent(network, n -> new Observed()).blocked = blocked; emit();
+                Observed state = observed.get(network);
+                if (state == null) return;
+                state.blocked = blocked; updated(network);
             }
     }
     public void start() {
@@ -125,6 +155,7 @@ public final class NetworkMonitor implements AutoCloseable {
             IntentFilter identities = new IntentFilter(LocationManager.MODE_CHANGED_ACTION);
             identities.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
             identities.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
+            if (wifiRoam != null) identities.addAction(WifiManager.RSSI_CHANGED_ACTION);
             ContextCompat.registerReceiver(context, location,
                 identities, ContextCompat.RECEIVER_NOT_EXPORTED);
             receiverRegistered = true;
@@ -194,11 +225,34 @@ public final class NetworkMonitor implements AutoCloseable {
             WifiManager wifi = context.getApplicationContext().getSystemService(WifiManager.class);
             if (wifi != null) info = wifi.getConnectionInfo();
         }
+        return ssid(info);
+    }
+    private static String ssid(WifiInfo info) {
         if (info == null) return null;
         String ssid = info.getSSID();
         if (ssid == null || WifiManager.UNKNOWN_SSID.equals(ssid)) return null;
         return ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"")
             ? ssid.substring(1, ssid.length() - 1) : ssid;
+    }
+    // Both broadcasts and capabilities can be queued, redacted or duplicated. Sample the
+    // same live primary connection for every hint, never a cached callback or intent extra.
+    @SuppressWarnings("deprecation")
+    private void observeWifiRoam() {
+        if (closed || wifiRoam == null || !wifiRoam.bound() || wifiRegistration) return;
+        main.removeCallbacks(signalHint);
+        boolean moved;
+        try {
+            if (usesRootWifi(context) || !canReadWifi()) return;
+            WifiManager wifi = context.getApplicationContext().getSystemService(WifiManager.class);
+            WifiInfo info = wifi == null ? null : wifi.getConnectionInfo();
+            if (info == null) return;
+            SupplicantState state = info.getSupplicantState();
+            if (state == SupplicantState.DISCONNECTED || state == SupplicantState.INTERFACE_DISABLED
+                    || state == SupplicantState.INACTIVE) wifiRoam.interrupted();
+            if (state != SupplicantState.COMPLETED) return;
+            moved = wifiRoam.observe(ssid(info), info.getIpAddress(), info.getFrequency(), info.getBSSID());
+        } catch (RuntimeException unavailable) { return; }
+        if (moved) onWifiRoamed.run();
     }
     @SuppressWarnings("deprecation")
     private TelephonyManager mobileManager(NetworkCapabilities caps) {
@@ -271,10 +325,16 @@ public final class NetworkMonitor implements AutoCloseable {
         entries.sort(Comparator.comparingLong((Entry entry) -> entry.handle)
             .thenComparing(entry -> entry.kind.name())
             .thenComparing(entry -> entry.identity == null ? "" : entry.identity));
+        if (wifiRoam != null) {
+            wifiRoam.bind(entries);
+            if (!wifiRoam.bound()) main.removeCallbacks(signalHint);
+        }
         listener.onNetworks(Collections.unmodifiableList(entries));
     }
     @Override public void close() {
         closed = true;
+        main.removeCallbacks(signalHint);
+        if (wifiRoam != null) wifiRoam.bind(Collections.emptyList());
         synchronized (this) { if (bluetoothScanner != null) { bluetoothScanner.shutdownNow(); bluetoothScanner = null; } }
         if (wifiScanner != null) { wifiScanner.shutdownNow(); wifiScanner = null; }
         if (wifiLease) {

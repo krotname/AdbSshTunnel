@@ -1,6 +1,7 @@
 /* A fresh native image keeps the Android runtime out of the SSH daemon. */
 #ifndef TUNNEL_PORT_TEST
 #include "jni-dropbear.c"
+#include "tunnel-vpn.h"
 #endif
 #include <limits.h>
 
@@ -50,7 +51,8 @@ static int tunnel_configure_listeners(int argc, char **argv, const char *adb) {
     /* The isolated guest has exactly one local listener and never serves status-only. */
     if (!marker) return count == 1 && strcmp(adb, "0") != 0 &&
         (!strcmp(expected, "127.0.0.1:19191") || !strcmp(expected, "127.0.0.1:19193"));
-    return *marker && count >= 2 && setenv("TUNNEL_PHYSICAL_BINDS", expected, 1) == 0;
+    return *marker && count >= 2 &&
+           tunnel_prepare_physical(expected, count, getenv("TUNNEL_WIFI_HANDLES"));
 }
 
 #ifndef TUNNEL_PORT_TEST

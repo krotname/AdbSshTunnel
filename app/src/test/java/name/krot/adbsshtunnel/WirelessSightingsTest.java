@@ -6,6 +6,7 @@ import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static name.krot.adbsshtunnel.WirelessSightings.Resolution.*;
 import static org.junit.Assert.*;
 
 public class WirelessSightingsTest {
@@ -21,6 +22,15 @@ public class WirelessSightingsTest {
         assertFalse(AdbDiscovery.local(Arrays.asList(null, wildcard, remote)));
         assertTrue(AdbDiscovery.local(Arrays.asList(remote, null, loopback, loopback)));
         assertTrue(AdbDiscovery.local(Collections.singletonList(loopback)));
+    }
+
+    @Test public void foreignResolutionCannotStandInForTheRequestedInstance() {
+        assertFalse(AdbDiscovery.matches("adb-self", 1, "adb-other", 1));
+        assertFalse(AdbDiscovery.matches("adb-self", 1, "adb-self", 2));
+        assertFalse(AdbDiscovery.matches("adb-self", 1, null, 1));
+        assertTrue(AdbDiscovery.matches("adb-self", 1, "ADB-SELF", 1));
+        assertTrue(AdbDiscovery.matches("adb-self", 0, "adb-self", 2));
+        assertTrue(AdbDiscovery.matches("adb-self", 1, "adb-self", 0));
     }
 
     @Test public void rejectedSecondHandshakeRearmsExactPortOnce() {
@@ -52,6 +62,95 @@ public class WirelessSightingsTest {
         assertTrue(events.staleCache(fresh, NEW, OLD));
         assertTrue(events.duplicate(fresh, OLD));
         assertEquals(OLD, events.lost(OTHER).port);
+    }
+
+    @Test public void retainedPortWithNoAnnouncementIsCheckedOnFinalSubscription() {
+        assertTrue(events.retain(OLD, true));
+        assertNull(events.lost(WIFI));
+        events.clear();
+        WirelessSightings last = new WirelessSightings();
+        assertFalse(last.retain(OLD, false));
+        assertFalse(last.hasPort());
+        WirelessSightings.Sighting stale = last.found(WIFI);
+        assertEquals(PROBE, last.resolution(stale, 0, OLD, 0));
+        assertEquals(0, last.previous(stale, OLD));
+        assertEquals(PROBE, last.resolution(stale, 0, NEW, 1));
+        assertTrue(last.verified(stale, NEW));
+    }
+
+    @Test public void singleRetainedFoundCanResolveToReplacementWithoutAnotherEvent() {
+        for (int hint : new int[] { 0, OLD, NEW }) {
+            WirelessSightings fresh = new WirelessSightings();
+            assertTrue(fresh.retain(OLD, true));
+            WirelessSightings.Sighting found = fresh.found(WIFI);
+            for (int attempt = 0; attempt < 3; ++attempt) {
+                assertEquals(RETRY, fresh.resolution(found, hint, OLD, attempt));
+                assertEquals(1 << attempt, AdbDiscovery.retryDelaySeconds(attempt));
+            }
+            assertEquals(PROBE, fresh.resolution(found, hint, NEW, 3));
+            assertTrue(fresh.verified(found, NEW));
+            assertEquals(IGNORE, fresh.resolution(fresh.found(WIFI), 0, NEW, 0));
+            assertEquals(NEW, fresh.lost(WIFI).port);
+        }
+    }
+
+    @Test public void expiredCacheWindowChecksOldPortAndRevokesExactlyOnce() {
+        assertTrue(events.retain(OLD, true));
+        WirelessSightings.Sighting found = events.found(WIFI);
+        for (int attempt = 0; attempt < 3; ++attempt)
+            assertEquals(RETRY, events.resolution(found, NEW, OLD, attempt));
+        assertEquals(PROBE, events.resolution(found, NEW, OLD, 3));
+        assertEquals(0, AdbDiscovery.retryDelaySeconds(3));
+        int previous = events.previous(found, OLD);
+        assertEquals(OLD, previous);
+        assertTrue(events.failed(found, previous, false));
+        assertFalse(events.failed(found, previous, false));
+        assertFalse(events.hasPort());
+        WirelessSightings.Sighting replacement = events.found(WIFI);
+        assertEquals(PROBE, events.resolution(replacement, 0, NEW, 0));
+        assertTrue(events.verified(replacement, NEW));
+    }
+
+    @Test public void settledPortDoesNotRestartOrReprobeOnHealthyDuplicates() {
+        assertTrue(events.retain(OLD, true));
+        WirelessSightings.Sighting first = events.found(WIFI);
+        assertEquals(RETRY, events.resolution(first, 0, OLD, 0));
+        WirelessSightings.Sighting latest = events.found(WIFI);
+        assertEquals(IGNORE, events.resolution(first, 0, OLD, 1));
+        assertEquals(RETRY, events.resolution(latest, 0, OLD, 0));
+        assertEquals(PROBE, events.resolution(latest, 0, OLD, 3));
+        assertFalse(events.verified(latest, OLD));
+        for (int i = 0; i < 10000; ++i)
+            assertEquals(IGNORE, events.resolution(events.found(WIFI), 0, OLD, 0));
+    }
+
+    @Test public void lossDuringSettlingAndLateOldFoundCannotUndoNewPort() {
+        assertTrue(events.retain(OLD, true));
+        WirelessSightings.Sighting first = events.found(WIFI);
+        assertEquals(RETRY, events.resolution(first, 0, OLD, 0));
+        assertNull(events.lost(OTHER));
+        WirelessEndpoint.Check loss = events.lost(WIFI);
+        assertEquals(OLD, loss.port);
+        assertEquals(IGNORE, events.resolution(first, 0, OLD, 1));
+        WirelessSightings.Sighting late = events.found(WIFI);
+        assertEquals(PROBE, events.resolution(late, OLD, OLD, 0));
+        WirelessSightings.Sighting next = events.found(WIFI);
+        assertEquals(PROBE, events.resolution(next, 0, NEW, 0));
+        assertTrue(events.verified(next, NEW));
+        assertFalse(events.verified(late, OLD));
+        assertFalse(events.revoke(loss, false));
+        assertEquals(NEW, events.lost(WIFI).port);
+    }
+
+    @Test public void listenerRejectionOverridesSettlingButOnlyForMatchingPort() {
+        assertTrue(events.retain(OLD, true));
+        WirelessSightings.Sighting first = events.found(WIFI);
+        events.listenerProbe(NEW, false);
+        assertEquals(RETRY, events.resolution(first, 0, OLD, 0));
+        events.listenerProbe(OLD, false);
+        assertEquals(PROBE, events.resolution(first, NEW, OLD, 1));
+        assertTrue(events.verified(first, OLD));
+        assertEquals(IGNORE, events.resolution(events.found(WIFI), 0, OLD, 0));
     }
 
     @Test public void failedSubscriptionKeepsPortUntilFreshSubscriptionVerifiesReplacement() {

@@ -31,6 +31,14 @@ Host my-phone
 - When physical SSH is available but ADB is not, only an authenticated `GET /v1/recovery/status` through virtual destination `127.0.0.1:19192` is available. It requires the control bearer token. No shell, settings, remote start, key changes or ADB in this state. The VPN-only endpoint remains separate. Reconnect when the mode changes.
 - A phone cannot restart a terminated process on your laptop. Standard OpenSSH retries initial connection, not an established stream. For unattended reconnection, use the reconnect/restart-on-failure option in your existing SSH client or user-session supervisor. Repeat `adb connect` if the local transport disappeared. Never weaken host checking. A stopped process, revoked pairing, disabled debugging, a sleeping system or a blocked Wi-Fi path can require local action.
 
+## One router, two bands
+
+An access point can move a phone between 2.4 and 5 GHz without changing the SSID, local IP or even the Android network handle. On non-root Android, the tunnel uses system Wi-Fi events to notice radio changes, verifies local Wireless Debugging again and refreshes discovery during a short bounded window. Changes in signal strength alone do not restart SSH. If the verified port changes while the allowed binding stays valid, new SSH forwarding channels read the new port. An already broken transport needs a fresh connection. The laptop never needs to guess the internal port.
+
+Physical Wi-Fi listeners select the approved Android network before binding. This does not change the default network, turn off a VPN or override Android restrictions. If the system blocks that network, a service announcement is withheld. A working loopback test alone does not prove LAN reachability. Verify a new command from the laptop after each direction of the transition.
+
+A hidden Wi-Fi identity, missing radio events, disabled system debugging, missing local service announcements or isolation between clients can prevent recovery. Do not whitelist unknown networks or rotate your keys to diagnose a timeout.
+
 ## New Wi-Fi address
 
 On Android 13+ the owner can opt into the `_adbssh._tcp` DNS-SD announcement in Diagnostics. It is off by default. It advertises an opaque service name and the SSH port only on a currently permitted Wi-Fi network. Other peers there can observe the announcement. Do not enable it on untrusted networks. Disable it to withdraw the service.

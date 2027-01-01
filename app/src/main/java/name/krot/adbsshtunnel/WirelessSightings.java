@@ -25,6 +25,7 @@ final class WirelessSightings {
     private int publishedPort;
     private boolean announced;
     private boolean recheck;
+    private boolean settling;
 
     // A new subscription has no trustworthy NSD key yet. Never infer one
     // from the previous network, even if its loopback endpoint still works.
@@ -58,12 +59,30 @@ final class WirelessSightings {
         return sighting.sequence >= accepted && live.get(sighting.key) == sighting;
     }
 
+    enum Resolution { IGNORE, RETRY, PROBE }
+
+    Resolution resolution(Sighting sighting, int hint, int port, int attempt) {
+        if (!current(sighting)) return Resolution.IGNORE;
+        if (port < 1024 || port > 65535) return Resolution.RETRY;
+        // After handover even a hintless first result can be the old cached
+        // port. Track its key for lost, but allow the cache time to catch up.
+        if (publishedKey == null && port == publishedPort && !recheck) {
+            verified(sighting, port);
+            settling = true;
+        }
+        if (staleCache(sighting, hint, port)) {
+            if (attempt < 3) return Resolution.RETRY;
+            // Never keep a silent duplicate on the strength of the old STLS.
+        } else if (duplicate(sighting, port)) return Resolution.IGNORE;
+        return takeProbe(sighting, port, attempt) ? Resolution.PROBE : Resolution.RETRY;
+    }
+
     boolean staleCache(Sighting sighting, int hint, int resolved) {
         // A found notification may carry a new port before resolve catches up.
         // Treat the hint as a reason to retry, never as a destination.
         return current(sighting) && publishedPort != 0
                 && (publishedKey == null || (announced && sighting.key.equals(publishedKey)))
-                && hint >= 1024 && hint <= 65535 && hint != resolved
+                && (settling || (hint >= 1024 && hint <= 65535 && hint != resolved))
                 && resolved == publishedPort && !recheck;
     }
 
@@ -85,6 +104,7 @@ final class WirelessSightings {
         if (!current(sighting)) return false;
         boolean changed = port != publishedPort || recheck;
         recheck = false;
+        settling = false;
         accepted = sighting.sequence;
         publishedKey = sighting.key;
         publishedPort = port;
@@ -137,6 +157,7 @@ final class WirelessSightings {
         WirelessEndpoint.Check check = endpoint.lost(key);
         if (check != null) {
             announced = false;
+            settling = false;
             // A late goodbye for the old instance can follow its replacement's
             // found. Invalidate old callbacks but allow one fresh resolution of
             // that name, without leapfrogging a later found on another network.
@@ -160,6 +181,7 @@ final class WirelessSightings {
         publishedKey = null;
         publishedPort = 0;
         recheck = false;
+        settling = false;
     }
 
     void clear() {

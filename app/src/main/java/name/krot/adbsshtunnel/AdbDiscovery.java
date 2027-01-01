@@ -117,11 +117,21 @@ public final class AdbDiscovery implements AutoCloseable {
         }
     }
 
+    private static long network(NsdServiceInfo service) {
+        if (Build.VERSION.SDK_INT >= 33 && service.getNetwork() != null)
+            return service.getNetwork().getNetworkHandle();
+        return 0;
+    }
+
     private static String key(NsdServiceInfo service) {
         // The same instance name can be visible on two networks during handover.
-        if (Build.VERSION.SDK_INT >= 33 && service.getNetwork() != null)
-            return service.getNetwork().getNetworkHandle() + ":" + service.getServiceName();
-        return ":" + service.getServiceName();
+        return network(service) + ":" + service.getServiceName();
+    }
+
+    static boolean matches(String found, long source, String resolved, long target) {
+        // Legacy NSD does not always supply a network. Reject known conflicts.
+        return found != null && !found.isEmpty() && found.equalsIgnoreCase(resolved)
+                && (source == 0 || target == 0 || source == target);
     }
 
     static boolean local(Iterable<InetAddress> hosts) throws SocketException {
@@ -140,18 +150,21 @@ public final class AdbDiscovery implements AutoCloseable {
         if (!current(request)) return;
         final int port;
         try {
+            if (!matches(request.service.getServiceName(), network(request.service),
+                    resolved.getServiceName(), network(resolved))) {
+                retry(request);
+                return;
+            }
             if (!local(Build.VERSION.SDK_INT >= 34 ? resolved.getHostAddresses()
                     : Collections.singletonList(resolved.getHost()))) return;
             port = resolved.getPort();
         } catch (Exception e) { retry(request); return; }
         synchronized (this) {
-            if (closed || !sightings.current(request.sighting)) return;
-            if (sightings.staleCache(request.sighting, request.service.getPort(), port)) {
-                retry(request);
-                return;
-            }
-            if (sightings.duplicate(request.sighting, port)) return;
-            if (port < 1024 || port > 65535 || !sightings.takeProbe(request.sighting, port, request.attempt)) {
+            if (closed) return;
+            WirelessSightings.Resolution action = sightings.resolution(request.sighting,
+                    request.service.getPort(), port, request.attempt);
+            if (action == WirelessSightings.Resolution.IGNORE) return;
+            if (action == WirelessSightings.Resolution.RETRY) {
                 retry(request);
                 return;
             }

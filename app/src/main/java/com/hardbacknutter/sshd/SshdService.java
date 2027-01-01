@@ -35,6 +35,9 @@ public final class SshdService extends Service {
     private boolean adbRejected;
     private int physicalTarget = -1;
     private boolean physicalReady, apiRestricted;
+    private LiveAdbTarget liveTarget;
+    private final RoamRecovery roam = new RoamRecovery();
+    private final Runnable roamStep = this::followRoam;
     private final RecoveryBudget recovery = new RecoveryBudget();
     private final RecoveryEvents events = new RecoveryEvents();
     private final LanAnnouncement announcement = new LanAnnouncement();
@@ -420,7 +423,7 @@ public final class SshdService extends Service {
             if (wirelessMonitor != null) wirelessMonitor.networksChanged(entries);
             if (vpnMonitor != null) vpnMonitor.refresh();
             else reconcile();
-        });
+        }, vpnMonitor == null && !Distribution.get().rootMode(this) ? this::onWifiRoamed : null);
         networkMonitor.start();
         if (vpnMonitor != null) {
             vpnMonitor.start(main);
@@ -451,6 +454,117 @@ public final class SshdService extends Service {
             getContentResolver(), "adb_wifi_enabled", 0) == 1;
     }
 
+    private boolean canFollowRoam() {
+        if (instance != this || !Settings.enabled(this) || guest != null || vpnMonitor != null
+                || Settings.vpnOnly(this) || Distribution.get().rootMode(this) || !wirelessEnabled()) return false;
+        for (NetworkMonitor.Entry entry : listenerNetworks)
+            if (entry.kind == NetworkSettings.Kind.WIFI) return true;
+        return false;
+    }
+
+    private void cancelRoam() {
+        main.removeCallbacks(roamStep);
+        roam.stop();
+    }
+
+    private void onWifiRoamed() {
+        if (!canFollowRoam()) return;
+        checkListener();
+        main.removeCallbacks(roamStep);
+        roam.radioChanged();
+        discoverWireless(true, desiredPort);
+        scheduleRoamStep();
+    }
+
+    private void scheduleRoamStep() {
+        long delay = roam.nextDelay();
+        if (delay > 0) main.postDelayed(roamStep, delay);
+    }
+
+    private void followRoam() {
+        if (!canFollowRoam()) return;
+        // Read the current candidate, not the one captured before the handover.
+        if (desiredPort > 0) discoverWireless(false, desiredPort);
+        scheduleRoamStep();
+    }
+
+    private int portObservation;
+
+    private void checkWithdrawal(int observation) {
+        int previous = activePort;
+        LiveAdbTarget target = liveTarget;
+        roam.cancelUpdate();
+        roam.takeDeferred();
+        desiredPort = previous;
+        probes.execute(() -> {
+            boolean keep = tlsResponds(previous);
+            main.post(() -> {
+                if (portObservation != observation || liveTarget != target || activePort != previous
+                        || instance != this || !Settings.enabled(this) || !wirelessEnabled()) return;
+                if (keep) {
+                    subscriptionFailed = true;
+                } else {
+                    vpnRetries.cancel();
+                    desiredPort = 0;
+                    discovered = false;
+                    adbRejected = true;
+                    discoveryAttempt = 0;
+                    reconcile();
+                }
+                scheduleDiscoveryRetry();
+                signalDiagnostics();
+            });
+        });
+    }
+
+    private void updateLivePort(int port) {
+        long ticket = roam.begin(port);
+        if (ticket == 0) return;
+        int old = activePort;
+        LiveAdbTarget target = liveTarget;
+        probes.execute(() -> {
+            boolean verified = tlsResponds(port);
+            boolean keep = !verified && tlsResponds(old);
+            main.post(() -> {
+                if (target != liveTarget || !roam.accept(ticket, desiredPort) || instance != this
+                        || !Settings.enabled(this) || !wirelessEnabled() || guest != null
+                        || Settings.vpnOnly(this) || Distribution.get().rootMode(this)) return;
+                boolean deferred = roam.takeDeferred();
+                if (discovery != null) discovery.listenerProbe(port, verified);
+                if (!verified) {
+                    desiredPort = keep ? old : 0;
+                    discovered = keep;
+                    adbRejected = !keep;
+                    subscriptionFailed = true;
+                    scheduleDiscoveryRetry();
+                    reconcile();
+                    signalDiagnostics();
+                    return;
+                }
+                try { target.publish(port); }
+                catch (IOException | RuntimeException unavailable) {
+                    launchFailed("Cannot update ADB target"); return;
+                }
+                ++portObservation;
+                physicalTarget = activePort = port;
+                adbRejected = false;
+                vpnRetries.cancel();
+                Settings.prefs(this).edit().putInt("adb_port", port).apply();
+                publishReady(port);
+                if (deferred) discoverWireless(false, activePort);
+            });
+        });
+    }
+
+    private static boolean tlsResponds(int port) {
+        try { AdbTlsProbe.verify(port); return true; }
+        catch (IOException ignored) { return false; }
+    }
+
+    private void publishReady(int port) {
+        publish("SSH :" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT + " → ADB :" + port + " · client target 127.0.0.1:5555");
+    }
+
     private boolean subscriptionFailed;
     private final Runnable retryDiscovery = () -> {
         if (instance == this && Settings.enabled(this) && wirelessEnabled()
@@ -461,6 +575,7 @@ public final class SshdService extends Service {
     private int discoveryAttempt;
 
     private void cancelDiscovery() {
+        ++portObservation;
         main.removeCallbacks(retryDiscovery);
         subscriptionFailed = false;
         ++discoveryGeneration;
@@ -468,6 +583,7 @@ public final class SshdService extends Service {
     }
 
     private void wirelessChanged(boolean enabled) {
+        cancelRoam();
         String before = state;
         debuggingOn = enabled; discovered = false; adbRejected = false;
         cancelDiscovery();
@@ -485,12 +601,18 @@ public final class SshdService extends Service {
     }
 
     private void discoverWireless(boolean resetBudget, int verified) {
+        if (roam.deferSubscription()) return;
         cancelDiscovery();
         if (resetBudget) discoveryAttempt = 0;
         int token = discoveryGeneration;
         discovery = new AdbDiscovery(this, (port, message) -> main.post(() -> {
             if (token != discoveryGeneration || !Settings.enabled(this) || !wirelessEnabled()
                     || Distribution.get().rootMode(this)) return;
+            int observation = ++portObservation;
+            if (port == 0 && running && liveTarget != null && activePort > 0) {
+                checkWithdrawal(observation);
+                return;
+            }
             if (port == 0 || desiredPort != port) {
                 vpnRetries.cancel();
                 if (desiredPort != port) resetRecovery();
@@ -652,6 +774,7 @@ public final class SshdService extends Service {
             if (allowed.isEmpty()) events.record(R.string.recovery_network_lost);
             else if (wirelessMonitor != null && debuggingOn && wirelessEnabled()) {
                 discoverWireless(true, previous);
+                if (canFollowRoam()) { roam.radioChanged(); scheduleRoamStep(); }
             } else if (TunnelActions.retryFixedPort(desiredPort, adbRejected,
                     wirelessMonitor != null, modePending || modeFailure != null)) {
                 vpnRetries.cancel();
@@ -665,7 +788,16 @@ public final class SshdService extends Service {
         }
         if (!physicalReady || modePending || recovery.blocked()) return;
         if (Settings.keys(this).isEmpty()) { stopNative(); return; }
-        if (physicalTarget == desiredPort) return;
+        if (physicalTarget == desiredPort) {
+            roam.cancelUpdate();
+            if (roam.takeDeferred() && liveTarget != null) discoverWireless(false, activePort);
+            return;
+        }
+        if (running && liveTarget != null && activePort > 0 && desiredPort >= 1024
+                && wirelessEnabled() && !Distribution.get().rootMode(this)) {
+            updateLivePort(desiredPort);
+            return;
+        }
         SortedSet<String> addresses = new TreeSet<>();
         for (NetworkMonitor.Entry entry : allowed) addresses.addAll(entry.addresses);
         startForPort(desiredPort, Build.VERSION.SDK_INT >= 30 && !Distribution.get().rootMode(this), addresses);
@@ -738,6 +870,7 @@ public final class SshdService extends Service {
                 if (guest == null && error != null) {
                     vpnRetries.rejected(port);
                     desiredPort = 0;
+                    if (wireless && discovery != null) scheduleDiscoveryRetry();
                     reconcile();
                     return;
                 }
@@ -784,6 +917,12 @@ public final class SshdService extends Service {
                         env.put("TUNNEL_VPN_READY", receipt.getAbsolutePath());
                     } else {
                         if (guest == null) {
+                            builder.environment().put("TUNNEL_WIFI_HANDLES",
+                                    WifiBindingPlan.encode(listenerNetworks, addresses));
+                            if (wireless && port > 0) {
+                                liveTarget = new LiveAdbTarget(getNoBackupFilesDir(), port);
+                                builder.environment().put("TUNNEL_ADB_TARGET_FILE", liveTarget.path());
+                            }
                             receipt = File.createTempFile("physical-", ".ready", getCacheDir());
                             listenerReceipt = receipt;
                             builder.environment().put("TUNNEL_PHYSICAL_READY", receipt.getAbsolutePath());
@@ -845,10 +984,13 @@ public final class SshdService extends Service {
                                 reconcile();
                                 return;
                             }
-                            publish("SSH :" + name.krot.adbsshtunnel.BuildConfig.SSH_PORT + " → ADB :" + port + " · client target 127.0.0.1:5555");
+                            publishReady(port);
                         });
                     });
                 } catch (IOException e) { launchFailed(e.getMessage()); }
+                catch (UnsupportedOperationException | SecurityException unavailable) {
+                    launchFailed("Listener configuration unavailable");
+                }
             });
         });
     }
@@ -874,6 +1016,7 @@ public final class SshdService extends Service {
         stopNative(); publish(message); stopSelf();
     }
     private void stopNative() {
+        cancelRoam();
         resetRecovery();
         if (guest != null) {
             guest.close();
@@ -883,6 +1026,9 @@ public final class SshdService extends Service {
         stopProcess();
     }
     private void stopProcess() {
+        roam.cancelUpdate();
+        roam.takeDeferred();
+        if (liveTarget != null) { liveTarget.close(); liveTarget = null; }
         announcement.close();
         physicalTarget = -1;
         routeCheck.invalidate();

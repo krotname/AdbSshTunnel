@@ -59,7 +59,7 @@ https://github.com/krotname/AdbSshTunnel/blob/main/README.ru.md
 [Подробная инструкция](docs/USAGE.md) ·
 [Задать вопрос](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 4.0.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 4.0.1** · **GPL-3.0**
 
 ## Телефон и ноутбук — без сервера
 

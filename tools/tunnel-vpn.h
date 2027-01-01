@@ -82,6 +82,10 @@ static inline int tunnel_vpn_device(int fd, int configure) {
 #endif
 }
 
+int tunnel_prepare_physical(char *specs, int count, const char *handles);
+int tunnel_bind_physical(int fd, const struct sockaddr *sa, socklen_t length);
+void tunnel_verify_physical(const int *sockets, int count, const char *marker);
+
 static inline int tunnel_listener_bind(int fd, const struct sockaddr *sa, socklen_t size) {
     const char *ip = getenv("TUNNEL_VPN_IP");
     if (ip) {
@@ -90,101 +94,15 @@ static inline int tunnel_listener_bind(int fd, const struct sockaddr *sa, sockle
             errno = EACCES;
             return -1;
         }
+    } else if (getenv("TUNNEL_PHYSICAL_READY")) {
+        return tunnel_bind_physical(fd, sa, size);
+    } else if (!sa || size < sizeof(struct sockaddr_in) || sa->sa_family != AF_INET ||
+               ((const struct sockaddr_in *)sa)->sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
+        /* Only the guest loopback may bind without a physical or VPN plan. */
+        errno = EACCES;
+        return -1;
     }
     return bind(fd, sa, size);
-}
-
-/* Compare numeric socket addresses, not Dropbear string formatting or bind order. */
-static inline int tunnel_physical_match(const char *spec, const struct sockaddr_storage *addr,
-                                        socklen_t length) {
-    const char *colon = strrchr(spec, ':');
-    if (!colon || colon == spec || !colon[1]) return 0;
-    unsigned int port = 0;
-    for (const char *p = colon + 1; *p; ++p) {
-        if (*p < '0' || *p > '9' || p - colon > 5) return 0;
-        port = port * 10 + (unsigned int)(*p - '0');
-    }
-    if (!port || port > 65535) return 0;
-    int v6 = spec[0] == '[';
-    size_t n = (size_t)(colon - spec);
-    if (v6) {
-        if (n < 3 || colon[-1] != ']') return 0;
-        ++spec;
-        n -= 2;
-    }
-    char host[INET6_ADDRSTRLEN];
-    if (!n || n >= sizeof(host)) return 0;
-    memcpy(host, spec, n);
-    host[n] = 0;
-    if (v6 && addr->ss_family == AF_INET6 && length >= sizeof(struct sockaddr_in6)) {
-        const struct sockaddr_in6 *sa = (const struct sockaddr_in6 *)addr;
-        struct in6_addr ip;
-        return inet_pton(AF_INET6, host, &ip) == 1 && !tunnel_v6_disallowed(&ip) &&
-               !sa->sin6_scope_id && ntohs(sa->sin6_port) == port &&
-               !memcmp(&ip, &sa->sin6_addr, sizeof(ip));
-    }
-    if (!v6 && addr->ss_family == AF_INET && length >= sizeof(struct sockaddr_in)) {
-        const struct sockaddr_in *sa = (const struct sockaddr_in *)addr;
-        struct in_addr ip;
-        if (inet_pton(AF_INET, host, &ip) != 1 || ntohs(sa->sin_port) != port ||
-            ip.s_addr != sa->sin_addr.s_addr) return 0;
-        if (ip.s_addr == htonl(INADDR_LOOPBACK)) return 2;
-        unsigned int first = ntohl(ip.s_addr) >> 24;
-        return first && first != 127 && first < 224;
-    }
-    return 0;
-}
-
-struct tunnel_bound_address {
-    struct sockaddr_storage address;
-    socklen_t length;
-    int matched;
-};
-
-static inline void tunnel_physical_receipt(struct tunnel_bound_address *bound, int count,
-                                           const char *marker) {
-    const char *expected = getenv("TUNNEL_PHYSICAL_BINDS");
-    if (!expected || !*marker || count < 2) _exit(125);
-    char *specs = strdup(expected);
-    if (!specs) _exit(125);
-    int matches = 0, loopback = 0;
-    for (char *spec = specs; spec; ) {
-        char *next = strchr(spec, ',');
-        if (next) *next++ = 0;
-        int matched = 0;
-        for (int i = 0; i < count; ++i) {
-            int role = tunnel_physical_match(spec, &bound[i].address, bound[i].length);
-            if (!role) continue;
-            if (matched || bound[i].matched) _exit(125);
-            matched = bound[i].matched = 1;
-            loopback += role == 2;
-            ++matches;
-        }
-        if (!matched) _exit(125);
-        spec = next;
-    }
-    free(specs);
-    if (matches != count || loopback != 1) _exit(125);
-    int fd = open(marker, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != 0 ||
-        write(fd, "1", 1) != 1 || close(fd)) _exit(125);
-}
-
-static inline void tunnel_verify_physical(const int *sockets, int count, const char *marker) {
-    if (count < 2) _exit(125);
-    struct tunnel_bound_address *bound = calloc((size_t)count, sizeof(*bound));
-    if (!bound) _exit(125);
-    for (int i = 0; i < count; ++i) {
-        bound[i].length = sizeof(bound[i].address);
-        int listening = 0;
-        socklen_t len = sizeof(listening);
-        if (getsockname(sockets[i], (struct sockaddr *)&bound[i].address, &bound[i].length) ||
-            getsockopt(sockets[i], SOL_SOCKET, SO_ACCEPTCONN, &listening, &len) ||
-            !listening) _exit(125);
-    }
-    tunnel_physical_receipt(bound, count, marker);
-    free(bound);
 }
 
 /* A successful loopback banner alone cannot establish VPN readiness. */

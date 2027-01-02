@@ -12,17 +12,52 @@ Start with a known good independent recovery path. For a first update from 4.0.x
 - Android 11+: the local TLS port is discovered by the application; do not supply a pairing code or guess an internal port.
 - Full, RuStore and Huawei: only a matching installed flavor and the corresponding official standalone APK are accepted. No AAB, split installation or cross-flavor migration. Root-only modes are unavailable on Huawei. Managed devices and app stores may impose additional restrictions; use their required installation flow.
 
+## Can I update without a cable?
+
+Yes. The APK travels over SSH to Android’s package installer. Replacing the app stops the old SSH process, so losing that connection is expected. The new APK can resume a previously enabled tunnel after `MY_PACKAGE_REPLACED`. This does not change the owner’s Stop choice or start the tunnel after a reboot.
+
+| Situation | What to do |
+| --- | --- |
+| First upgrade, including from 4.0.x, or no matching proof | Keep a separate authorized route to the same phone. USB is one option; an already connected Android Wireless Debugging transport is another. |
+| Later upgrade on a verified profile | Run `check` without `--backup-id` or `--via-backup`. Proceed over SSH alone only if the owner permits it and the result is `READY`. |
+| `BLOCKED` / `unproven_recovery` | Check the journal and profile. Recheck with independent recovery; never edit the journal to manufacture proof. |
+| `ALREADY_CURRENT` | The APK matches. Nothing was installed. See [same-version reinstalls](#same-version-reinstalls). |
+
+The client uses the last `VERIFIED` record in the same state directory, including successful SSH proof, installed digest, OS build, app UID, mode, edition and pinned identity. A manual USB install, a version number or a local SSH banner cannot substitute for that record. A new ADB transport ID is normal after reconnecting. Match the serial, model and Android user before using it. A second forward through this app is not independent.
+
 ## Operator workflow
 
 The following example is for an authorized test device with a verified independent USB transport on the same workstation. The SSH connection performs the transfer and commit; the backup ID is used for identity and safety checks only. Set variables from trusted inventory. `KEY_FILE` is a path, never the contents of a key. Keep the journal private and use the same state directory for every command on one device.
 
 ```sh
-set -- --serial "$SERIAL" --model "$MODEL" --host "$HOST" --key "$KEY_FILE" --known-hosts "$PINS" --flavor full --apk "$APK" --manifest "$MANIFEST" --backup-id "$USB_TRANSPORT_ID"
-python3 tools/adbssh_update.py check "$@"
-# Review the exact result, version and digest, then approve that operation only.
-python3 tools/adbssh_update.py apply "$@" --approve "$OPERATION"
-python3 tools/adbssh_update.py status --serial "$SERIAL"
-python3 tools/adbssh_update.py resume "$@" --approve "$OPERATION"
+# Run from a trusted checkout. With the four downloaded scripts in one
+# directory, run there and set CLIENT=./adbssh_update.py.
+CLIENT=tools/adbssh_update.py
+set -- --serial "$SERIAL" --model "$MODEL" --host "$HOST" --key "$KEY_FILE" --known-hosts "$PINS" --flavor full --apk "$APK" --manifest "$MANIFEST"
+
+# First upgrade: find the authorized transport_id in adb devices -l.
+python3 "$CLIENT" check "$@" --backup-id "$BACKUP_ID"
+```
+
+Only after `READY`, review the exact device, release and digest. Set `OPERATION` to the returned `operation` after approval. Keep the same options for `apply`.
+
+```sh
+python3 "$CLIENT" apply "$@" --backup-id "$BACKUP_ID" --approve "$OPERATION"
+```
+
+For a **later release**, set `APK` and `MANIFEST` to that release and rebuild the argument list above. Check again and use only the newly approved ID. Do not run both workflows for one release.
+
+```sh
+python3 "$CLIENT" check "$@"
+# Only after READY and approval of this specific operation:
+python3 "$CLIENT" apply "$@" --approve "$NEW_OPERATION"
+```
+
+If interrupted, read local status first. For a pending operation, use its original ID and profile; retain the verified backup option if applicable. The example below is for the SSH-only case.
+
+```sh
+python3 "$CLIENT" status --serial "$SERIAL"
+python3 "$CLIENT" resume "$@" --approve "$NEW_OPERATION"
 ```
 
 - `check` reads identity, package, signatures and available space without installing or changing phone settings. `READY` is not authorization. Supply an independently confirmed release manifest and exact APK filename. Keep Android Build Tools on PATH or specify the absolute tool paths.
@@ -33,6 +68,8 @@ python3 tools/adbssh_update.py resume "$@" --approve "$OPERATION"
 
 If SSH or Android authorization fails, verify the existing pin with the owner over a trusted independent path. Do not weaken host key checks. When the IP changes use an explicitly verified host and the same pinned alias. Do not switch off Wireless Debugging.
 
+For a nonstandard port, OpenSSH normally looks up `[host]:port` in the pinned file. Omit `--host-key-alias` for that exact default lookup. The option accepts a plain alias, not a bracketed host and port. Do not drop a distinct alias or accept a replacement key to make a check pass.
+
 ## Interrupted operations
 
 Approval includes the SHA-256 fingerprint of the client public key derived by OpenSSH, not its path. Changing the key or OS profile requires a new check and independent recovery. Private keys are not copied.
@@ -40,3 +77,11 @@ Before the durable INSTALLING barrier, resume checks the old APK and UID and clo
 For a stopped service, only shell UID 2000 with DUMP can read the saved enabled flag via the read-only agent_state provider. A missing result is not proof of Stop.
 
 When the service is absent, direct recovery requires the shell-only `get_enabled` and `get_wireless` readbacks and an explicit enabled choice. Older versions with no live diagnostics cannot prove the mode. The client blocks rather than guessing it.
+
+## Same-version reinstalls
+
+The 4.1.1 CLI has **no force-reinstall option**. Both `check` and `apply` skip identical bytes. A request to check for updates is not permission to reinstall. Do not clear the journal, alter the APK or call internal functions to bypass this behavior.
+
+In a separate, explicitly authorized Android PackageInstaller reinstall of 4.1.1 over itself, the phone had already demonstrated automatic recovery. The SSH connection dropped at commit. A new pinned SSH session confirmed the phone and shell identity, original UID, APK digest, mode and enabled choice. The installer reported `mFinalStatus=1` and `mSessionApplied=true` for that session and `lastUpdateTime` advanced. This was a cable-free reinstall, not a new version or a standard CLI `VERIFIED` record.
+
+For an identical APK, version and SHA-256 alone cannot establish that replacement happened. Compare the pre-install and post-install timestamps (`adb -t "$TRANSPORT_ID" shell dumpsys package name.krot.adbsshtunnel`) and the recorded session result where available. Verify access separately. If evidence is missing, report the result as unknown; do not issue a second commit.

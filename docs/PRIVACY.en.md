@@ -40,9 +40,9 @@ reconnecting without retaining the serial.
 - `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE` and
   `FOREGROUND_SERVICE_CONNECTED_DEVICE` support one user-started
   `connectedDevice` foreground service for the network connection to the
-  computer, with an ongoing status notification and Stop action. It starts only
-  from an explicit user action in the app or Quick Settings tile and is not
-  restored automatically after a reboot or app update. No location or
+  computer, with an ongoing status notification and Stop action. You enable it
+  in the app or Quick Settings. After an update the app can resume an enabled
+  tunnel, but not after a reboot. No location or
   special-use foreground service is used.
 - `RECEIVE_BOOT_COMPLETED` restores the sleep-timer state and, only in the full
   variant with already configured root, maintains its root controller.

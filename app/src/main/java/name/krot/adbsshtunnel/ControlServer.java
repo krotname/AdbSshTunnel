@@ -112,7 +112,10 @@ public final class ControlServer implements AutoCloseable {
             int offset = 0;
             while (offset < toRead) {
                 int read = input.read(body, offset, toRead - offset);
-                if (read < 0) break;
+                if (read < 0) {
+                    write(client, rawError(400, "bad_request", "Incomplete request body"));
+                    return;
+                }
                 offset += read;
             }
             if (closed.get()) return;

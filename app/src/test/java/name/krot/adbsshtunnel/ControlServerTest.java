@@ -20,6 +20,7 @@ public final class ControlServerTest {
     private static final String AUTH = " HTTP/1.1\r\nAuthorization: Bearer " + TOKEN + "\r\n";
     private static final String GET = "GET /v1/status" + AUTH + "\r\n";
     private final AtomicReference<Thread> worker = new AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicBoolean tunnelCalled = new java.util.concurrent.atomic.AtomicBoolean();
 
     private final ControlApi.Backend backend = (ControlApi.Backend) Proxy.newProxyInstance(
         ControlApi.Backend.class.getClassLoader(), new Class<?>[]{ControlApi.Backend.class}, (proxy, method, args) -> {
@@ -28,7 +29,9 @@ public final class ControlServerTest {
                 case "status":
                     worker.set(Thread.currentThread());
                     return Map.of();
-                case "setTunnel": return Map.of("enabled", args[0]);
+                case "setTunnel":
+                    tunnelCalled.set(true);
+                    return Map.of("enabled", args[0]);
                 default: throw new AssertionError(method.getName());
             }
         });
@@ -70,6 +73,22 @@ public final class ControlServerTest {
             assertEquals(-1, socket.getInputStream().read());
         } catch (SocketException reset) {
             // The peer may reset instead of sending EOF. A read timeout must still fail.
+        }
+    }
+
+    @Test public void slowPartialBodyCannotStarveAnotherRequestOrReachBackend() throws IOException {
+        try (ControlServer server = new ControlServer()) {
+            server.start(0, TOKEN, backend);
+            try (Socket slow = connect(server)) {
+                String partial = "PUT /v1/tunnel" + AUTH + "Content-Length: 25\r\n\r\n{\"enabled\":true}";
+                slow.getOutputStream().write(partial.getBytes(StandardCharsets.US_ASCII));
+                try (Socket fast = connect(server)) { request(fast, GET); }
+                slow.shutdownOutput();
+                String reply = new String(slow.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(reply, reply.startsWith("HTTP/1.1 400 "));
+                assertFalse(tunnelCalled.get());
+                try (Socket next = connect(server)) { request(next, GET); }
+            }
         }
     }
 

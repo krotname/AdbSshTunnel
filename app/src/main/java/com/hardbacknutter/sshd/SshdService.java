@@ -810,7 +810,7 @@ public final class SshdService extends Service {
         List<NetworkMonitor.Entry> allowed = NetworkMonitor.listenerNetworks(networks);
         if (!NetworkMonitor.sameListenerNetworks(listenerNetworks, allowed)) {
             int previous = running && activePort == desiredPort ? activePort : 0;
-            stopNative();
+            stopBindings();
             listenerNetworks = allowed;
             if (allowed.isEmpty()) events.record(R.string.recovery_network_lost);
             else if (wirelessMonitor != null && debuggingOn && wirelessEnabled()) {
@@ -1076,6 +1076,11 @@ public final class SshdService extends Service {
     }
     private void stopNative() {
         clearStartFailure();
+        stopBindings();
+    }
+
+    // Losing an address is not an explicit stop: retain the last failure until a successful bind.
+    private void stopBindings() {
         cancelRoam();
         resetRecovery();
         if (guest != null) {

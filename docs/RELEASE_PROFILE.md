@@ -2,7 +2,7 @@
 
 ## Linux
 
-- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 4.1.0.
+- Версия Linux в `linux/adb_ssh_tunnel/__init__.py` — **3.2.2**, Android 4.1.1.
 - App ID `name.krot.adbsshtunnel.linux`, Debian package `adb-ssh-tunnel`.
 - Артефакты — `adb-ssh-tunnel_3.2.2_arm64.deb` и `adb-ssh-tunnel_3.2.2_amd64.deb`,
   `SHA256SUMS` и manifest с точным source SHA, версиями зависимостей и проверками.
@@ -39,8 +39,8 @@
 | Репозиторий | `krotname/AdbSshTunnel`, public, main |
 | Страница продукта | Публичный репозиторий https://github.com/krotname/AdbSshTunnel; README — основной лендинг, отдельный сайт не используется |
 | Package | `name.krot.adbsshtunnel` |
-| Версия Android | `app/build.gradle` 4.1.0 (SemVer 2.0.0) |
-| Android versionCode | 56; 55 — опубликованная версия 4.0.2 |
+| Версия Android | `app/build.gradle` 4.1.1 (SemVer 2.0.0) |
+| Android versionCode | 57; 56 — версия 4.1.0 |
 | Foreground service | Один `connectedDevice`-тип для запущенного пользователем сетевого туннеля к компьютеру; `FOREGROUND_SERVICE_LOCATION` и `FOREGROUND_SERVICE_SPECIAL_USE` не объявляются |
 | Android | API 29 / Android 10 и новее; Android 10 без root — ручное включение ADB через USB после перезагрузки, с обязательным RSA; штатная беспроводная отладка — с Android 11 |
 | APK | Три варианта `full`, `rustore` и `huawei`, каждый с armeabi-v7a, arm64-v8a и x86_64; package и ключ подписи общие |
@@ -112,9 +112,9 @@ secrets для подписи не требуются и не должны со�
 отдельно, вне сборочного процесса, постоянным PKCS12 из Vaultwarden через
 `apksigner` с проверкой сертификата
 `dc2e82bcffeb5bed6cdc2f0a6db12368a9437bd307deb79b7730f58dd523fee0`, package
-`name.krot.adbsshtunnel`, версии 4.1.0 с versionCode 56 и канонического имени
-`ADB-SSH-Tunnel-4.1.0-huawei.apk`. Публикация GitHub Release выполняется после
-этой внешней проверки. В 4.1.0 публикуются три подписанных APK: full,
+`name.krot.adbsshtunnel`, версии 4.1.1 с versionCode 57 и канонического имени
+`ADB-SSH-Tunnel-4.1.1-huawei.apk`. Публикация GitHub Release выполняется после
+этой внешней проверки. В 4.1.1 публикуются три подписанных APK: full,
 rustore и huawei. AAB не включается в публичный комплект.
 
 По решению владельца `OWN-R-20261026-ANDROID-SIGNING-CANON` закреплённый выше
@@ -144,7 +144,7 @@ SSH с прежним ключом, видимость закрытой сети
 панелей и новый SSH-вход после освобождения idle-потоков. Не подменять
 замер приложения общим расходом телефона или размером APK.
 
-Для 4.1.0 (код 56) отдельно проверить на Pixel 20 последовательных разрывов и
+Для 4.1.1 (код 57) отдельно проверить на Pixel 20 последовательных разрывов и
 восстановлений, отметить тип каждого отказа, измерять до подтверждённой команды
 ADB, ориентир — 30 секунд после доступности сети. Свежий вход не доказывает
 разрыв самого Wi-Fi. Проверить новый процесс при выходе сервера, явную остановку,

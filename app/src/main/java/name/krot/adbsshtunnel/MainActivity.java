@@ -785,6 +785,8 @@ public final class MainActivity extends AppCompatActivity {
     private void showDiagnostics() {
         if (refreshDiagnostics != null || isFinishing() || isDestroyed()) return;
         Pane pane = new Pane(R.drawable.ic_diagnostics, Look.BLUE, s(R.string.diagnostics_title));
+        para(pane.body, getString(R.string.about_version,
+            BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"));
         TextView tunnel = diagnosticField(pane.body, R.string.diagnostics_tunnel);
         TextView ssh = diagnosticField(pane.body, R.string.diagnostics_ssh);
         TextView adb = diagnosticField(pane.body, R.string.diagnostics_adb);

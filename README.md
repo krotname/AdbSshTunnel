@@ -53,7 +53,7 @@ that can reach the tunnel.
 [Setup guide](docs/USAGE.md) ·
 [Ask a question](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 4.1.0** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 4.1.1** · **GPL-3.0**
 
 [Agent-assisted tunnel upgrades](docs/AGENT_UPDATE.md): verify the signed APK, approve the exact operation and check a fresh SSH login after replacement. The initial transition requires an independent recovery path.
 

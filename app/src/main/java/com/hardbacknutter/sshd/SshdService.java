@@ -444,7 +444,8 @@ public final class SshdService extends Service {
             return START_NOT_STICKY;
         }
         boolean guardReady = intent != null && Distribution.get().guardReady(intent);
-        if (!restoring && !guardReady) chrome.sync();
+        // Restore the opted-in binding, not the separate boot launch.
+        if (!guardReady) chrome.sync();
         // Retry a pending guard check or failed ADB probe after the controller
         // becomes ready. Reconcile keeps healthy servers and pending probes intact.
         if (guardReady && networkMonitor != null && Distribution.get().rootMode(this)) {

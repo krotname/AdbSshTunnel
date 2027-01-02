@@ -38,3 +38,5 @@ If SSH or Android authorization fails, verify the existing pin with the owner ov
 Approval includes the SHA-256 fingerprint of the client public key derived by OpenSSH, not its path. Changing the key or OS profile requires a new check and independent recovery. Private keys are not copied.
 Before the durable INSTALLING barrier, resume checks the old APK and UID and closes an interrupted request as FAILED. Android expires uncommitted orphan sessions; the client never cancels a session by a stale numeric ID. Run check again and approve the new operation. After the barrier a missing reply never permits automatic retry.
 For a stopped service, only shell UID 2000 with DUMP can read the saved enabled flag via the read-only agent_state provider. A missing result is not proof of Stop.
+
+When the service is absent, direct recovery requires the shell-only `get_enabled` and `get_wireless` readbacks and an explicit enabled choice. Older versions with no live diagnostics cannot prove the mode. The client blocks rather than guessing it.

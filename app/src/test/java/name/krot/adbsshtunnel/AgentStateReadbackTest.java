@@ -38,6 +38,12 @@ public final class AgentStateReadbackTest {
         }
     }
 
+    @Test public void savedModeIsAlsoRestrictedToTheShell() {
+        assertTrue(AgentStateReadback.read(2000, true, "get_wireless", null, () -> false, () -> true));
+        assertThrows(SecurityException.class, () -> AgentStateReadback.read(10000, true,
+            "get_wireless", null, () -> false, AgentStateReadbackTest::forbidden));
+    }
+
     @Test public void unavailableSettingsAreNotReportedAsDisabled() {
         assertThrows(IllegalStateException.class, () -> AgentStateReadback.read(2000, true,
             "get_enabled", null, () -> false, () -> { throw new IllegalStateException(); }));

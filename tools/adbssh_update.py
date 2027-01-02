@@ -87,6 +87,12 @@ class Journal:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
+            if os.name == "posix":
+                directory = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
         finally:
             Path(tmp).unlink(missing_ok=True)
 
@@ -131,7 +137,10 @@ def rescue(link, cfg):
     link.check()
     tid = int(link.target.removeprefix("@"))
     import subprocess
-    p = subprocess.run([cfg["adb"], "devices", "-l"], timeout=8, capture_output=True, text=True, check=True)
+    try:
+        p = subprocess.run([cfg["adb"], "devices", "-l"], timeout=8, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        raise RuntimeError("invalid_rescue") from None
     entries = [s.split() for s in p.stdout.splitlines() if "transport_id:" + str(tid) in s.split()]
     require(len(entries) == 1 and entries[0][1] == "device", "invalid_rescue")
     endpoint = entries[0][0]
@@ -143,9 +152,21 @@ def rescue(link, cfg):
     return "platform_tls"
 
 
+def source_mode(link):
+    mode = service_state(link)
+    if mode != "unknown" or link.transport != "direct":
+        return mode
+    uri = "content call --user 0 --uri content://" + PACKAGE + ".agent_state --method "
+    if link.shell(uri + "get_enabled").strip() != "Result: Bundle[{enabled=true}]":
+        return "unknown"
+    answer = link.shell(uri + "get_wireless").strip()
+    return {"Result: Bundle[{wireless=true}]": "wireless",
+            "Result: Bundle[{wireless=false}]": "root"}.get(answer, "unknown")
+
+
 def check_ready(link, cfg):
     state = package_state(link)
-    mode = service_state(link)
+    mode = source_mode(link)
     require(link.shell("getprop ro.adb.secure").strip() == "1", "secure_adb_required")
     sdk = int(link.shell("getprop ro.build.version.sdk").strip())
     abis = link.shell("getprop ro.product.cpu.abilist").strip().split(",")
@@ -321,7 +342,7 @@ def execute(cfg, journal):
             def stage(name, session_id):
                 if name == "INSTALLING":
                     require(pin == identity_pin(cfg), "profile_changed")
-                    require(package_state(link) == original and service_state(link) == mode, "source_changed")
+                    require(package_state(link) == original and source_mode(link) == mode, "source_changed")
                     require(device_profile(link, cfg, release, original, mode) == capability, "profile_changed")
                     if independent:
                         require(rescue(independent, cfg) == backup, "rescue_lost")

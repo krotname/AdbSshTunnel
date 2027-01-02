@@ -59,6 +59,7 @@ class ProtocolTest(unittest.TestCase):
         self.client = "original"
         self.mock("client_fingerprint", lambda cfg: self.client)
         self.mock("connection", self.connection)
+        self.real_rescue = updater.rescue
         self.mock("rescue", lambda *args: "usb")
         self.mock("check_ready", self.ready)
         self.mock("install", self.install)
@@ -101,6 +102,23 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "approval_mismatch"):
             self.go("apply", approve=op + "0")
         self.assertFalse(self.sessions)
+
+    def test_absent_service_requires_explicit_enabled_and_mode(self):
+        self.phone.transport = "direct"
+        for enabled, mode, expected in [("true", "true", "wireless"), ("true", "false", "root"),
+                                        ("false", "true", "unknown"), ("true", "?", "unknown")]:
+            replies = ["", "Result: Bundle[{enabled=" + enabled + "}]",
+                       "Result: Bundle[{wireless=" + mode + "}]"]
+            with patch.object(self.phone, "shell", side_effect=replies):
+                self.assertEqual(updater.source_mode(self.phone), expected)
+
+    def test_backup_command_error_is_normalized(self):
+        import subprocess
+        for error in (subprocess.TimeoutExpired("adb", 8), subprocess.CalledProcessError(1, "adb")):
+            with patch("subprocess.run", side_effect=error):
+                with self.assertRaisesRegex(RuntimeError, "invalid_rescue"):
+                    self.real_rescue(self.phone, self.cfg)
+
 
     def test_huawei_diagnostic(self):
         for value, mode in [("true adb_mode=wireless", "wireless"), ("false adb_mode=wireless", "disabled"),

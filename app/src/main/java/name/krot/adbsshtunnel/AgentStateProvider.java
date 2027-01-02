@@ -17,12 +17,13 @@ public final class AgentStateProvider extends ContentProvider {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         Context context = java.util.Objects.requireNonNull(getContext());
         // ContentProvider.call does not automatically enforce the read permission.
-        boolean enabled = AgentStateReadback.read(Binder.getCallingUid(),
+        boolean wireless = "get_wireless".equals(method);
+        boolean value = AgentStateReadback.read(Binder.getCallingUid(),
             context.checkCallingPermission(Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED,
             method, arg, () -> extras != null && !extras.isEmpty(),
-            () -> Settings.prefs(context).getAll().get("enabled"));
+            () -> wireless ? !Distribution.get().rootMode(context) : Settings.prefs(context).getAll().get("enabled"));
         Bundle result = new Bundle(1);
-        result.putBoolean("enabled", enabled);
+        result.putBoolean(wireless ? "wireless" : "enabled", value);
         return result;
     }
 

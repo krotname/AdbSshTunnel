@@ -1,6 +1,8 @@
 """One update attempt: a fresh pinned SSH tunnel or an explicit live ADB transport."""
 
+import base64
 from contextlib import contextmanager
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -35,6 +37,36 @@ def _profile(config, field):
     except (ValueError, OSError, RuntimeError):
         pass
     raise RuntimeError("configuration")
+
+
+def client_fingerprint(config: dict) -> str:
+    """Derive the public key from the configured identity, never a stale .pub file."""
+    if not isinstance(config, dict):
+        raise RuntimeError("configuration")
+    ssh = Path(_text(config, "ssh"))
+    if not ssh.is_absolute():
+        raise RuntimeError("configuration")
+    keygen = ssh.with_name("ssh-keygen.exe" if ssh.suffix.lower() == ".exe" else "ssh-keygen")
+    timeout = _integer(config.get("timeout", 30), 86400)
+    try:
+        result = subprocess.run([str(keygen), "-y", "-P", "", "-f", _profile(config, "key")],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=timeout, creationflags=_HIDDEN)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("timeout") from None
+    except OSError:
+        raise RuntimeError("configuration") from None
+    fields = result.stdout.strip().split(maxsplit=2)
+    if result.returncode or len(fields) < 2:
+        raise RuntimeError("auth")
+    try:
+        blob = base64.b64decode(fields[1], validate=True)
+    except ValueError:
+        raise RuntimeError("auth") from None
+    prefix = len(fields[0]).to_bytes(4, "big") + fields[0]
+    if not blob.startswith(prefix) or len(blob) <= len(prefix):
+        raise RuntimeError("auth")
+    return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode("ascii").rstrip("=")
 
 
 def _ssh(config, port, timeout):
@@ -74,17 +106,27 @@ def _failure(message):
 
 
 @contextmanager
-def _tunnel(args, timeout):
+def _tunnel(args, timeout, expected):
     ready = threading.Event()
     error = None
     authenticated = False
 
     def drain():
         nonlocal error, authenticated
+        accepted = expected is None
         # OpenSSH logs this after authentication AND binding with ExitOnForwardFailure.
         # A successful TCP probe alone could belong to a racing local listener.
         for line in proc.stderr:
-            if line.startswith(b"debug1: Entering interactive session."):
+            if expected and line.startswith(b"debug1: Server accepts key:"):
+                match = re.search(rb" (SHA256:[A-Za-z0-9+/]{43})(?: explicit)?$", line.rstrip())
+                if not match or match[1] != expected:
+                    error = "auth"
+                    ready.set()
+                else:
+                    accepted = True
+            elif line.startswith(b"debug1: Entering interactive session."):
+                if not accepted:
+                    error = "auth"
                 authenticated = True
                 ready.set()
             elif not line.startswith(b"debug") and error not in ("auth", "host_key"):
@@ -234,7 +276,13 @@ def connection(config: dict, backup: bool = False):
         else:
             port = _port()
             args = _ssh(config, port, client.timeout)
-            with _tunnel(args, client.timeout) as client.proc:
+            expected = None
+            if "expected_client" in config:
+                fingerprint = _text(config, "expected_client")
+                if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", fingerprint):
+                    raise RuntimeError("configuration")
+                expected = fingerprint.encode("ascii")
+            with _tunnel(args, client.timeout, expected) as client.proc:
                 with client._attach(f"127.0.0.1:{port}"):
                     client.check()
                     yield client

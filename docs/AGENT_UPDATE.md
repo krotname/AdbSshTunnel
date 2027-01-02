@@ -32,3 +32,9 @@ python3 tools/adbssh_update.py resume "$@" --approve "$OPERATION"
 - Exit 0 means READY, ALREADY_CURRENT, INSTALLED_DISABLED or VERIFIED; always check the status field. Other results return 2. The polling window defaults to 30 seconds plus bounded subprocess time. No background task or permanent forward is left behind.
 
 If SSH or Android authorization fails, verify the existing pin with the owner over a trusted independent path. Do not weaken host key checks. When the IP changes use an explicitly verified host and the same pinned alias. Do not switch off Wireless Debugging.
+
+## Interrupted operations
+
+Approval includes the SHA-256 fingerprint of the client public key derived by OpenSSH, not its path. Changing the key or OS profile requires a new check and independent recovery. Private keys are not copied.
+Before the durable INSTALLING barrier, resume checks the old APK and UID and closes an interrupted request as FAILED. Android expires uncommitted orphan sessions; the client never cancels a session by a stale numeric ID. Run check again and approve the new operation. After the barrier a missing reply never permits automatic retry.
+For a stopped service, only shell UID 2000 with DUMP can read the saved enabled flag via the read-only agent_state provider. A missing result is not proof of Stop.

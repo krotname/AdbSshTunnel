@@ -9,6 +9,8 @@ import adbssh_update as updater
 
 
 class Phone:
+    choice = "unknown"
+
     def __init__(self):
         self.code = 55
         self.version = "4.0.2"
@@ -32,6 +34,7 @@ class Phone:
         if cmd.startswith("sha256sum "): return self.digest + "  " + cmd.split()[1]
         if cmd.startswith("dumpsys activity service"):
             return "ssh_enabled=true root_mode=" + ("true" if self.mode == "root" else "false")
+        if cmd.startswith("content call "): return self.choice
         if cmd == "id -u": return "2000"
         if cmd == "getprop ro.build.fingerprint": return "same-system"
         raise AssertionError(cmd)
@@ -53,6 +56,8 @@ class ProtocolTest(unittest.TestCase):
         self.ssh_count = 0
         self.release = dict(before_version="4.0.2", before_code=55, version="4.1.0", code=56,
                             sha256="b" * 64, bytes=1024, certificate_sha256="c" * 64, flavor="full", current=False)
+        self.client = "original"
+        self.mock("client_fingerprint", lambda cfg: self.client)
         self.mock("connection", self.connection)
         self.mock("rescue", lambda *args: "usb")
         self.mock("check_ready", self.ready)
@@ -96,6 +101,54 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "approval_mismatch"):
             self.go("apply", approve=op + "0")
         self.assertFalse(self.sessions)
+
+    def test_huawei_diagnostic(self):
+        for value, mode in [("true adb_mode=wireless", "wireless"), ("false adb_mode=wireless", "disabled"),
+                            ("true adb_mode=other", "unknown"), ("true root_mode=truex", "unknown")]:
+            with patch.object(self.phone, "shell", return_value="  ssh_enabled=" + value + "\n"):
+                self.assertEqual(updater.service_state(self.phone), mode)
+
+    def test_recovery_before_commit_requires_fresh_approval(self):
+        for boundary in ("PREPARING", "CREATED", "STAGED"):
+            def crash(*args):
+                if boundary != "PREPARING":
+                    args[-1](boundary, 91)
+                raise RuntimeError("crash")
+            self.mock("install", crash)
+            op = self.go()["operation"]
+            with self.assertRaisesRegex(RuntimeError, "crash"):
+                self.go("apply", approve=op)
+            self.assertEqual(self.go("resume", approve=op)["status"], "FAILED")
+            self.assertNotEqual(self.go()["operation"], op)
+            with self.assertRaisesRegex(ValueError, "approval_mismatch"):
+                self.go("apply", approve=op)
+        self.mock("install", self.install)
+        self.assertEqual(self.go("apply", approve=self.go()["operation"])["status"], "VERIFIED")
+
+    def test_rejected_session_requires_new_operation(self):
+        self.mock("install", lambda *args: dict(status="FAILED", reason="commit_rejected", session_id=44))
+        op = self.go()["operation"]
+        self.assertEqual(self.go("apply", approve=op)["status"], "FAILED")
+        self.assertNotEqual(self.go()["operation"], op)
+
+    def test_rotated_key_invalidates_approval(self):
+        op = self.go()["operation"]
+        self.client = "other"
+        with self.assertRaisesRegex(ValueError, "approval_mismatch"):
+            self.go("apply", approve=op)
+        self.assertEqual(self.sessions, [])
+
+    def test_disabled_proven_only_by_direct_explicit_result(self):
+        def offline(*args):
+            result = self.install(*args)
+            self.phone.up = False
+            return result
+        self.mock("install", offline)
+        op = self.go()["operation"]
+        self.assertEqual(self.go("apply", approve=op)["status"], "INSTALLED_NOT_REACHABLE")
+        with patch.object(Phone, "choice", "Result: Bundle[{enabled=false}]"):
+            self.assertEqual(self.go("resume", approve=op)["status"], "INSTALLED_DISABLED")
+        self.assertEqual(len(self.sessions), 1)
 
     def test_current_version_never_installs(self):
         self.release["current"] = True

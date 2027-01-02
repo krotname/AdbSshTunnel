@@ -15,6 +15,9 @@ PROFILE = dict(adb="fake-adb", ssh="fake-ssh", host="phone.example", serial="SER
                key=__file__, known_hosts=__file__)
 
 
+FINGERPRINT = "SHA256:gnDfULwoGkHCZ0cpikt5ZjeLoa9Yyo7dmFepI3UZQWc"
+
+
 class Process:
     def __init__(self, logs):
         self.stderr = io.BytesIO(logs)
@@ -137,6 +140,39 @@ class ConnectionTest(unittest.TestCase):
                 self.fail()
         self.ssh.assert_not_called()
         self.assertFalse(self.commands)
+
+    def test_client_fingerprint(self):
+        profile = dict(PROFILE, ssh=str(Path(__file__).with_name("ssh.exe").absolute()))
+        line = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD comment\n"
+        with patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, line)
+            self.assertEqual(update.client_fingerprint(profile), FINGERPRINT)
+            args = run.call_args.args[0]
+            self.assertEqual(args, [str(Path(profile["ssh"]).with_name("ssh-keygen.exe")),
+                                    "-y", "-P", "", "-f", Path(__file__).resolve().as_posix()])
+            for stream in ("stdin", "stderr"):
+                self.assertEqual(run.call_args.kwargs[stream], subprocess.DEVNULL)
+            for code, output in ((1, line), (0, b"bad"), (0, b"key !!!"), (0, b"key YWJj")):
+                run.return_value = subprocess.CompletedProcess([], code, output)
+                with self.assertRaisesRegex(RuntimeError, "^auth$"):
+                    update.client_fingerprint(profile)
+        with self.assertRaisesRegex(RuntimeError, "^configuration$"):
+            update.client_fingerprint(PROFILE)
+
+    def test_server_accepts_exact_key_before_ready(self):
+        profile = dict(PROFILE, expected_client=FINGERPRINT)
+        ready = self.log
+        accepted = f"debug1: Server accepts key: path name ED25519 {FINGERPRINT} explicit\n".encode()
+        for log in (ready, ready + accepted, accepted.replace(b"accepts", b"offers") + ready,
+                    accepted.replace(b"SHA256:", b"SHA256:X") + ready,
+                    accepted.replace(FINGERPRINT.encode(), b"SHA256:" + b"A" * 43) + ready):
+            self.log = log
+            with self.assertRaisesRegex(RuntimeError, "^auth$"), update.connection(profile):
+                self.fail()
+        self.assertFalse(self.commands)
+        self.log = accepted + ready
+        with update.connection(profile) as client:
+            self.assertEqual(client.transport, "ssh")
 
     def test_ssh_errors_are_redacted(self):
         for log, category in ((b"Host key verification failed", "host_key"), (b"Permission denied", "auth"),

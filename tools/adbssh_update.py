@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from update_artifact import verify_update
-from update_connection import connection
+from update_connection import client_fingerprint, connection
 from update_session import install
 
 PACKAGE = "name.krot.adbsshtunnel"
@@ -109,12 +109,13 @@ def package_state(link):
 
 def service_state(link):
     text = link.shell("dumpsys activity service " + SERVICE)
-    flags = re.search(r"ssh_enabled=(true|false) root_mode=(true|false)", text)
-    if not flags:
+    flags = re.findall(r"(?m)^[ \t]*ssh_enabled=(true|false) (?:root_mode=(true|false)|adb_mode=wireless)[ \t]*$", text)
+    if len(flags) != 1:
         return "unknown"
-    if flags[1] == "false":
+    enabled, root = flags[0]
+    if enabled == "false":
         return "disabled"
-    return "root" if flags[2] == "true" else "wireless"
+    return "root" if root == "true" else "wireless"
 
 
 def device_profile(link, config, release, state, mode):
@@ -122,7 +123,7 @@ def device_profile(link, config, release, state, mode):
     require(build and mode in ("root", "wireless"), "unconfirmed_running_mode")
     return fingerprint(config["serial"], config["model"], state["uid"], build, mode,
                        release["flavor"], release["certificate_sha256"], digest(config["known_hosts"]),
-                       config.get("host_key_alias") or config["host"], 1)
+                       identity_pin(config), 2)
 
 
 def rescue(link, cfg):
@@ -174,7 +175,17 @@ def confirmed(link, record):
 
 def identity_pin(cfg):
     return fingerprint(cfg["serial"], cfg["model"], cfg.get("host_key_alias") or cfg["host"],
-                       digest(cfg["known_hosts"]), str(cfg["key"]))
+                       digest(cfg["known_hosts"]), client_fingerprint(cfg), cfg.get("ssh_port", 19191))
+
+
+def pinned(cfg):
+    return dict(cfg, expected_client=client_fingerprint(cfg))
+
+
+def owner_disabled(link):
+    reply = link.shell("content call --user 0 --uri content://" + PACKAGE +
+                       ".agent_state --method get_enabled")
+    return reply.strip() == "Result: Bundle[{enabled=false}]"
 
 
 def output(row):
@@ -186,7 +197,20 @@ def output(row):
 def finish(journal, cfg, row):
     # Reconciliation never creates another installer session. A missing SSH
     # connection cannot by itself tell us whether the OS replaced the APK.
+    cfg = pinned(cfg)
     require(row["pin"] == identity_pin(cfg), "profile_changed")
+    if row["status"] in {"PREPARING", "CREATED", "STAGED"}:
+        # The durable INSTALLING barrier was never crossed. A stale numeric
+        # id is not proof of ownership: leave orphan cleanup to Android.
+        with connection(cfg, backup=bool(cfg.get("backup_id"))) as link:
+            if link.transport == "direct":
+                rescue(link, cfg)
+            link.check()
+            require(not confirmed(link, row), "unexpected_package")
+            require(row["pin"] == identity_pin(cfg), "profile_changed")
+            row.update(status="FAILED", reason="interrupted_before_commit")
+            journal.save(row)
+            return output(row)
     started = time.monotonic()
     deadline = started + cfg["wait"]
     installed = row.get("installed_version") == row["version"]
@@ -203,6 +227,7 @@ def finish(journal, cfg, row):
                     mode = service_state(fresh)
                     if mode == row["mode"] and fresh.shell("id -u").strip() == "2000":
                         fresh.check()
+                        require(row["pin"] == identity_pin(cfg), "profile_changed")
                         row.update(status="VERIFIED", reason="fresh_ssh_adb", ssh_verified=True,
                                    elapsed_ms=round(1000 * (time.monotonic() - started)))
                         journal.save(row)
@@ -218,14 +243,14 @@ def finish(journal, cfg, row):
         if remaining <= 0:
             break
         time.sleep(min(2.0, remaining))
-    if cfg.get("backup_id") and not installed:
+    if cfg.get("backup_id"):
         try:
             with connection(cfg, backup=True) as direct:
                 rescue(direct, cfg)
                 if confirmed(direct, row):
                     installed = True
                     row["installed_version"] = row["version"]
-                    if service_state(direct) == "disabled":
+                    if owner_disabled(direct):
                         row.update(status="INSTALLED_DISABLED", reason="disabled")
                         journal.save(row)
                         return output(row)
@@ -255,6 +280,8 @@ def execute(cfg, journal):
             return finish(journal, cfg, previous)
         if previous.get("status") in PENDING:
             return dict(output(previous), reason="resume_required")
+        cfg = pinned(cfg)
+        pin = identity_pin(cfg)
         with contextlib.ExitStack() as stack:
             independent = None
             backup = "none"
@@ -270,16 +297,14 @@ def execute(cfg, journal):
                 if independent:
                     require(link.target != independent.target, "same_transport")
             original, mode, release = check_ready(link, cfg)
-            pin = identity_pin(cfg)
-            op = fingerprint(pin, original["sha256"], release["sha256"], mode, backup,
-                             cfg.get("via_backup", False), release["flavor"])
+            require(pin == identity_pin(cfg), "profile_changed")
+            capability = device_profile(link, cfg, release, original, mode) if not release["current"] else None
+            op = fingerprint(pin, capability, original["sha256"], release["sha256"], mode, backup,
+                             cfg.get("via_backup", False), release["flavor"], previous.get("operation"))
             row = dict(release, operation=op, pin=pin, mode=mode, backup=backup, uid=original["uid"],
                        previous_sha256=original["sha256"], ssh_verified=False)
             if release["current"]:
                 return output(dict(row, status="ALREADY_CURRENT", installed_version=original["version"]))
-            if previous.get("operation") == op and previous.get("status") == "FAILED":
-                return output(previous)
-            capability = device_profile(link, cfg, release, original, mode)
             row["profile"] = capability
             # Do not assume an OEM allows unattended foreground-service restarts.
             proved = (previous.get("status") == "VERIFIED" and previous.get("ssh_verified") is True
@@ -297,6 +322,7 @@ def execute(cfg, journal):
                 if name == "INSTALLING":
                     require(pin == identity_pin(cfg), "profile_changed")
                     require(package_state(link) == original and service_state(link) == mode, "source_changed")
+                    require(device_profile(link, cfg, release, original, mode) == capability, "profile_changed")
                     if independent:
                         require(rescue(independent, cfg) == backup, "rescue_lost")
                 row.update(status=name, session_id=session_id, reason="install_session")

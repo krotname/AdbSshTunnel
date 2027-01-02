@@ -34,6 +34,13 @@ public enum ListenerFailure {
         } catch (IOException | SecurityException ignored) { return fallback; }
     }
 
+    /** A stop or replacement may finish while the old exit notification is queued. */
+    public static ListenerFailure onExit(Object current, int generation, Object exited, int ticket,
+                                         boolean wasReady, ListenerFailure cause) {
+        if (current == null || current != exited || generation != ticket) return NONE;
+        return wasReady ? EXIT : cause;
+    }
+
     public boolean routeSensitive() {
         return this == POLICY || this == NETWORK || this == ADDRESS || this == BIND
                 || this == PROCESS || this == TIMEOUT;

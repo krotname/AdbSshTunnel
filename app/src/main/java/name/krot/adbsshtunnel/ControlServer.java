@@ -125,8 +125,9 @@ public final class ControlServer implements AutoCloseable {
 
     /** Reads request line and headers up to the empty line; null for a malformed request. */
     static String readHead(InputStream input) throws IOException {
-        byte[] data = new byte[MAX_HEADER];
-        for (int i = 0; i < data.length; i++) {
+        byte[] data = new byte[512];
+        for (int i = 0; i < MAX_HEADER; i++) {
+            if (i == data.length) data = java.util.Arrays.copyOf(data, MAX_HEADER);
             // Do not read past the terminator: the body is read separately on the same stream.
             if (input.read(data, i, 1) != 1) return null;
             if (i >= 3 && data[i - 3] == '\r' && data[i - 2] == '\n'

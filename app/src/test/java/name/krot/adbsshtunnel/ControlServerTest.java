@@ -38,7 +38,7 @@ public final class ControlServerTest {
     }
 
     @Test public void headerLimitIncludesTheTerminatorAndNeverConsumesBody() throws IOException {
-        for (int length : new int[]{4, 8191, 8192}) {
+        for (int length : new int[]{4, 80, 511, 512, 513, 514, 515, 516, 8191, 8192}) {
             String head = "x".repeat(length - 4) + "\r\n\r\n";
             ByteArrayInputStream input = stream(head + "body");
             assertEquals(head, ControlServer.readHead(input));

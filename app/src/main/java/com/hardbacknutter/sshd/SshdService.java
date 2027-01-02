@@ -989,8 +989,11 @@ public final class SshdService extends Service {
                         stopped.countDown();
                         if (interrupted) Thread.currentThread().interrupt();
                         main.post(() -> {
-                                serverProcess = null;
-                                launchFailed("SSH exited; enable the tunnel to retry", running ? ListenerFailure.EXIT : cause);
+                            ListenerFailure failureReason = ListenerFailure.onExit(
+                                    serverProcess, generation, startedProcess, token, running, cause);
+                            if (failureReason == ListenerFailure.NONE) return;
+                            serverProcess = null;
+                            launchFailed("SSH exited; enable the tunnel to retry", failureReason);
                         });
                     }, "ssh-exit").start();
                     probes.execute(() -> {

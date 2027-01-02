@@ -18,6 +18,16 @@ public class ListenerFailureTest {
         return f;
     }
 
+    @Test public void staleExitCannotConsumeTheNewListenersBudget() {
+        Object old = new Object(), current = new Object();
+        ListenerFailure error = ListenerFailure.POLICY;
+        assertEquals(ListenerFailure.NONE, ListenerFailure.onExit(null, 4, old, 4, true, error));
+        assertEquals(ListenerFailure.NONE, ListenerFailure.onExit(current, 4, old, 4, false, error));
+        assertEquals(ListenerFailure.NONE, ListenerFailure.onExit(old, 5, old, 4, true, error));
+        assertEquals(ListenerFailure.POLICY, ListenerFailure.onExit(old, 4, old, 4, false, error));
+        assertEquals(ListenerFailure.EXIT, ListenerFailure.onExit(old, 4, old, 4, true, error));
+    }
+
     @Test public void onlyExactMarkerIsReady() throws Exception {
         assertTrue(ListenerFailure.ready(null)); // guest
         assertTrue(ListenerFailure.ready(receipt("1")));

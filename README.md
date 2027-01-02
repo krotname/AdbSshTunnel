@@ -18,8 +18,10 @@ First inspect connected devices and identify the intended phone precisely.
 If several devices are present or the connection method is unclear, ask me.
 
 Preserve the only working path. Identify what each forward leads to. Never cycle the
-tile, debugging or Wi-Fi to diagnose a missing port. Before updating the tunnel
-app or switching networks, verify an independent path to the same phone.
+tile, debugging or Wi-Fi to diagnose a missing port. Read docs/AGENT_UPDATE.md
+before upgrading. Require a verified independent path for network changes
+and first upgrades. Only a matching VERIFIED client record permits a later
+SSH-only upgrade under the owner’s policy. Never force a reinstall.
 Check the current connect port before asking for pairing again.
 
 For Wi-Fi, use ADB SSH Tunnel with a dedicated SSH key, verify the server's
@@ -55,7 +57,7 @@ that can reach the tunnel.
 
 **Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Version 4.1.1** · **GPL-3.0**
 
-[Agent-assisted tunnel upgrades](docs/AGENT_UPDATE.md): verify the signed APK, approve the exact operation and check a fresh SSH login after replacement. The initial transition requires an independent recovery path.
+[Update over SSH](docs/AGENT_UPDATE.md) with a signed APK and explicit approval. The first upgrade needs an independent recovery path; later upgrades can run without USB on a verified profile. An identical APK returns `ALREADY_CURRENT` without installing.
 
 ## One phone and a laptop. No server.
 
@@ -65,7 +67,7 @@ The [separate developer tool](developer/agent-diagnostics/README.md) is **only f
 
 **Connection diagnostics** shows the last known network, ADB and local SSH results separately. Opening it does not restart the tunnel. After Wi-Fi or VPN changes, verify remote access from your computer too.
 
-**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
+**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Replacing the APK interrupts SSH. Starting with 4.1.0, Android can restart a previously enabled tunnel. Keep a recovery path for the first upgrade and verify a new login afterwards.
 
 3.0 requires hybrid post-quantum SSH key exchange. Use OpenSSH 9.9+ for
 ML-KEM-768/X25519; Android also accepts SNTRUP761/X25519. Existing host and
@@ -219,7 +221,7 @@ See the [recovery setup and its limits](docs/USAGE.md#without-root) before enabl
 - New installations start with empty network allowlists. Explicitly allow a network before expecting an SSH listener.
 - Root ADB mode (full and RuStore builds only) reads the connected Wi-Fi SSID through root without location permissions or the location toggle. Trusted-network rules still apply; a failed or stale root read closes Wi-Fi access. Without root, Android needs location permission and its location toggle. The app uses no location foreground service; background location ("Allow all the time") is needed to keep reading the SSID while the window is hidden and after reboot. The app does not request GPS coordinates. Mobile operator identification needs phone-state permission.
 - Physical networks with a usable global or unique-local IPv6 address are supported alongside IPv4, including IPv6-only Wi-Fi and mobile networks. Root-mode Wi-Fi identity snapshots remain IPv4-bound; the root-free Huawei build has no such dependency.
- - While the tunnel is on, the app runs one user-started `connectedDevice` foreground service for the network connection to your computer. It shows an ongoing status notification with a Stop action. The service starts only when you enable the tunnel in the app or its Quick Settings tile; it is not restored automatically after a reboot or app update. It is neither a location nor a special-use foreground service.
+ - While the tunnel is on, the app runs one user-started `connectedDevice` foreground service for the network connection to your computer. It shows an ongoing status notification with a Stop action. Enable the tunnel in the app or its Quick Settings tile. After an app update, the new version can resume that choice. A reboot still requires you to enable the tunnel again. It is neither a location nor a special-use foreground service.
 - Android may disable Wireless Debugging after reboot or a network change and may require network confirmation or pairing again.
 - This is an ADB-only SSH tunnel. SSH shell, PTY, SSH file transfer, SSH agent/X11 and reverse forwarding are disabled; other forwarding targets are rejected. Authorized ADB commands, including `adb shell`, remain available.
 - Mobile access needs a reachable route to the phone. Carrier NAT can prevent incoming connections; the app does not provide a relay or configure a VPN.

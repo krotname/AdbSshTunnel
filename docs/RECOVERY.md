@@ -33,7 +33,7 @@ Host my-phone
 
 ## SSH did not start
 
-An enabled Wireless Debugging switch is not proof that the SSH server started. Check the error details and the last failure category before retrying. `POLICY` means Android refused physical network selection; review the VPN or device policy with its owner. A VPN address by itself does not prove a policy denial. `NETWORK` or `ADDRESS` points to an unavailable network or binding; `BUSY` means the listening port is in use. Do not disable debugging or replace the app over your only connection.
+An enabled Wireless Debugging switch is not proof that the SSH server started. Check the error details and the last failure category before retrying. `POLICY` means Android refused physical network selection; review the VPN or device policy with its owner. A VPN address by itself does not prove a policy denial. `NETWORK` or `ADDRESS` points to an unavailable network or binding; `BUSY` means the listening port is in use. Do not disable debugging. For [agent-assisted updates](AGENT_UPDATE.md), keep independent recovery unless the client confirms eligibility for an SSH-only upgrade. Do not reinstall to fix a network policy denial.
 
 If a paired independent USB connection is available, `adb -s SERIAL shell dumpsys activity service name.krot.adbsshtunnel/com.hardbacknutter.sshd.SshdService` shows `ssh_last_failure` and `consecutive_failures`. The `AdbSshTunnel` log tag contains bounded failure categories; do not share unfiltered system logs. The service does not change the VPN, bypass system restrictions or listen on a wildcard address. After a routing failure, a new default route permits one further attempt while access remains allowed.
 

@@ -13,7 +13,7 @@ A change of the Android default network while SSH runs triggers a bounded local 
 
 ## Preserve an existing connection
 
-**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Before updating the app, verify an independent connection (for example, USB ADB) or arrange local access: replacing the APK stops the running service.
+**Keep your connection.** The Quick Settings tile shows whether the tunnel is enabled; read the subtitle to check readiness. Tap once to start. Stopping from the tile requires confirmation. If the port is missing, leave Wireless Debugging on and use **Try again**. Replacing the APK interrupts SSH. Starting with 4.1.0, Android can restart a previously enabled tunnel. Keep a recovery path for the first upgrade and verify a new login afterwards.
 
 - Distinguish the SSH listener, the local Android connect port, and the temporary pairing port. A loopback forward on a computer might lead to the Android port directly, not through this app. A notification or a listening control API is not proof of a working SSH-to-ADB path.
 - For an already paired computer, check the current IP address and **connect** port on the phone. Verify the exact device identity through the authorized route. Missing multicast discovery across networks or a failed probe does not mean debugging was disabled. Never ask for a new pairing code just because the port changed.
@@ -66,9 +66,9 @@ the tunnel. Android location permission and its location toggle are needed to
 read the exact Wi-Fi SSID. The app uses no location foreground service: the
 only foreground service is the user-started `connectedDevice` tunnel that keeps
 the network connection to your computer alive and posts an ongoing notification
-with a Stop action. Enable it from the main switch or Quick Settings tile. The
-tunnel is not restored after a reboot or app update; enable it again when you
-need it. To keep
+with a Stop action. Enable it from the main switch or Quick Settings tile. After
+a reboot, enable it again. After an [APK update](AGENT_UPDATE.md), Android can
+resume a previously enabled tunnel; verify a new SSH to ADB session. To keep
 reading the SSID while the window is hidden (including after reboot), grant
 background location permission ("Allow all the time") in the app's Android
 settings. Without it the Wi-Fi name is unknown and the network stays closed

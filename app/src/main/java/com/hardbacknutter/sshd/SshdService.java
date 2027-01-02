@@ -341,14 +341,12 @@ public final class SshdService extends Service {
         TileService.requestListeningState(this, new ComponentName(this, TunnelTile.class));
         sendBroadcast(new Intent("name.krot.adbsshtunnel.STATE").setPackage(getPackageName()));
     }
-    @Override public void onCreate() {
-        super.onCreate();
-        name.krot.adbsshtunnel.StandbyTimer.restore(this);
-        instance = this;
-        if (!Settings.vpnOnly(this)) startControlApi(false);
+    private void enterForeground() {
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("tunnel", "ADB SSH Tunnel", NotificationManager.IMPORTANCE_LOW));
         state = "Starting";
         startForeground(19191, notification(), Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
+        instance = this;
+        name.krot.adbsshtunnel.StandbyTimer.restore(this);
         watchDefaultRoute();
     }
     private void stopControlApi() {
@@ -425,18 +423,31 @@ public final class SshdService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) Settings.setEnabled(this, false);
-        if (!Settings.enabled(this)) {
-            mobileStandby.close();
-            stopNative();
-            closeVpn();
-            stopSelf();
+        boolean restoring = intent != null && Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction());
+        try {
+            // Stop may have won after the receiver requested this start. Do not create
+            // a control listener or publish a running instance until promotion succeeds.
+            if (!Settings.enabled(this) || !Distribution.get().policyAccepted(this)) {
+                mobileStandby.close();
+                stopNative();
+                closeVpn();
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            if (restoring && instance == this) return START_STICKY;
+            if (instance != this) enterForeground();
+        } catch (RuntimeException denied) {
+            android.util.Log.w("AdbSshTunnel", "Foreground service refused: " + denied.getClass().getSimpleName());
+            startupFailed = true;
+            state = "Foreground service refused";
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
-        chrome.sync();
+        boolean guardReady = intent != null && Distribution.get().guardReady(intent);
+        if (!restoring && !guardReady) chrome.sync();
         // Retry a pending guard check or failed ADB probe after the controller
         // becomes ready. Reconcile keeps healthy servers and pending probes intact.
-        if (intent != null && Distribution.get().guardReady(intent)
-            && networkMonitor != null && Distribution.get().rootMode(this)) {
+        if (guardReady && networkMonitor != null && Distribution.get().rootMode(this)) {
             if (desiredPort == 0) checkRootGuard();
             else reconcile();
             return START_STICKY;
@@ -472,7 +483,13 @@ public final class SshdService extends Service {
             panMaintenance = null;
         }
         startupFailed = false;
-        try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
+        try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) {
+            if (!restoring) Settings.setEnabled(this, false);
+            startupFailed = true;
+            publish(e.getMessage());
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         mobileStandby.sync(this);
         boolean rootMode = Distribution.get().rootMode(this);
         physicalReady = true;

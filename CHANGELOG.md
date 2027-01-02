@@ -1,5 +1,9 @@
 # Changelog
 
+## Android 4.1.1
+
+- Show the installed app version and build number at the top of Diagnostics, even when the tunnel is off.
+
 ## Android 4.1.0
 
 - Resume a previously enabled tunnel after an in-place package replacement using Android’s own replacement notification. A stopped tunnel stays off. Boot behavior is unchanged.

@@ -31,6 +31,13 @@ public final class AgentStateReadbackTest {
             "get_enabled", null, () -> true, AgentStateReadbackTest::forbidden));
     }
 
+    @Test public void missingOrMalformedSelectionIsNotStop() {
+        for (Object value : new Object[] {null, "false", 0}) {
+            assertThrows(IllegalStateException.class, () -> AgentStateReadback.read(2000, true,
+                "get_enabled", null, () -> false, () -> value));
+        }
+    }
+
     @Test public void unavailableSettingsAreNotReportedAsDisabled() {
         assertThrows(IllegalStateException.class, () -> AgentStateReadback.read(2000, true,
             "get_enabled", null, () -> false, () -> { throw new IllegalStateException(); }));

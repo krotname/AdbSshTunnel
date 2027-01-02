@@ -19,7 +19,8 @@ public final class AgentStateProvider extends ContentProvider {
         // ContentProvider.call does not automatically enforce the read permission.
         boolean enabled = AgentStateReadback.read(Binder.getCallingUid(),
             context.checkCallingPermission(Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED,
-            method, arg, () -> extras != null && !extras.isEmpty(), () -> Settings.enabled(context));
+            method, arg, () -> extras != null && !extras.isEmpty(),
+            () -> Settings.prefs(context).getAll().get("enabled"));
         Bundle result = new Bundle(1);
         result.putBoolean("enabled", enabled);
         return result;

@@ -1,6 +1,7 @@
 package name.krot.adbsshtunnel;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 final class AgentStateReadback {
     private static final int SHELL_UID = 2000;
@@ -8,10 +9,12 @@ final class AgentStateReadback {
     private AgentStateReadback() { }
 
     static boolean read(int uid, boolean hasDump, String method, String arg,
-                        BooleanSupplier hasExtras, BooleanSupplier enabled) {
+                        BooleanSupplier hasExtras, Supplier<Object> enabled) {
         if (uid != SHELL_UID || !hasDump) throw new SecurityException();
         if (!"get_enabled".equals(method) || arg != null || hasExtras.getAsBoolean())
             throw new IllegalArgumentException();
-        return enabled.getAsBoolean();
+        Object value = enabled.get();
+        if (!(value instanceof Boolean)) throw new IllegalStateException("No saved selection");
+        return (Boolean) value;
     }
 }

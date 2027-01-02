@@ -59,7 +59,9 @@ https://github.com/krotname/AdbSshTunnel/blob/main/README.ru.md
 [Подробная инструкция](docs/USAGE.md) ·
 [Задать вопрос](https://github.com/krotname/AdbSshTunnel/issues)
 
-**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 4.0.2** · **GPL-3.0**
+**Android 10+** · **armeabi-v7a / arm64-v8a / x86_64** · **Версия 4.1.0** · **GPL-3.0**
+
+[Обновление самого туннеля агентом](docs/AGENT_UPDATE.md): проверка подписанного APK, отдельное подтверждение, автоматический возврат ранее включённого SSH и проверка нового входа. Для первого перехода нужен независимый путь.
 
 ## Телефон и ноутбук — без сервера
 

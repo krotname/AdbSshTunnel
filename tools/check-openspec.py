@@ -26,6 +26,14 @@ ANDROID_TOOLS = frozenset((
     'tools/test-tunnel-vpn.c',
     'tools/test-tunnel-live-target.c',
     'tools/TestHostKeyPublic.java',
+    'tools/adbssh_update.py',
+    'tools/update_session.py',
+    'tools/update_artifact.py',
+    'tools/update_connection.py',
+    'tools/test-update-artifact.py',
+    'tools/test-update-session.py',
+    'tools/test-update-connection.py',
+    'tools/test-adbssh-update.py',
 ))
 
 

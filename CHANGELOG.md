@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 4.1.0
+
+- Resume a previously enabled tunnel after an in-place package replacement using Android’s own replacement notification. A stopped tunnel stays off. Boot behavior is unchanged.
+- Add the agent update client with exact release, device and key checks, a local operation journal and verification through a fresh SSH → ADB connection. The initial transition needs an independent recovery path.
+
 ## Android 4.0.2
 
 - Use a compact phone renderer and defer the native library load. Release idle probe threads, skip root-only work on non-root devices and release retired Bluetooth helpers.

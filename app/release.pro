@@ -7,7 +7,8 @@
     public static void main(java.lang.String[]);
 }
 -keep class com.hardbacknutter.sshd.SshdService {
-    public static native java.lang.String getDropbearVersion();
+    public static java.lang.String getDropbearVersion();
+    private static native java.lang.String loadedDropbearVersion();
 }
 -keep class name.krot.adbsshtunnel.HostKeyGenerator {
     public static native byte[] generate();

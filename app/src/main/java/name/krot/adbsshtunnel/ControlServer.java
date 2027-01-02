@@ -1,6 +1,5 @@
 package name.krot.adbsshtunnel;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -11,29 +10,48 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Loopback HTTP server; reachable only through the restricted SSH forwarding target. */
 public final class ControlServer implements AutoCloseable {
     private static final int MAX_HEADER = 8192;
+    static final int MAX_QUEUED = 8;
+    private final long idleMillis;
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private ServerSocket socket;
-    private ExecutorService workers;
+    private ThreadPoolExecutor workers;
     private final java.util.Set<Socket> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    public ControlServer() { this(30_000); }
+
+    ControlServer(long idleMillis) {
+        if (idleMillis <= 0) throw new IllegalArgumentException("Invalid worker timeout");
+        this.idleMillis = idleMillis;
+    }
+
     public synchronized void start(int port, String token, ControlApi.Backend backend) throws IOException {
+        if (closed.get()) throw new IOException("Control API is closed");
         if (socket != null) throw new IOException("Control API is already running");
         ServerSocket server = new ServerSocket();
         server.setReuseAddress(true);
-        server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 8);
-        ExecutorService pool = Executors.newFixedThreadPool(2, runnable -> {
-            Thread thread = new Thread(runnable, "control-api");
-            thread.setDaemon(true);
-            return thread;
-        });
+        try {
+            server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 8);
+        } catch (IOException failure) {
+            server.close();
+            throw failure;
+        }
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 2, idleMillis, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(MAX_QUEUED), runnable -> {
+                Thread thread = new Thread(runnable, "control-api");
+                thread.setDaemon(true);
+                return thread;
+            });
+        pool.allowCoreThreadTimeOut(true);
         socket = server;
         workers = pool;
         Thread accept = new Thread(() -> accept(server, token, backend), "control-api-accept");
@@ -48,10 +66,16 @@ public final class ControlServer implements AutoCloseable {
                 synchronized (this) {
                     if (closed.get()) { client.close(); return; }
                     clients.add(client);
-                    workers.execute(() -> {
-                        try { handle(client, token, backend); }
-                        finally { clients.remove(client); }
-                    });
+                    try {
+                        workers.execute(() -> {
+                            try { handle(client, token, backend); }
+                            finally { clients.remove(client); }
+                        });
+                    } catch (RejectedExecutionException full) {
+                        // Never wait for space or run a slow request on the accept thread.
+                        clients.remove(client);
+                        client.close();
+                    }
                 }
             } catch (IOException error) {
                 if (closed.get()) return;
@@ -100,19 +124,14 @@ public final class ControlServer implements AutoCloseable {
     }
 
     /** Reads request line and headers up to the empty line; null for a malformed request. */
-    private static String readHead(InputStream input) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        while (bytes.size() < MAX_HEADER) {
-            int value = input.read();
-            if (value < 0) return null;
-            bytes.write(value);
-            if (bytes.size() >= 4) {
-                byte[] data = bytes.toByteArray();
-                int size = data.length;
-                boolean crlf = data[size - 4] == '\r' && data[size - 3] == '\n'
-                    && data[size - 2] == '\r' && data[size - 1] == '\n';
-                if (crlf) return new String(data, StandardCharsets.US_ASCII);
-            }
+    static String readHead(InputStream input) throws IOException {
+        byte[] data = new byte[MAX_HEADER];
+        for (int i = 0; i < data.length; i++) {
+            // Do not read past the terminator: the body is read separately on the same stream.
+            if (input.read(data, i, 1) != 1) return null;
+            if (i >= 3 && data[i - 3] == '\r' && data[i - 2] == '\n'
+                    && data[i - 1] == '\r' && data[i] == '\n')
+                return new String(data, 0, i + 1, StandardCharsets.US_ASCII);
         }
         return null;
     }
@@ -156,6 +175,7 @@ public final class ControlServer implements AutoCloseable {
     }
 
     synchronized int localPort() { return socket.getLocalPort(); }
+    int clientCount() { return clients.size(); }
 
     /** Exposed for diagnostics and tests. */
     public synchronized boolean running() { return socket != null && !closed.get(); }

@@ -4,6 +4,7 @@
 #include "tunnel-vpn.h"
 #endif
 #include <stdint.h>
+#include "tunnel-receipt.h"
 
 struct tunnel_endpoint {
     struct sockaddr_storage address;
@@ -15,6 +16,7 @@ struct tunnel_endpoint {
 
 static struct tunnel_endpoint *listeners;
 static int listener_count;
+static int listener_failed;
 
 static int same_endpoint(const struct sockaddr_storage *expected,
                          const struct sockaddr *actual, socklen_t length) {
@@ -92,6 +94,7 @@ static int next_handle(const char **cursor, uint64_t *value) {
 int tunnel_prepare_physical(char *specs, int count, const char *handles) {
     free(listeners);
     listener_count = 0;
+    listener_failed = 0;
     listeners = calloc((size_t)count, sizeof(*listeners));
     if (!listeners) return 0;
     int loopbacks = 0;
@@ -110,19 +113,33 @@ int tunnel_prepare_physical(char *specs, int count, const char *handles) {
     return listener_count == count && loopbacks == 1 && !handles;
 }
 
+/* Dropbear may try another endpoint. Keep the first error even if its
+ * receipt was unavailable, and never report a failed plan as ready. */
+static int physical_bind_failed(char code, int error) {
+    if (!listener_failed) {
+        listener_failed = 1;
+        tunnel_write_receipt(getenv("TUNNEL_PHYSICAL_READY"), code);
+    }
+    errno = error;
+    return -1;
+}
+
 int tunnel_bind_physical(int fd, const struct sockaddr *sa, socklen_t length) {
     struct tunnel_endpoint *entry = endpoint_for(sa, length);
-    if (!entry || entry->bound) {
-        errno = EACCES;
-        return -1;
-    }
+    if (listener_failed || !entry || entry->bound) return physical_bind_failed('F', EACCES);
     /* No retry on an unselected socket. The listening socket must already
      * carry the selection for the TCP handshake, before accept or fork. */
     entry->bound = -1;
-    if (entry->network && android_setsocknetwork(entry->network, fd) != 0) return -1;
-    if (bind(fd, sa, length)) return -1;
+    if (entry->network && android_setsocknetwork(entry->network, fd) != 0) {
+        int error = errno;
+        return physical_bind_failed(error == EPERM || error == EACCES ? 'P' : 'N', error);
+    }
+    if (bind(fd, sa, length)) {
+        int error = errno;
+        return physical_bind_failed(error == EADDRNOTAVAIL ? 'A' : error == EADDRINUSE ? 'B' : 'F', error);
+    }
     struct stat st;
-    if (fstat(fd, &st)) return -1;
+    if (fstat(fd, &st)) return physical_bind_failed('F', errno);
     entry->device = st.st_dev;
     entry->inode = st.st_ino;
     entry->bound = 1;
@@ -130,7 +147,8 @@ int tunnel_bind_physical(int fd, const struct sockaddr *sa, socklen_t length) {
 }
 
 void tunnel_verify_physical(const int *sockets, int count, const char *marker) {
-    if (!*marker || count < 2 || count != listener_count) _exit(125);
+    if (listener_failed) _exit(125);
+    if (count < 2 || count != listener_count) goto invalid;
     for (int i = 0; i < count; ++i) {
         struct sockaddr_storage address;
         socklen_t length = sizeof(address);
@@ -138,17 +156,19 @@ void tunnel_verify_physical(const int *sockets, int count, const char *marker) {
         socklen_t len = sizeof(listening);
         if (getsockname(sockets[i], (struct sockaddr *)&address, &length) ||
             getsockopt(sockets[i], SOL_SOCKET, SO_ACCEPTCONN, &listening, &len) ||
-            !listening) _exit(125);
+            !listening) goto invalid;
         /* Descriptor numbers may be reused. Require the very same socket
          * that passed network selection and bind, not just its address. */
         struct tunnel_endpoint *entry = endpoint_for((struct sockaddr *)&address, length);
         struct stat st;
         if (!entry || entry->seen || entry->bound != 1 || fstat(sockets[i], &st) ||
-            st.st_dev != entry->device || st.st_ino != entry->inode) _exit(125);
+            st.st_dev != entry->device || st.st_ino != entry->inode) goto invalid;
         entry->seen = 1;
     }
-    int fd = open(marker, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != 0 ||
-        write(fd, "1", 1) != 1 || close(fd)) _exit(125);
+    if (!tunnel_write_receipt(marker, '1')) _exit(125);
+    return;
+
+invalid:
+    tunnel_write_receipt(marker, 'F');
+    _exit(125);
 }

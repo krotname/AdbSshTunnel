@@ -186,6 +186,10 @@ def main():
                     if name not in names or archive.getinfo(name).file_size == 0:
                         raise SystemExit(f'{flavor}: missing or empty native payload {name}')
                     image = archive.read(name)
+                    if name.endswith('/libjni-dropbear.so'):
+                        required_entry = b'Java_com_hardbacknutter_sshd_SshdService_loadedDropbearVersion\0'
+                        if required_entry not in image:
+                            raise SystemExit(f'{flavor}: missing lazy version JNI entry in {name}')
                     if name in native_payloads and native_payloads[name] != image:
                         raise SystemExit(f'{flavor}: native payload differs from full: {name}')
                     native_payloads[name] = image

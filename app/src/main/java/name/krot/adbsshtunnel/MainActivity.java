@@ -353,6 +353,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     @Override public void onCreate(Bundle state) {
+        // Avoid a persistent GPU context for the compact control screen. Keep hardware rendering on tablets.
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+        }
         super.onCreate(state);
         if (state != null) {
             openSheet = state.getString("open_sheet");
@@ -683,8 +687,8 @@ public final class MainActivity extends AppCompatActivity {
 
     /** The problem the main screen shows for the current tunnel state, if any. */
     private UiText.Problem currentProblem(boolean enabled, String state) {
-        if (enabled && vpnOnly()) return UiText.Problem.NONE;
-        UiText.Problem problem = UiText.visibleProblem(enabled, NetworkReadiness.display(state, accessNetworks));
+        UiText.Problem problem = UiText.visibleProblem(enabled, vpnOnly(),
+            NetworkReadiness.display(state, accessNetworks), SshdService.lastStartFailure());
         // A rejected key stays in the last state until the next start; once the saved keys are fixed it is resolved.
         if (!enabled && problem == UiText.Problem.KEYS && keysValid()) return UiText.Problem.NONE;
         return problem;
@@ -730,6 +734,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private static void showValue(TextView field, String value) {
         if (!TextUtils.equals(field.getText(), value)) field.setText(value);
+    }
+
+    private String failureDetails(UiText.Problem problem) {
+        return getString(R.string.ssh_start_details, problem.failure.name(), SshdService.startAttempts());
     }
 
     private String recoveryHistory() {
@@ -792,16 +800,20 @@ public final class MainActivity extends AppCompatActivity {
         primary(pane.body, Look.BLUE, s(R.string.close), pane::close);
 
         refreshDiagnostics = () -> {
+            boolean enabled = name.krot.adbsshtunnel.Settings.enabled(this);
             DiagnosticsText values = new DiagnosticsText(SshdService.diagnostics(this, accessNetworks),
-                name.krot.adbsshtunnel.Settings.enabled(this), this::getString);
+                enabled, this::getString);
+            UiText.Problem problem = currentProblem(enabled, SshdService.state);
+            boolean failed = problem.failure != ListenerFailure.NONE;
             showValue(tunnel, values.tunnel);
-            showValue(ssh, values.ssh);
+            showValue(ssh, failed ? s(problem.title) + "\n" + values.ssh + "\n" + failureDetails(problem) : values.ssh);
             showValue(adb, values.adb);
             showValue(network, values.network);
-            int visibility = values.advice.isEmpty() ? View.GONE : View.VISIBLE;
+            String hint = failed ? s(problem.todo) : values.advice;
+            int visibility = hint.isEmpty() ? View.GONE : View.VISIBLE;
             heading.setVisibility(visibility);
             advice.setVisibility(visibility);
-            showValue(advice, values.advice);
+            showValue(advice, hint);
             showValue(history, recoveryHistory());
             renderAnnouncement.run();
         };
@@ -853,7 +865,7 @@ public final class MainActivity extends AppCompatActivity {
             secondary(pane.body, Look.ROSE, s(R.string.try_again), () -> { pane.close(); retry(revision); })
                 .setIconResource(R.drawable.ic_refresh);
         else secondary(pane.body, Look.ROSE, s(R.string.close), pane::close);
-        details(pane.body, raw);
+        details(pane.body, problem.failure == ListenerFailure.NONE ? raw : failureDetails(problem));
         pane.show();
     }
     Pane newPane(int icon, Look look, CharSequence title) {

@@ -190,15 +190,48 @@ public final class UiText {
             R.string.problem_unknown_todo, Fix.RETRY, false);
         private static final List<Problem> ALL = List.of(NONE, KEYS, WIFI_IDENTITY, NO_NETWORK,
             BACKGROUND_NETWORK, NO_ADDRESS_NETWORK, STALE_NETWORK, UNKNOWN_NETWORK,
-            NETWORK_BLOCKED, WIRELESS, ADB_NOT_READY, DISCOVERY, SSH_FAILED, UNKNOWN);
+            NETWORK_BLOCKED, WIRELESS, ADB_NOT_READY, DISCOVERY, SSH_FAILED, UNKNOWN,
+            new Problem(ListenerFailure.POLICY, R.string.ssh_policy_title,
+                R.string.ssh_policy_what, R.string.ssh_policy_todo),
+            new Problem(ListenerFailure.NETWORK, R.string.ssh_network_title,
+                R.string.ssh_network_what, R.string.ssh_network_todo),
+            new Problem(ListenerFailure.ADDRESS, R.string.ssh_address_title,
+                R.string.ssh_address_what, R.string.ssh_network_todo),
+            new Problem(ListenerFailure.BUSY, R.string.ssh_busy_title,
+                R.string.ssh_busy_what, R.string.ssh_busy_todo),
+            new Problem(ListenerFailure.BIND, R.string.ssh_bind_title,
+                R.string.ssh_bind_what, R.string.ssh_network_todo),
+            new Problem(ListenerFailure.CONFIG, R.string.ssh_config_title,
+                R.string.ssh_config_what, R.string.ssh_retry_todo),
+            new Problem(ListenerFailure.PROCESS, R.string.ssh_process_title,
+                R.string.ssh_process_what, R.string.ssh_retry_todo),
+            new Problem(ListenerFailure.TIMEOUT, R.string.ssh_timeout_title,
+                R.string.ssh_timeout_what, R.string.ssh_retry_todo),
+            new Problem(ListenerFailure.CONTROL, R.string.ssh_control_title,
+                R.string.ssh_control_what, R.string.ssh_retry_todo),
+            new Problem(ListenerFailure.LAUNCH, R.string.ssh_launch_title,
+                R.string.ssh_launch_what, R.string.ssh_retry_todo),
+            new Problem(ListenerFailure.EXIT, R.string.ssh_exit_title,
+                R.string.ssh_exit_what, R.string.ssh_retry_todo));
 
         public final String name;
+        final ListenerFailure failure;
         public final int icon, title, what, todo;
         public final Fix fix;
         /** Also offer "Try again" next to the main button. */
         public final boolean retry;
 
         public Problem(String name, int icon, int title, int what, int todo, Fix fix, boolean retry) {
+            this(name, icon, title, what, todo, fix, retry, ListenerFailure.NONE);
+        }
+
+        private Problem(ListenerFailure failure, int title, int what, int todo) {
+            this("SSH_" + failure.name(), R.drawable.ic_warning, title, what, todo, Fix.RETRY, false, failure);
+        }
+
+        private Problem(String name, int icon, int title, int what, int todo, Fix fix, boolean retry,
+                ListenerFailure failure) {
+            this.failure = failure;
             this.name = name;
             this.icon = icon; this.title = title; this.what = what; this.todo = todo;
             this.fix = fix; this.retry = retry;
@@ -206,6 +239,15 @@ public final class UiText {
     }
 
     public static List<Problem> allProblems() { return Problem.ALL; }
+
+    /** A retained failure is not the current status during a retry or after a mode change. */
+    static Problem visibleProblem(boolean enabled, boolean vpnOnly, String state, ListenerFailure failure) {
+        if (enabled && vpnOnly) return Problem.NONE;
+        if (enabled && "SSH retries paused".equals(state) && failure != ListenerFailure.NONE) {
+            for (Problem problem : Problem.ALL) if (problem.failure == failure) return problem;
+        }
+        return visibleProblem(enabled, state);
+    }
 
     /** Explains every state that {@link #tone} marks as needing attention; NONE for normal progress. */
     public static Problem problem(String state) {

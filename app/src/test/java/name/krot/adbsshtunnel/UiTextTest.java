@@ -60,6 +60,35 @@ public final class UiTextTest {
         assertEquals(UiText.Problem.UNKNOWN, UiText.problem("Something nobody expected"));
     }
 
+    @Test public void pausedPhysicalListenerExplainsEveryKnownFailureAndOffersOneRetry() {
+        java.util.Set<Integer> titles = new java.util.HashSet<>();
+        for (ListenerFailure failure : ListenerFailure.values()) {
+            if (failure == ListenerFailure.NONE) continue;
+            UiText.Problem p = UiText.visibleProblem(true, false, "SSH retries paused", failure);
+            assertEquals(failure, p.failure);
+            assertTrue(failure.name(), titles.add(p.title));
+            assertEquals(UiText.Fix.RETRY, p.fix);
+            assertFalse(p.retry);
+            assertSame(p, UiText.visibleProblem(true, false, "SSH retries paused", failure));
+        }
+        UiText.Problem policy = UiText.visibleProblem(true, false, "SSH retries paused", ListenerFailure.POLICY);
+        assertEquals(R.string.ssh_policy_title, policy.title);
+        assertEquals(R.string.ssh_policy_what, policy.what);
+        assertEquals(R.string.ssh_policy_todo, policy.todo);
+    }
+
+    @Test public void staleListenerFailureCannotReplaceOtherStatuses() {
+        ListenerFailure cause = ListenerFailure.POLICY;
+        String paused = "SSH retries paused";
+        assertSame(UiText.Problem.SSH_FAILED, UiText.visibleProblem(true, false, paused, ListenerFailure.NONE));
+        assertSame(UiText.Problem.SSH_FAILED, UiText.visibleProblem(false, false, paused, cause));
+        assertSame(UiText.Problem.NONE, UiText.visibleProblem(true, true, paused, cause));
+        for (String state : new String[]{null, "Stopped", "Starting", "Recovering SSH", READY_STATE,
+                "SSH status only", "SSH listener failed", "Waiting for Wireless Debugging", NO_NETWORK}) {
+            assertSame(state, UiText.visibleProblem(true, state), UiText.visibleProblem(true, false, state, cause));
+        }
+    }
+
     @Test public void everyProblemHasIconTextAndAFix() {
         for (UiText.Problem problem : UiText.allProblems()) {
             if (problem == UiText.Problem.NONE) continue;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Android 4.0.2
+
+- Use a compact phone renderer and defer the native library load. Release idle probe threads, skip root-only work on non-root devices and release retired Bluetooth helpers.
+- Bound local API concurrency and parse request headers in linear space and time. Keep established SSH sessions and transport limits unchanged.
+
+- Distinguish physical network selection failures from unavailable addresses and occupied SSH ports. Keep the last failure category without storing raw logs, addresses or keys.
+- Allow one fresh start when the system route changes after SSH exhausted its retries. Never drop a healthy connection or fall back to an unselected socket.
+
 ## Android 4.0.1
 
 - Distinguish an allowed Wi-Fi rule from a service that cannot read the network name in the background. Recheck on return without restarting a working SSH session.

@@ -16,7 +16,6 @@ import name.krot.adbsshtunnel.*;
 // root-only services; check-release-apks.py verifies the merged manifest of every APK.
 @android.annotation.SuppressLint("ForegroundServiceType")
 public final class SshdService extends Service {
-    static { System.loadLibrary("jni-dropbear"); }
     public static volatile boolean running;
     public static volatile String state = "Stopped";
     private java.lang.Process serverProcess;
@@ -37,6 +36,23 @@ public final class SshdService extends Service {
     private final RoamRecovery roam = new RoamRecovery();
     private final Runnable roamStep = this::followRoam;
     private final RecoveryBudget recovery = new RecoveryBudget();
+    private volatile ListenerFailure lastFailure = ListenerFailure.NONE;
+    private volatile int consecutiveFailures;
+
+    public static ListenerFailure lastStartFailure() {
+        SshdService s = instance;
+        return s == null ? ListenerFailure.NONE : s.lastFailure;
+    }
+
+    public static int startAttempts() {
+        SshdService s = instance;
+        return s == null ? 0 : s.consecutiveFailures;
+    }
+
+    private void clearStartFailure() {
+        lastFailure = ListenerFailure.NONE;
+        consecutiveFailures = 0;
+    }
     private final RecoveryEvents events = new RecoveryEvents();
     private final LanAnnouncement announcement = new LanAnnouncement();
     private final Runnable restart = () -> {
@@ -73,6 +89,12 @@ public final class SshdService extends Service {
             @Override public void onAvailable(android.net.Network network) {
                 if (!watchingDefault || instance != SshdService.this || !Settings.enabled(SshdService.this)) return;
                 if (routeCheck.changed(network.getNetworkHandle())) {
+                    boolean physical = guest == null && vpnMonitor == null && !Settings.vpnOnly(SshdService.this);
+                    if (recovery.retryOnRoute(lastFailure, physical, running || serverProcess != null
+                            || physicalTarget >= 0 || pendingPort != 0)) {
+                        reconcile();
+                        return;
+                    }
                     checkListener();
                     updateAnnouncement();
                 }
@@ -244,10 +266,14 @@ public final class SshdService extends Service {
     private DistributionApi.WirelessMonitor wirelessMonitor;
     private ForwardPower forwardPower;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService probes = Executors.newSingleThreadExecutor();
+    private final ExecutorService probes = IdleWorker.serial("ssh-probe");
     private Future<?> rootCheck;
     private String rootGuardStatus;
-    public static native String getDropbearVersion();
+    public static String getDropbearVersion() {
+        System.loadLibrary("jni-dropbear");
+        return loadedDropbearVersion();
+    }
+    private static native String loadedDropbearVersion();
     public static boolean select(Context c, boolean selected) {
         if (selected && !Distribution.get().policyAccepted(c)) return false;
         if (selected) {
@@ -439,7 +465,12 @@ public final class SshdService extends Service {
             vpnMonitor.start(main);
             reconcile();
         }
-        if (panMaintenance == null) panMaintenance = Distribution.get().createPanMaintenance(this);
+        if (Distribution.get().rootMode(this)) {
+            if (panMaintenance == null) panMaintenance = Distribution.get().createPanMaintenance(this);
+        } else if (panMaintenance != null) {
+            panMaintenance.close();
+            panMaintenance = null;
+        }
         startupFailed = false;
         try { KeyPolicy.parse(Settings.keys(this)); } catch (IOException e) { Settings.setEnabled(this, false); startupFailed = true; publish(e.getMessage()); stopSelf(); return START_NOT_STICKY; }
         mobileStandby.sync(this);
@@ -855,7 +886,7 @@ public final class SshdService extends Service {
         boolean rootMode = Distribution.get().rootMode(this);
         stopProcess();
         if (serverStopped.getCount() != 0) {
-            launchFailed("Previous SSH server is still stopping");
+            launchFailed("Previous SSH server is still stopping", ListenerFailure.PROCESS);
             return;
         }
         final boolean vpnOnly = vpnMonitor != null;
@@ -900,7 +931,7 @@ public final class SshdService extends Service {
                                 !Settings.keys(this).isEmpty(), port) != port) return;
                     }
                     startControlApi(port == 0);
-                    if (controlServer == null) { launchFailed("Control API unavailable"); return; }
+                    if (controlServer == null) { launchFailed("Control API unavailable", ListenerFailure.CONTROL); return; }
                     Settings.writePolicy(this, port == 0 ? 0 : 5555);
                     File config = Settings.config(this);
                     List<String> arguments = new ArrayList<>(Arrays.asList("sshd", "-e", "-R", "-F", "-s", "-k", "-T", "3", "-c", "/system/bin/false"));
@@ -954,31 +985,36 @@ public final class SshdService extends Service {
                             try { startedProcess.waitFor(); }
                             catch (InterruptedException e) { interrupted = true; }
                         }
+                        ListenerFailure cause = ListenerFailure.read(receipt, ListenerFailure.PROCESS);
                         stopped.countDown();
                         if (interrupted) Thread.currentThread().interrupt();
                         main.post(() -> {
-                            if (serverProcess == startedProcess && token == generation) { serverProcess = null; launchFailed("SSH exited; enable the tunnel to retry"); }
+                                serverProcess = null;
+                                launchFailed("SSH exited; enable the tunnel to retry", running ? ListenerFailure.EXIT : cause);
                         });
                     }, "ssh-exit").start();
                     probes.execute(() -> {
                         boolean ready = false;
                         for (int attempt = 0; attempt < 10 && token == generation; attempt++) {
                             ready = LocalSshCheck.ready(name.krot.adbsshtunnel.BuildConfig.SSH_PORT)
-                                && (receipt == null || receipt.length() == 1) && startedProcess.isAlive();
+                                    && ListenerFailure.ready(receipt) && startedProcess.isAlive();
                             if (ready) break;
                             try { Thread.sleep(150); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
                         }
                         final boolean listening = ready;
+                        ListenerFailure reason = ready ? ListenerFailure.NONE
+                                : ListenerFailure.read(receipt, ListenerFailure.TIMEOUT);
                         main.post(() -> {
                             if (token != generation || !Settings.enabled(this)) return;
                             if (vpnOnly) vpnMonitor.refresh();
                             // The exit watcher owns failures between the probe and this callback.
                             if (token != generation || serverProcess != startedProcess || !startedProcess.isAlive()) return;
-                            if (!listening) { launchFailed("SSH listener failed"); return; }
+                            if (!listening) { launchFailed("SSH listener failed", reason); return; }
                             if (vpnOnly) endpoints = vpn.addresses();
                             running = true;
                             pendingPort = 0;
                             recovery.ready(SystemClock.elapsedRealtime());
+                            clearStartFailure();
                             events.record(port == 0 ? R.string.recovery_waiting_adb : R.string.recovery_ready);
                             updateAnnouncement();
                             if (port > 0) vpnRetries.cancel();
@@ -1000,17 +1036,24 @@ public final class SshdService extends Service {
                             publishReady(port);
                         });
                     });
-                } catch (IOException e) { launchFailed(e.getMessage()); }
+                } catch (IOException e) { launchFailed(e.getMessage(), ListenerFailure.LAUNCH); }
                 catch (UnsupportedOperationException | SecurityException unavailable) {
-                    launchFailed("Listener configuration unavailable");
+                    launchFailed("Listener configuration unavailable", ListenerFailure.CONFIG);
                 }
             });
         });
     }
     private void launchFailed(String message) {
+        launchFailed(message, ListenerFailure.LAUNCH);
+    }
+
+    private void launchFailed(String message, ListenerFailure reason) {
         if (guest != null) { failAndStop(message); return; }
         stopProcess();
         if (instance != this || !Settings.enabled(this)) return;
+        lastFailure = reason;
+        consecutiveFailures++;
+        android.util.Log.w("AdbSshTunnel", "SSH failure=" + reason.name() + " count=" + consecutiveFailures);
         events.record(R.string.recovery_listener_exit);
         long delay = recovery.failed(SystemClock.elapsedRealtime());
         if (delay > 0) {
@@ -1029,6 +1072,7 @@ public final class SshdService extends Service {
         stopNative(); publish(message); stopSelf();
     }
     private void stopNative() {
+        clearStartFailure();
         cancelRoam();
         resetRecovery();
         if (guest != null) {
@@ -1091,6 +1135,7 @@ public final class SshdService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override protected void dump(FileDescriptor descriptor, PrintWriter writer, String[] args) {
         writer.println("adb_forward_cpu=" + (forwardPower != null && forwardPower.held()));
+        writer.println("ssh_last_failure=" + lastFailure.name() + " consecutive_failures=" + consecutiveFailures);
         writer.println("recovery_paused=" + recovery.paused() + " status_only=" + (running && activePort == 0));
         writer.println("route_monitor=" + watchingDefault + " local_ssh_failed=" + routeCheck.failed()
             + " mode_check_failed=" + (modeFailure != null) + " adb_probe_failed=" + adbRejected);

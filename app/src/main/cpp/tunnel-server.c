@@ -4,6 +4,7 @@
 #include "tunnel-vpn.h"
 #endif
 #include <limits.h>
+#include "tunnel-receipt.h"
 
 static int tunnel_port(const char *value) {
     if (!value || !*value) return 0;
@@ -55,17 +56,26 @@ static int tunnel_configure_listeners(int argc, char **argv, const char *adb) {
            tunnel_prepare_physical(expected, count, getenv("TUNNEL_WIFI_HANDLES"));
 }
 
-#ifndef TUNNEL_PORT_TEST
-int main(int argc, char **argv) {
-    if (argc < 9) return 125;
+static int tunnel_configure_server(int argc, char **argv) {
+    if (argc < 9) goto invalid;
     char *end = NULL;
     errno = 0;
     long parent = strtol(argv[1], &end, 10);
-    if (errno || !end || *end || parent <= 1 || parent > INT_MAX) return 125;
+    if (errno || !end || *end || parent <= 1 || parent > INT_MAX) goto invalid;
     adb_tunnel_bind_parent((pid_t) parent);
 
-    if (!tunnel_configure_ports(argv[5], argv[6])) return 125;
-    if (!tunnel_configure_listeners(argc - 7, argv + 7, argv[5])) return 125;
+    if (tunnel_configure_ports(argv[5], argv[6]) &&
+        tunnel_configure_listeners(argc - 7, argv + 7, argv[5])) return 1;
+
+invalid:
+    if (!getenv("TUNNEL_VPN_IP"))
+        tunnel_write_receipt(getenv("TUNNEL_PHYSICAL_READY"), 'C');
+    return 0;
+}
+
+#ifndef TUNNEL_PORT_TEST
+int main(int argc, char **argv) {
+    if (!tunnel_configure_server(argc, argv)) return 125;
     lib_path = argv[2];
     conf_path = argv[3];
     sshd4a_home_path = argv[4];

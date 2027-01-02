@@ -12,6 +12,9 @@ target_include_directories(dropbear PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../tools)
 # Both the daemon and the JNI wrapper consume the same Dropbear archive.
 set_property(TARGET dropbear APPEND PROPERTY INTERFACE_LINK_LIBRARIES android)
 target_sources(jni-dropbear PRIVATE src/main/cpp/hostkey-jni.c)
+# The original Java API is now a lazy wrapper; keep upstream source pinned and unchanged.
+target_compile_definitions(jni-dropbear PRIVATE
+    Java_com_hardbacknutter_sshd_SshdService_getDropbearVersion=Java_com_hardbacknutter_sshd_SshdService_loadedDropbearVersion)
 add_executable(tunnel-server src/main/cpp/tunnel-server.c)
 target_include_directories(tunnel-server PRIVATE ${DROPBEAR_INCLUDES}
     ${CMAKE_CURRENT_LIST_DIR}/../vendor/Sshd4a/app/src/main/cpp)

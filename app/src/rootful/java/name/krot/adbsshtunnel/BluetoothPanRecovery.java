@@ -26,13 +26,21 @@ public final class BluetoothPanRecovery implements DistributionApi.PanMaintenanc
     }
     private void tickLocked() {
         try {
-            if (closed || !Settings.enabled(context) || !Settings.prefs(context).getBoolean("root_mode", false)) { state = "inactive"; return; }
+            if (closed || !Settings.enabled(context) || !Settings.prefs(context).getBoolean("root_mode", false)) {
+                closePanSession();
+                state = "inactive";
+                return;
+            }
             NetworkPolicy policy = NetworkSettings.read(context, NetworkSettings.Kind.BLUETOOTH);
             ArrayList<String> allowed = new ArrayList<>();
             if (policy.decide("bt-pan").allowed) allowed.add("bt-pan");
             for (int i = 0; i < 100; i++) for (String prefix : new String[]{"bt-pan", "bnep"})
                 if (policy.decide(prefix + i).allowed) allowed.add(prefix + i);
-            if (allowed.isEmpty()) { state = "policy_disabled"; return; }
+            if (allowed.isEmpty()) {
+                closePanSession();
+                state = "policy_disabled";
+                return;
+            }
             Set<String> present = new HashSet<>();
             for (String iface : allowed) if (NetworkInterface.getByName(iface) != null) present.add(iface);
             if (!present.equals(previous)) budget.interfacesChanged();

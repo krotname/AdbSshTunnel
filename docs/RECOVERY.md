@@ -31,6 +31,12 @@ Host my-phone
 - When physical SSH is available but ADB is not, only an authenticated `GET /v1/recovery/status` through virtual destination `127.0.0.1:19192` is available. It requires the control bearer token. No shell, settings, remote start, key changes or ADB in this state. The VPN-only endpoint remains separate. Reconnect when the mode changes.
 - A phone cannot restart a terminated process on your laptop. Standard OpenSSH retries initial connection, not an established stream. For unattended reconnection, use the reconnect/restart-on-failure option in your existing SSH client or user-session supervisor. Repeat `adb connect` if the local transport disappeared. Never weaken host checking. A stopped process, revoked pairing, disabled debugging, a sleeping system or a blocked Wi-Fi path can require local action.
 
+## SSH did not start
+
+An enabled Wireless Debugging switch is not proof that the SSH server started. Check the error details and the last failure category before retrying. `POLICY` means Android refused physical network selection; review the VPN or device policy with its owner. A VPN address by itself does not prove a policy denial. `NETWORK` or `ADDRESS` points to an unavailable network or binding; `BUSY` means the listening port is in use. Do not disable debugging or replace the app over your only connection.
+
+If a paired independent USB connection is available, `adb -s SERIAL shell dumpsys activity service name.krot.adbsshtunnel/com.hardbacknutter.sshd.SshdService` shows `ssh_last_failure` and `consecutive_failures`. The `AdbSshTunnel` log tag contains bounded failure categories; do not share unfiltered system logs. The service does not change the VPN, bypass system restrictions or listen on a wildcard address. After a routing failure, a new default route permits one further attempt while access remains allowed.
+
 ## One router, two bands
 
 An access point can move a phone between 2.4 and 5 GHz without changing the SSID, local IP or even the Android network handle. On non-root Android, the tunnel uses system Wi-Fi events to notice radio changes, verifies local Wireless Debugging again and refreshes discovery during a short bounded window. Changes in signal strength alone do not restart SSH. If the verified port changes while the allowed binding stays valid, new SSH forwarding channels read the new port. An already broken transport needs a fresh connection. The laptop never needs to guess the internal port.

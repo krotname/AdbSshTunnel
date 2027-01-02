@@ -17,6 +17,13 @@ public final class RecoveryBudget {
     public boolean blocked() { return pending || paused; }
     public boolean paused() { return paused; }
 
+    /** One more attempt for a new route, not a new budget. Never restart a healthy listener. */
+    public boolean retryOnRoute(ListenerFailure reason, boolean physical, boolean active) {
+        if (!paused || pending || active || !physical || !reason.routeSensitive()) return false;
+        paused = false;
+        return true;
+    }
+
     public long failed(long now) {
         if (blocked()) return 0;
         if (readyAt >= 0 && now - readyAt >= STABLE_MS) attempts = 0;

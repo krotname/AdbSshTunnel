@@ -165,7 +165,7 @@ public final class NetworkMonitor implements AutoCloseable {
                 wifiBackend.acquire(context);
             }
             startBluetoothScan();
-            startWifiScan();
+            syncWifiScan();
             subscriptions = context.getSystemService(SubscriptionManager.class);
             if (subscriptions != null && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
                 if (Build.VERSION.SDK_INT >= 30)
@@ -203,6 +203,7 @@ public final class NetworkMonitor implements AutoCloseable {
                 wifiLease = false;
                 wifiBackend.release();
             }
+            syncWifiScan();
         } catch (RuntimeException e) { close(); listener.onNetworks(Collections.emptyList()); }
     }
     private boolean canReadWifi() {
@@ -336,7 +337,7 @@ public final class NetworkMonitor implements AutoCloseable {
         main.removeCallbacks(signalHint);
         if (wifiRoam != null) wifiRoam.bind(Collections.emptyList());
         synchronized (this) { if (bluetoothScanner != null) { bluetoothScanner.shutdownNow(); bluetoothScanner = null; } }
-        if (wifiScanner != null) { wifiScanner.shutdownNow(); wifiScanner = null; }
+        stopWifiScan();
         if (wifiLease) {
             wifiLease = false;
             wifiBackend.release();
@@ -374,12 +375,22 @@ public final class NetworkMonitor implements AutoCloseable {
             if (NetworkAddresses.usableLinkAddress(address.getAddress())) right.add(address.getAddress().getHostAddress());
         return left.equals(right);
     }
-    private void startWifiScan() {
+    private void stopWifiScan() {
+        ScheduledExecutorService old = wifiScanner;
+        wifiScanner = null;
+        wifiReading = false;
+        if (old != null) old.shutdownNow();
+    }
+    private void syncWifiScan() {
+        if (!wifiRegistration || closed) { stopWifiScan(); return; }
         if (wifiScanner != null) return;
         wifiScanner = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "wifi-proof"); thread.setDaemon(true); return thread;
         });
-        wifiScanner.scheduleWithFixedDelay(() -> main.post(this::requestWifiProof), 0, 3, TimeUnit.SECONDS);
+        ScheduledExecutorService owner = wifiScanner;
+        owner.scheduleWithFixedDelay(() -> main.post(() -> {
+            if (wifiScanner == owner) requestWifiProof();
+        }), 0, 3, TimeUnit.SECONDS);
     }
     private void requestWifiProof() {
         requestWifiProof(false);
@@ -397,13 +408,15 @@ public final class NetworkMonitor implements AutoCloseable {
         if (!wifiPresent) return;
         wifiReading = true;
         long generation = wifiGeneration, started = SystemClock.elapsedRealtime();
-        wifiScanner.execute(() -> {
+        ScheduledExecutorService owner = wifiScanner;
+        owner.execute(() -> {
             DistributionApi.WifiProof result = null;
             try { result = wifiBackend.read(context, started); }
             catch (IOException | RuntimeException ignored) { }
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             DistributionApi.WifiProof reply = result;
             main.post(() -> {
+                if (wifiScanner != owner) return;
                 wifiReading = false;
                 if (closed) return;
                 if (generation != wifiGeneration) { requestWifiProof(true); return; }

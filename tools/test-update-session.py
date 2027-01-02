@@ -1,4 +1,5 @@
 """Offline transcript tests: no adb executable or Android device needed."""
+import base64
 import hashlib
 from pathlib import Path
 import subprocess
@@ -47,6 +48,11 @@ class SessionTest(unittest.TestCase):
             if argv[:len(prefix)] != prefix:
                 raise ValueError("unexpected transport")
             command = " ".join(argv[len(prefix):])
+            if input is not None:
+                self.assertIn("base64 -d", command)
+                self.assertIn("sha256sum", command)
+                self.assertIn(self.args["sha256"], command)
+                command = "pm " + command.split("pm ")[1].removesuffix(" <&5")
         response = self.replies[command]
         if isinstance(response, BaseException):
             raise response
@@ -61,7 +67,7 @@ class SessionTest(unittest.TestCase):
             return install(**(self.args | kwargs))
 
     def pm(self):
-        return [line.split("pm ")[-1] for line in self.calls
+        return [line.split("pm ")[-1].removesuffix(" <&5") for line in self.calls
                 if "pm " in line or line.endswith(" 42") and not line.startswith("fake-adb")]
 
     def test_binary_snapshot_and_order(self):
@@ -72,7 +78,9 @@ class SessionTest(unittest.TestCase):
 
         result = self.invoke(target="endpoint", on_event=replace)
         self.assertEqual(result, dict(status="RECONNECTING", reason="commit_accepted", session_id=42))
-        self.assertEqual(self.inputs, [self.data])
+        self.assertEqual(len(self.inputs), 1)
+        self.assertNotIn(b"\x1a", self.inputs[0])
+        self.assertEqual(base64.b64decode(self.inputs[0], validate=True), self.data)
         self.assertEqual(self.calls.count("fake-adb devices -l"), 1)
         self.assertEqual(self.pm(), ["install-create -r --user 0 -S 1048576", "CREATED 42",
                                      "install-write -S 1048576 42 base.apk -", "STAGED 42",

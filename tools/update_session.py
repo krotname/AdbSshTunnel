@@ -5,6 +5,7 @@ on_event must persist each transition synchronously or raise to veto commit.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
 from pathlib import Path
@@ -99,8 +100,16 @@ def install(adb: str, target: str, apk: Path, sha256: str, size: int, serial: st
         session = int(match[1])
         on_event("CREATED", session)
         verify()
-        written = checked("pm", "install-write", "-S", str(size), str(session),
-                          "base.apk", "-", data=payload, timeout=180)
+        # Windows adb shell can treat a raw Ctrl-Z as EOF. Decode into an
+        # unlinked file and verify its actual digest before feeding PackageInstaller.
+        script = (
+            'umask 077; f=$(mktemp /data/local/tmp/adbssh.XXXXXXXX) || exit 1; '
+            'exec 3>"$f" 4<"$f" 5<"$f"; rm "$f" || exit 1; '
+            'base64 -d >&3 || exit 1; exec 3>&-; sum=$(sha256sum <&4) || exit 1; '
+            f'[ "${{sum%% *}}" = "{sha256.lower()}" ] || exit 1; '
+            f'pm install-write -S {size} {session} base.apk - <&5'
+        )
+        written = checked(script, data=base64.b64encode(payload), timeout=180)
         if written != f"Success: streamed {size} bytes":
             raise _Failure("unconfirmed_write")
         on_event("STAGED", session)
